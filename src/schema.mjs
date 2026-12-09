@@ -33,6 +33,8 @@ export const VALID_SCENE_LAYOUTS = Object.freeze(['center', 'split-left', 'split
 export const VALID_TEMPLATES = Object.freeze(['auto', 'launch-reel', 'deep-dive', 'release-notes', 'benchmark-battle', 'quick-tip']);
 export const VALID_BGMS = Object.freeze(['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'none']);
 export const VALID_SFX_TYPES = Object.freeze(['pop', 'boing', 'whoosh', 'drop', 'click', 'sparkle', 'ding', 'glitch', 'alarm']);
+export const VALID_TEXT_MOTION_UNITS = Object.freeze(['word', 'line', 'char']);
+export const VALID_TEXT_MOTION_PRESETS = Object.freeze(['word-cascade', 'line-mask']);
 
 export const DEFAULT_STYLE_BY_THEME = Object.freeze({
   'candy-pop': 'kinetic-neon',
@@ -92,6 +94,34 @@ function buildTimeline(scenes) {
     totalDuration: roundTime(cursor),
     cuts: timedScenes.slice(1).map((scene) => scene.start),
   };
+}
+
+function validateTextMotionField(errors, label, tm) {
+  if (typeof tm === 'string') {
+    checkEnum(errors, label, tm, VALID_TEXT_MOTION_PRESETS);
+    return;
+  }
+  if (!isPlainObject(tm)) {
+    errors.push(`${label} must be an object or one of: ${VALID_TEXT_MOTION_PRESETS.join(', ')}`);
+    return;
+  }
+  if (tm.unit !== undefined) checkEnum(errors, `${label}.unit`, tm.unit, VALID_TEXT_MOTION_UNITS);
+  if (tm.mask !== undefined && typeof tm.mask !== 'boolean') errors.push(`${label}.mask must be a boolean`);
+  for (const field of ['stagger', 'delay', 'maxTotal']) {
+    if (tm[field] !== undefined && (!isFiniteNum(tm[field]) || tm[field] < 0)) {
+      errors.push(`${label}.${field} must be a non-negative finite number`);
+    }
+  }
+  for (const field of ['duration', 'scale']) {
+    if (tm[field] !== undefined && (!isFiniteNum(tm[field]) || tm[field] <= 0)) {
+      errors.push(`${label}.${field} must be a positive finite number`);
+    }
+  }
+  for (const field of ['y', 'rotate']) {
+    if (tm[field] !== undefined && !isFiniteNum(tm[field])) {
+      errors.push(`${label}.${field} must be a finite number`);
+    }
+  }
 }
 
 function validateSfxField(errors, label, sfx) {
@@ -157,6 +187,9 @@ export function validateStoryboard(raw) {
       errors.push(`${label}.caption must be a string or false`);
     }
     if (scene.props !== undefined && !isPlainObject(scene.props)) errors.push(`${label}.props must be an object`);
+    if (isPlainObject(scene.props) && scene.props.textMotion !== undefined) {
+      validateTextMotionField(errors, `${label}.props.textMotion`, scene.props.textMotion);
+    }
     if (scene.type === 'montage') {
       const cards = isPlainObject(scene.props) ? scene.props.cards : undefined;
       if (!Array.isArray(cards) || cards.length === 0) {
@@ -168,6 +201,9 @@ export function validateStoryboard(raw) {
             if (card[field] !== undefined && (!isFiniteNum(card[field]) || card[field] <= 0)) {
               errors.push(`${label}.props.cards[${cardIdx}].${field} must be a positive finite number (got ${card[field]})`);
             }
+          }
+          if (card.textMotion !== undefined) {
+            validateTextMotionField(errors, `${label}.props.cards[${cardIdx}].textMotion`, card.textMotion);
           }
         });
       }

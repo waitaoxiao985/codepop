@@ -27,6 +27,7 @@
         "badge": "RHYTHM DIRECTOR · 120 BPM",
         "headline": "踩准节拍，才像大片",
         "subheadline": "meta.bpm + pace + scene.beats + montage 疏密权重",
+        "textMotion": { "unit": "word", "stagger": 0.06, "y": 24, "scale": 0.94, "rotate": 2 },
         "stickers": ["🥁", "⚡", "🎬"]
       }
     },
@@ -37,6 +38,7 @@
       "sfx": ["whoosh"],
       "caption": "快—快—长停：1 拍 / 1 拍 / 4 拍呼吸感",
       "props": {
+        "textMotion": { "unit": "line", "mask": true, "delay": 0, "duration": 0.24 },
         "cards": [
           { "title": "0.5s", "subtitle": "1 BEAT · 瞬间吸睛", "kind": "poster", "accent": "#FF3B5C", "beats": 1 },
           { "title": "0.5s", "subtitle": "1 BEAT · 情绪叠加", "kind": "neon", "accent": "#2CF6B3", "beats": 1 },
@@ -55,6 +57,7 @@
         "badge": "META.PACE",
         "title": "三档节奏语言",
         "subtitle": "自动吸附节拍网格 · 配音拉长向上踩拍不截断",
+        "textMotion": "line-mask",
         "cards": [
           { "title": "calm", "desc": "2 拍吸附 · 默认 8 拍长镜", "tag": "CHILL", "icon": "sparkle", "accent": "#60A5FA" },
           { "title": "standard", "desc": "1 拍吸附 · 0.6/1.0/1.6 疏密", "tag": "BALANCED", "icon": "bolt", "accent": "#FFD23F" },

@@ -165,7 +165,7 @@ export function renderFileTreeTour(ctx = {}) {
     ? Array.isArray(rawPrev.lines) ? rawPrev.lines.map((l) => String(l ?? '')) : typeof rawPrev.code === 'string' ? rawPrev.code.split(/\r?\n/) : []
     : [];
   const hasCodePreview = Boolean(rawPrev && prevLines.length > 0);
-  const headerHtml = renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent: effAccent, align: layout === 'editorial' ? 'left' : undefined, styleConfig: sc });
+  const headerHtml = renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent: effAccent, align: layout === 'editorial' ? 'left' : undefined, styleConfig: sc, textMotion: props.textMotion });
 
   const bodyAvailH = Math.max(250 * u, safe.height - (badge || title || sub ? Math.round((isPortrait ? 205 : 192) * u) : 0));
   const treePanelBudgetH = Math.round(bodyAvailH * (isPortrait ? (hasCodePreview ? 0.42 : 0.54) : 0.88));
@@ -301,7 +301,7 @@ export function renderCodeSpotlight(ctx = {}) {
   const animTo = lerp(prevSp.toLine, curSp.toLine, transP);
   const calloutPop = spring(lt - slotStart, { stiffness: 270, damping: 19 });
 
-  const headerHtml = renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent: effAccent, align: layout === 'editorial' ? 'left' : undefined, styleConfig: sc });
+  const headerHtml = renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent: effAccent, align: layout === 'editorial' ? 'left' : undefined, styleConfig: sc, textMotion: props.textMotion });
   const availBodyH = Math.max(250 * u, safe.height - (badge || title || sub ? Math.round((isPortrait ? 205 : 192) * u) : 0));
   const maxCodeBodyH = Math.round(availBodyH * (isPortrait ? 0.54 : 0.76));
   const visibleCount = Math.min(lineCount, isPortrait ? 14 : 11);
@@ -503,7 +503,7 @@ export function renderDeviceMockup(ctx = {}) {
   }
 
   if (isSplit) {
-    const infoHeader = renderTopHeader({ badge, title: title || (imageUrl ? headline : `${device.toUpperCase()} Showcase`), sub: sub || (title && imageUrl ? headline : ''), lt, beat, theme, safe, accent: effAccent, align: 'left', styleConfig: sc });
+    const infoHeader = renderTopHeader({ badge, title: title || (imageUrl ? headline : `${device.toUpperCase()} Showcase`), sub: sub || (title && imageUrl ? headline : ''), lt, beat, theme, safe, accent: effAccent, align: 'left', styleConfig: sc, textMotion: props.textMotion });
     const summaryItems = callouts.length > 0
       ? callouts.slice(0, 4).map((x, i) => ({ tag: `0${i + 1}`, text: typeof x === 'object' ? x.label || x.text || x.title : String(x) }))
       : lines.slice(0, 3).map((l, i) => ({ tag: `0${i + 1}`, text: l }));
@@ -520,6 +520,6 @@ export function renderDeviceMockup(ctx = {}) {
     return `<div class="cp-scene cp-scene-device-mockup" style="position:absolute;left:${safe.left}px;top:${safe.top}px;width:${safe.width}px;height:${safe.height}px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:${Math.round(24 * u)}px;">${cols}</div>`;
   }
 
-  const topHeaderHtml = hasTopText ? renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent: effAccent, styleConfig: sc }) : '';
+  const topHeaderHtml = hasTopText ? renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent: effAccent, styleConfig: sc, textMotion: props.textMotion }) : '';
   return `<div class="cp-scene cp-scene-device-mockup" style="position:absolute;left:${safe.left}px;top:${safe.top}px;width:${safe.width}px;height:${safe.height}px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${Math.round(14 * u)}px;">${topHeaderHtml}${deviceHtml}</div>`;
 }

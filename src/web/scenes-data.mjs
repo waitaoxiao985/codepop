@@ -12,6 +12,8 @@ import {
   alphaColor,
   renderIcon,
   renderTopHeader,
+  normalizeTextMotion,
+  renderMotionText,
   renderCardFrame,
   renderStyleTag,
   renderSplitShell,
@@ -75,10 +77,10 @@ function renderStatusCell(isOk, size, theme, sc, u, soft = false) {
 }
 
 function wrapTableScene({ className, badge, title, sub, footnote, accent, cardHtml, c }) {
-  const { lt, beat, theme, safe, u, sc, effectiveLayout } = c;
+  const { props, lt, beat, theme, safe, u, sc, effectiveLayout } = c;
   const isSplit = effectiveLayout === 'split-left' || effectiveLayout === 'split-right';
   const align = isSplit || effectiveLayout === 'editorial' ? 'left' : undefined;
-  const headerHtml = renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent, align, styleConfig: sc });
+  const headerHtml = renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent, align, styleConfig: sc, textMotion: props.textMotion });
   let footHtml = '';
   if (footnote) {
     const p = spring(lt, { stiffness: 210, damping: 24, delay: 0.48 });
@@ -424,7 +426,14 @@ export function renderChapterCover(rawCtx = {}) {
     'neo-brutal': `font-size:${baseTitleFs}px;font-weight:900;line-height:1.08;letter-spacing:-0.03em;text-shadow:${Math.round(5 * u)}px ${Math.round(5 * u)}px 0 ${sc.palette.shadowColor};`,
     'retro-crt': `font-size:${Math.round(baseTitleFs * 0.92)}px;font-weight:800;line-height:1.12;letter-spacing:-0.015em;text-shadow:${theme.isLight ? 'none' : `0 0 ${Math.round(16 * u)}px ${alphaColor(crtCol, 0.35)}`};`,
   }[sc.style] || `font-size:${baseTitleFs}px;font-weight:900;line-height:1.08;letter-spacing:-0.03em;`;
-  const titleHtml = `<div style="font-family:${sc.spec.fontDisplay};color:${theme.text};${titleCss}text-align:${textAlign};max-width:${isSplit ? '100%' : '94%'};transform:translate3d(0,${lerp(24 * u, 0, titleP).toFixed(1)}px,0) scale(${lerp(0.95, 1, titleP).toFixed(3)});opacity:${clamp(titleP * 1.4).toFixed(3)};">${sc.style === 'retro-crt' ? `<span style="color:${crtCol};margin-right:${Math.round(10 * u)}px;">&gt;</span>` : ''}${escapeHtml(title)}</div>`;
+  const coverTm = normalizeTextMotion(props.textMotion);
+  const coverPrefix = sc.style === 'retro-crt' ? `<span style="color:${crtCol};margin-right:${Math.round(10 * u)}px;">&gt;</span>` : '';
+  const titleHtml = coverTm
+    ? `<div style="font-family:${sc.spec.fontDisplay};color:${theme.text};${sc.style === 'keynote-aurora' ? `font-size:${Math.round(baseTitleFs * 1.04)}px;font-weight:750;line-height:1.08;letter-spacing:-0.032em;` : titleCss}text-align:${textAlign};max-width:${isSplit ? '100%' : '94%'};width:100%;">${coverPrefix}${renderMotionText({
+        text: title, lt, u, textMotion: coverTm, align: textAlign, baseDelay: 0.12,
+        tokenStyleFn: sc.style === 'keynote-aurora' ? () => `background:linear-gradient(135deg, ${theme.text} 28%, ${gradEnd} 130%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;` : null,
+      })}</div>`
+    : `<div style="font-family:${sc.spec.fontDisplay};color:${theme.text};${titleCss}text-align:${textAlign};max-width:${isSplit ? '100%' : '94%'};transform:translate3d(0,${lerp(24 * u, 0, titleP).toFixed(1)}px,0) scale(${lerp(0.95, 1, titleP).toFixed(3)});opacity:${clamp(titleP * 1.4).toFixed(3)};">${coverPrefix}${escapeHtml(title)}</div>`;
 
   const ruleH = sc.style === 'neo-brutal' ? Math.round(5 * u) : sc.style === 'kinetic-neon' ? Math.round(3 * u) : Math.max(1.5, Math.round(2 * u));
   const ruleBg = {

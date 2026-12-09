@@ -164,6 +164,7 @@ Follow these rules strictly when authoring or refining storyboards:
   - `scene.beats` (`number > 0`): sets exact scene duration to `beats * 60 / bpm` (takes precedence over `scene.duration`).
 - **`transition`** (all 13): `"pop-zoom"` | `"glitch"` | `"flash-drop"` | `"wipe-slide"` | `"whip-pan"` | `"mask-wipe"` | `"zoom-blur"` | `"iris-circle"` | `"curtain-split"` | `"blur-morph"` | `"flash"` | `"flash-burst"` | `"none"`
 - **`scene.layout`**: `"center"` | `"split-left"` | `"split-right"` | `"editorial"` *(optional on all existing and layout-aware scenes)*
+- **`props.textMotion`** *(optional on `hook-burst`, `kinetic-quote`, `chapter-cover`, `montage` / `cards[]`, and all header-bearing scenes)*: `"word-cascade"` | `"line-mask"` | `{ unit?: "word"|"line"|"char", mask?: boolean, stagger?: number, delay?: number, duration?: number, y?: number, scale?: number, rotate?: number, maxTotal?: number }` *(caps total stagger span at `maxTotal`, default `0.6s`)*
 - **`sfx`**: `"pop"`, `"boing"`, `"whoosh"`, `"drop"`, `"click"`, `"sparkle"`, `"ding"`, `"glitch"`, `"alarm"` (string or `{ "time": number, "type": string, "gain"?: number }`)
 - **Recommended `edge-tts` voices**: `zh-CN-YunxiNeural` (`+18%`), `zh-CN-XiaoxiaoNeural` (`+14%`), `en-US-AndrewNeural` (`+12%`), `en-US-AvaNeural` (`+10%`)
 

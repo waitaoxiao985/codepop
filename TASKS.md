@@ -1,5 +1,4 @@
 ## doing
-- [ ] `props.textMotion` 词级 stagger 与行级遮罩揭示
 - [ ] [待确认] 扩充 `examples/` 的范围（新增几个流派示例）
 
 ## todo
@@ -7,6 +6,7 @@
 - [ ] 新增多流派示例分镜并同步文档
 
 ## done
+- [x] `props.textMotion` 词级 stagger 与行级遮罩揭示（`word-cascade` / `line-mask` / 自定义对象，覆盖 `hook-burst`、`kinetic-quote`、`chapter-cover`、`montage` 及全部页眉场景）
 - [x] 节奏导演器：`meta.bpm`（同步 BGM 合成速度）/ `meta.pace` / `meta.cutOnBeat` / `meta.beatOffset` / `scene.beats` / montage `cards[].beats|weight` 与 `examples/rhythm-lab.json` 实渲验收
 - [x] 新增 `whip-pan` / `mask-wipe` / `zoom-blur` 转场与 `examples/transition-lab.json` 演示片
 - [x] 产出 `docs/research/opus-grade-motion.md`（动效语汇）与 `docs/research/render-speed.md`（提速路径）

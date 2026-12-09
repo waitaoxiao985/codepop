@@ -76,6 +76,110 @@ export function stripEmphasis(token) {
   return String(token ?? '').replace(/^\*\*(.*)\*\*$/, '$1').replace(/^`(.*)`$/, '$1');
 }
 
+const TEXT_MOTION_UNITS = ['word', 'line', 'char'];
+
+export function normalizeTextMotion(raw) {
+  if (!raw) return null;
+  if (raw === 'line-mask') {
+    return { unit: 'line', mask: true, stagger: 0.09, delay: 0.06, duration: 0.32, y: 12, scale: 1, rotate: 0, maxTotal: 0.6 };
+  }
+  if (raw === 'word-cascade') {
+    return { unit: 'word', mask: false, stagger: 0.06, delay: 0.06, duration: 0.32, y: 24, scale: 0.94, rotate: 2, maxTotal: 0.6 };
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const unit = TEXT_MOTION_UNITS.includes(raw.unit) ? raw.unit : (raw.mask === true ? 'line' : 'word');
+  const mask = raw.mask !== undefined ? Boolean(raw.mask) : unit === 'line';
+  const defaultStagger = unit === 'char' ? 0.024 : unit === 'line' ? 0.09 : 0.06;
+  return {
+    unit,
+    mask,
+    stagger: Number.isFinite(raw.stagger) && raw.stagger >= 0 ? raw.stagger : defaultStagger,
+    delay: Number.isFinite(raw.delay) && raw.delay >= 0 ? raw.delay : 0.06,
+    duration: Number.isFinite(raw.duration) && raw.duration > 0 ? raw.duration : 0.32,
+    y: Number.isFinite(raw.y) ? raw.y : (mask ? 10 : 24),
+    scale: Number.isFinite(raw.scale) && raw.scale > 0 ? raw.scale : (mask ? 1 : 0.94),
+    rotate: Number.isFinite(raw.rotate) ? raw.rotate : (mask ? 0 : 2),
+    maxTotal: Number.isFinite(raw.maxTotal) && raw.maxTotal >= 0 ? raw.maxTotal : 0.6,
+  };
+}
+
+/**
+ * Deterministic word/char stagger & line mask-wipe text renderer (pure function of `lt`).
+ */
+export function renderMotionText({
+  text = '', lines = null, lt = 0, u = 1, textMotion,
+  baseDelay, tokenStyleFn = null, stripMarkup = false,
+  inlineGapPx = null, align = 'center',
+} = {}) {
+  const cfg = normalizeTextMotion(textMotion);
+  const rawStr = String(text ?? '');
+  if (!cfg) return escapeHtml(stripMarkup ? stripEmphasis(rawStr) : rawStr);
+
+  const t = num(lt, 0);
+  const scaleU = num(u, 1);
+  const startDelay = Number.isFinite(baseDelay) ? baseDelay : cfg.delay;
+
+  let items = [];
+  if (cfg.unit === 'line') {
+    const rawLines = Array.isArray(lines) && lines.length ? lines.map((l) => String(l ?? '')) : rawStr.split(/\r?\n/);
+    items = rawLines.map((line) => ({ text: line, lineBreak: false, isLine: true }));
+  } else if (cfg.unit === 'char') {
+    const rawLines = Array.isArray(lines) && lines.length ? lines.map((l) => String(l ?? '')) : rawStr.split(/\r?\n/);
+    rawLines.forEach((line, li) => {
+      for (const ch of [...line]) {
+        items.push({ text: ch === ' ' ? '\u00A0' : ch, lineBreak: false, isLine: false });
+      }
+      if (li < rawLines.length - 1) items.push({ text: '', lineBreak: true, isLine: false });
+    });
+  } else {
+    const tokens = tokenizeKineticText(Array.isArray(lines) && lines.length ? lines.join('\n') : rawStr);
+    items = tokens.map((tok) => ({ ...tok, isLine: false }));
+  }
+
+  const animatableCount = items.reduce((acc, it) => acc + (it.lineBreak ? 0 : 1), 0);
+  const effStagger = animatableCount > 1 && cfg.maxTotal > 0
+    ? Math.min(cfg.stagger, cfg.maxTotal / (animatableCount - 1))
+    : cfg.stagger;
+
+  let animIdx = 0;
+  const rendered = items.map((item) => {
+    if (item.lineBreak) return '<span style="display:block;flex-basis:100%;height:0;"></span>';
+    const idx = animIdx++;
+    const itemDelay = startDelay + idx * effStagger;
+    const displayStr = stripMarkup ? stripEmphasis(item.text) : item.text;
+    const extraCss = typeof tokenStyleFn === 'function' ? tokenStyleFn(item.text, idx, itemDelay) : '';
+
+    if (cfg.mask) {
+      const m = easeOutCubic(clamp((t - itemDelay) / cfg.duration, 0, 1));
+      const clipRight = ((1 - m) * 100).toFixed(2);
+      const ty = lerp(cfg.y * scaleU, 0, m);
+      const scVal = lerp(cfg.scale, 1, m);
+      const op = clamp(m * 1.6, 0, 1);
+      const tx = `translate3d(0,${ty.toFixed(1)}px,0)${cfg.scale !== 1 ? ` scale(${scVal.toFixed(3)})` : ''}`;
+      return `<span data-tm-unit="${cfg.unit}" data-tm-mask="1" style="display:${item.isLine ? 'block' : 'inline-block'};clip-path:inset(0 ${clipRight}% 0 0);transform:${tx};opacity:${op.toFixed(3)};will-change:clip-path,transform;${extraCss}">${escapeHtml(displayStr)}</span>`;
+    }
+
+    const p = spring(t, { stiffness: 260, damping: 24, delay: itemDelay });
+    const ty = lerp(cfg.y * scaleU, 0, p);
+    const scVal = lerp(cfg.scale, 1, p);
+    const rot = cfg.rotate ? (idx % 2 === 0 ? -cfg.rotate : cfg.rotate) * (1 - clamp(p, 0, 1)) : 0;
+    const op = clamp(p * 1.5, 0, 1);
+    const tx = `translate3d(0,${ty.toFixed(1)}px,0) scale(${scVal.toFixed(3)})${cfg.rotate ? ` rotate(${rot.toFixed(2)}deg)` : ''}`;
+    return `<span data-tm-unit="${cfg.unit}" style="display:${item.isLine ? 'block' : 'inline-block'};transform:${tx};opacity:${op.toFixed(3)};will-change:transform;${extraCss}">${escapeHtml(displayStr)}</span>`;
+  }).join('');
+
+  if (cfg.unit === 'line') {
+    const flexAlign = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
+    return `<span style="display:inline-flex;flex-direction:column;align-items:${flexAlign};width:100%;">${rendered}</span>`;
+  }
+  if (cfg.unit === 'word') {
+    const justify = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
+    const gapCss = inlineGapPx != null ? `gap:${Math.round(inlineGapPx)}px;` : `column-gap:0.24em;row-gap:0.08em;`;
+    return `<span style="display:inline-flex;flex-wrap:wrap;align-items:baseline;justify-content:${justify};${gapCss}">${rendered}</span>`;
+  }
+  return rendered;
+}
+
 function parseHexRgb(hex) {
   if (typeof hex !== 'string') return null;
   const clean = hex.trim().replace(/^#/, '');
@@ -212,7 +316,7 @@ const STYLE_HEADER_CFG = {
   'kinetic-neon': { b: [0, 0, 0.02, 10, 22, 10, 24, 800, '0.04em', 11, 11, '50%'], t: [260, 17, 0.08, 52, 48, 900, 1.15, '-0.02em', 26, 0.92], s: [220, 18, 0.18, 27, 25, 600, 1.35, 18, '92%'], popB: 1, pill: 1 },
 };
 
-export function renderTopHeader({ badge, title, sub, lt = 0, beat = 0, theme, safe, accent, align, styleConfig } = {}) {
+export function renderTopHeader({ badge, title, sub, lt = 0, beat = 0, theme, safe, accent, align, styleConfig, textMotion } = {}) {
   const rt = getTheme(theme);
   const sc = resolveStyleConfig(styleConfig, rt);
   const sf = safe || getSafeFrame(1080, 1920);
@@ -252,7 +356,17 @@ export function renderTopHeader({ badge, title, sub, lt = 0, beat = 0, theme, sa
       'kinetic-neon': `text-shadow:0 8px 28px ${rt.shadow};`,
     }[sc.style] || '';
     const prefix = sc.style === 'retro-crt' ? `<span style="color:${crtAc};margin-right:${Math.round(8 * u)}px;">&gt;</span>` : '';
-    parts.push(`<div style="font-family:${sc.spec.fontDisplay};font-size:${Math.round((sf.isPortrait ? pFs : lFs) * u)}px;font-weight:${fw};line-height:${lh};color:${rt.text};letter-spacing:${ls};${titleCss}transform:${tx};opacity:${clamp(p * 1.4).toFixed(3)};">${prefix}${escapeHtml(title)}</div>`);
+    const tm = normalizeTextMotion(textMotion);
+    if (tm) {
+      const tokenStyleFn = sc.style === 'keynote-aurora' ? () => titleCss : null;
+      const parentTitleCss = sc.style === 'keynote-aurora' ? '' : titleCss;
+      const motionHtml = renderMotionText({
+        text: title, lt: t, u, textMotion: tm, align: effAlign, baseDelay: dl, tokenStyleFn,
+      });
+      parts.push(`<div style="font-family:${sc.spec.fontDisplay};font-size:${Math.round((sf.isPortrait ? pFs : lFs) * u)}px;font-weight:${fw};line-height:${lh};color:${rt.text};letter-spacing:${ls};${parentTitleCss}width:100%;">${prefix}${motionHtml}</div>`);
+    } else {
+      parts.push(`<div style="font-family:${sc.spec.fontDisplay};font-size:${Math.round((sf.isPortrait ? pFs : lFs) * u)}px;font-weight:${fw};line-height:${lh};color:${rt.text};letter-spacing:${ls};${titleCss}transform:${tx};opacity:${clamp(p * 1.4).toFixed(3)};">${prefix}${escapeHtml(title)}</div>`);
+    }
   }
   if (sub) {
     const [st, dm, dl, pFs, lFs, fw, lh, dy, mw] = cfg.s;

@@ -6,7 +6,7 @@ import { getTheme } from './themes.mjs';
 import { resolveStyleConfig } from './styles.mjs';
 import {
   escapeHtml, resolveAsset, getSafeFrame, getEffectiveLayout, tokenizeKineticText,
-  isHighlightToken, stripEmphasis, alphaColor, SVG_ICONS, renderIcon,
+  isHighlightToken, stripEmphasis, normalizeTextMotion, renderMotionText, alphaColor, SVG_ICONS, renderIcon,
   renderSvgIconPaths, renderSparkleStar, renderTopHeader, renderCardFrame,
   renderStyleTag, renderWindowChrome, renderSplitShell, highlightCodeLine, evalCameraRig,
   renderHandCircle, renderHandUnderline,
@@ -15,7 +15,7 @@ import { renderComparisonTable, renderLeaderboardRace, renderChapterCover } from
 import { renderFileTreeTour, renderCodeSpotlight, renderDeviceMockup } from './scenes-dev.mjs';
 import { computeMontageSchedule, pickMontageSlice } from './rhythm.mjs';
 
-export { escapeHtml, resolveAsset, getSafeFrame, tokenizeKineticText, computeMontageSchedule };
+export { escapeHtml, resolveAsset, getSafeFrame, tokenizeKineticText, computeMontageSchedule, normalizeTextMotion, renderMotionText };
 
 export const SCENE_TYPES = [
   'hook-burst', 'chat-clash', 'terminal-pop', 'vector-flow', 'bento-cards', 'before-after',
@@ -63,9 +63,9 @@ function getStyleShadowCss(sc, theme, u, accentCol, { strong = false, darkSurfac
   return `0 ${Math.round((strong ? 30 : 18) * u)}px ${Math.round((strong ? 72 : 42) * u)}px ${theme.shadow}, 0 0 ${Math.round((strong ? 36 : 22) * u)}px ${alphaColor(col, theme.isLight ? 0.14 : 0.26)}`;
 }
 
-function renderEditorialMasthead({ badge, title, sub, lt, beat, theme, safe, accent, sc }) {
+function renderEditorialMasthead({ badge, title, sub, lt, beat, theme, safe, accent, sc, textMotion }) {
   const u = safe.u;
-  const headerHtml = renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent, align: 'left', styleConfig: sc });
+  const headerHtml = renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent, align: 'left', styleConfig: sc, textMotion });
   if (!headerHtml || sc.style === 'swiss-editorial') return headerHtml;
   const ruleP = clamp(spring(lt, { stiffness: 220, damping: 24, delay: 0.12 }), 0, 1);
   const ruleH = sc.style === 'neo-brutal' ? Math.max(3, Math.round(3.5 * u)) : Math.max(1, Math.round(2 * u));
@@ -86,7 +86,8 @@ function renderAnimatedTag(text, sc, theme, u, col, lt, delay, { bobAmp = 4, bob
 }
 
 function renderSceneShell(className, ctx, { badge = '', title = '', sub = '', splitTitle, edTitle, accent, sideRatio = 0.36, splitSideExtra = '', mainHtml = '', editorialLeftHtml, editorialRightHtml = '', gridTemplate = '1.35fr 0.85fr', centerFooterHtml = '', centerGap = 18, centerAlign = 'center', splitGap, extraBackdrop = '', extraStyle = '' } = {}) {
-  const { lt, beat, theme, safe, styleConfig: sc, layout } = ctx;
+  const { scene, lt, beat, theme, safe, styleConfig: sc, layout } = ctx;
+  const textMotion = scene?.props?.textMotion;
   const u = safe.u;
   const effLayout = getEffectiveLayout(layout, safe);
   const isSplit = effLayout === 'split-left' || effLayout === 'split-right';
@@ -94,15 +95,15 @@ function renderSceneShell(className, ctx, { badge = '', title = '', sub = '', sp
 
   let bodyHtml = '';
   if (isSplit) {
-    const hdr = renderTopHeader({ badge, title: splitTitle ?? title, sub, lt, beat, theme, safe, accent, align: 'left', styleConfig: sc });
+    const hdr = renderTopHeader({ badge, title: splitTitle ?? title, sub, lt, beat, theme, safe, accent, align: 'left', styleConfig: sc, textMotion });
     bodyHtml = renderSplitShell({ effectiveLayout: effLayout, safe, u, headerHtml: `${hdr}${splitSideExtra}`, mainHtml, sideRatio, gapPx: splitGap ?? Math.round(34 * u) });
   } else if (isEditorial && editorialRightHtml) {
-    const masthead = renderEditorialMasthead({ badge, title: edTitle ?? title, sub, lt, beat, theme, safe, accent, sc });
+    const masthead = renderEditorialMasthead({ badge, title: edTitle ?? title, sub, lt, beat, theme, safe, accent, sc, textMotion });
     bodyHtml = renderSplitShell({ effectiveLayout: 'editorial', safe, u, headerHtml: masthead, mainHtml: editorialLeftHtml ?? mainHtml, editorialRightHtml, gridTemplate, gapPx: Math.round(24 * u) });
   } else {
     const hdr = isEditorial
-      ? renderEditorialMasthead({ badge, title: edTitle ?? title, sub, lt, beat, theme, safe, accent, sc })
-      : renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent, styleConfig: sc });
+      ? renderEditorialMasthead({ badge, title: edTitle ?? title, sub, lt, beat, theme, safe, accent, sc, textMotion })
+      : renderTopHeader({ badge, title, sub, lt, beat, theme, safe, accent, styleConfig: sc, textMotion });
     return `<div class="cp-scene cp-scene-${className}" style="position:absolute;left:${safe.left}px;top:${safe.top}px;width:${safe.width}px;height:${safe.height}px;display:flex;flex-direction:column;align-items:${isEditorial ? 'flex-start' : centerAlign};justify-content:center;gap:${Math.round(centerGap * u)}px;perspective:1300px;${extraStyle}">${extraBackdrop}${hdr}${mainHtml}${centerFooterHtml}</div>`;
   }
   return `<div class="cp-scene cp-scene-${className}" style="position:absolute;left:${safe.left}px;top:${safe.top}px;width:${safe.width}px;height:${safe.height}px;display:flex;flex-direction:column;justify-content:center;perspective:1300px;${extraStyle}">${extraBackdrop}${bodyHtml}</div>`;
@@ -154,17 +155,10 @@ function renderHookBurst(ctx) {
     ? (imageUrl ? 66 : tokens.length > 10 ? 70 : 82) * u
     : isSplit ? (safe.isSquare ? 46 : 56) * u : isEditorial ? (safe.isSquare ? 54 : 66) * u : (imageUrl ? 62 : 76) * u;
 
-  let wordIdx = 0;
-  const wordsHtml = tokens.map((tok) => {
-    if (tok.lineBreak) return '<div style="flex-basis:100%;height:0;"></div>';
-    const idx = wordIdx++;
-    const delay = 0.08 + idx * 0.07;
-    const scPop = popScale(lt, delay);
-    const rotBase = sc.style === 'swiss-editorial' || sc.style === 'keynote-aurora' ? 0 : (idx % 2 === 0 ? -2.4 : 2.4) * (1 - clamp((lt - delay) * 2.5));
-    const floatY = sc.style === 'swiss-editorial' ? lerp(14 * u, 0, clamp(scPop)) : floatWave(lt, (sc.style === 'keynote-aurora' ? 1.8 : 3.6) * u, 1.15, idx * 0.65);
-    const isHi = isHighlightToken(tok.text);
+  const getHookHiStyle = (tokText) => {
+    const isHi = isHighlightToken(tokText);
     const crtCol = theme.isLight ? primaryAccent : theme.accent2 || primaryAccent;
-    const hiStyle = !isHi
+    return !isHi
       ? (sc.spec.useGlow ? `color:${theme.text};text-shadow:0 10px 28px ${theme.shadow};` : sc.style === 'neo-brutal' ? `color:${theme.text};text-shadow:${Math.round(3 * u)}px ${Math.round(3 * u)}px 0 ${sc.palette.shadowColor};` : `color:${theme.text};`)
       : {
           'neo-brutal': `background:${primaryAccent};color:${contrastInk(primaryAccent)};padding:${Math.round(3 * u)}px ${Math.round(16 * u)}px;border-radius:${styleBadgeRadius(sc, u)}px;border:${styleBorderWidth(sc, u)}px solid ${sc.palette.border};box-shadow:${Math.round(4 * u)}px ${Math.round(4 * u)}px 0 ${sc.palette.shadowColor};`,
@@ -173,8 +167,32 @@ function renderHookBurst(ctx) {
           'keynote-aurora': `background:linear-gradient(135deg,${primaryAccent},${theme.accent2});-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:${primaryAccent};`,
           'kinetic-neon': `background:linear-gradient(135deg,${primaryAccent},${theme.accent2});color:${contrastInk(primaryAccent)};padding:${Math.round(4 * u)}px ${Math.round(18 * u)}px;border-radius:${Math.round(18 * u)}px;box-shadow:0 10px 30px ${alphaColor(primaryAccent, 0.42)};`,
         }[sc.style];
-    return `<span style="display:inline-block;font-family:${sc.spec.fontDisplay};${hiStyle}transform:translate3d(0,${floatY.toFixed(1)}px,0) scale(${(scPop * (isHi ? 1 + beat * 0.05 : 1)).toFixed(3)}) rotate(${rotBase.toFixed(2)}deg);opacity:${clamp(scPop * 1.5).toFixed(3)};will-change:transform;">${escapeHtml(stripEmphasis(tok.text))}</span>`;
-  }).join('');
+  };
+
+  const hookTm = normalizeTextMotion(props.textMotion);
+  let wordIdx = 0;
+  const wordsHtml = hookTm
+    ? renderMotionText({
+        text: headline,
+        lt,
+        u,
+        textMotion: hookTm,
+        align: isSplit || isEditorial || sc.spec.headerAlignDefault === 'left' ? 'left' : 'center',
+        stripMarkup: true,
+        inlineGapPx: Math.round(12 * u),
+        tokenStyleFn: (tokText) => `font-family:${sc.spec.fontDisplay};${hookTm.unit === 'line' ? `color:${theme.text};` : getHookHiStyle(tokText)}`,
+      })
+    : tokens.map((tok) => {
+        if (tok.lineBreak) return '<div style="flex-basis:100%;height:0;"></div>';
+        const idx = wordIdx++;
+        const delay = 0.08 + idx * 0.07;
+        const scPop = popScale(lt, delay);
+        const rotBase = sc.style === 'swiss-editorial' || sc.style === 'keynote-aurora' ? 0 : (idx % 2 === 0 ? -2.4 : 2.4) * (1 - clamp((lt - delay) * 2.5));
+        const floatY = sc.style === 'swiss-editorial' ? lerp(14 * u, 0, clamp(scPop)) : floatWave(lt, (sc.style === 'keynote-aurora' ? 1.8 : 3.6) * u, 1.15, idx * 0.65);
+        const isHi = isHighlightToken(tok.text);
+        const hiStyle = getHookHiStyle(tok.text);
+        return `<span style="display:inline-block;font-family:${sc.spec.fontDisplay};${hiStyle}transform:translate3d(0,${floatY.toFixed(1)}px,0) scale(${(scPop * (isHi ? 1 + beat * 0.05 : 1)).toFixed(3)}) rotate(${rotBase.toFixed(2)}deg);opacity:${clamp(scPop * 1.5).toFixed(3)};will-change:transform;">${escapeHtml(stripEmphasis(tok.text))}</span>`;
+      }).join('');
 
   const underlineP = remap(lt, 0.5, 1.4);
   const underlineW = Math.round(Math.min((isSplit ? 300 : isEditorial ? 360 : 420) * u, safe.width * 0.8));
@@ -979,13 +997,14 @@ function renderKineticQuote(ctx) {
   const isEditorial = effLayout === 'editorial';
   const leftAlign = isSplit || isEditorial || sc.spec.headerAlignDefault === 'left';
 
+  const quoteTm = normalizeTextMotion(props.textMotion);
   const step = Math.max(0.28, (duration * 0.56) / Math.max(rawPhrases.length, 1));
   const phrasesHtml = rawPhrases.map((pItem, idx) => {
     const isObj = pItem && typeof pItem === 'object';
     const text = isObj ? pItem.text ?? pItem.label ?? '' : String(pItem ?? '');
     const highlight = isObj ? pItem.highlight !== false : idx === rawPhrases.length - 1 || idx % 2 === 1;
     const col = (isObj && pItem.accent) || palette[idx % 3];
-    const delay = 0.08 + idx * step;
+    const delay = quoteTm && quoteTm.unit === 'line' ? quoteTm.delay + idx * quoteTm.stagger : 0.08 + idx * step;
     const sp = spring(lt, { stiffness: 270, damping: 15, delay });
     const brushW = `${(easeOutCubic(remap(lt, delay + 0.12, delay + 0.52)) * 100).toFixed(1)}%`;
     const fs = Math.round((safe.isPortrait ? (rawPhrases.length >= 4 ? 52 : 64) : isSplit || isEditorial ? (rawPhrases.length >= 4 ? 40 : 50) : (rawPhrases.length >= 4 ? 50 : 62)) * u);
@@ -998,7 +1017,13 @@ function renderKineticQuote(ctx) {
       'kinetic-neon': [`<div style="position:absolute;left:0;top:14%;bottom:8%;width:${brushW};border-radius:${Math.round(16 * u)}px;background:linear-gradient(90deg,${alphaColor(col, theme.isLight ? 0.28 : 0.88)},${alphaColor(theme.accent2, theme.isLight ? 0.22 : 0.78)});transform:skewX(-6deg);box-shadow:0 10px 30px ${alphaColor(col, 0.35)};z-index:0;"></div>`, theme.isLight ? theme.text : contrastInk(col)],
     }[sc.style];
 
-    return `<div style="position:relative;display:inline-flex;align-items:center;justify-content:${leftAlign ? 'flex-start' : 'center'};padding:${Math.round(10 * u)}px ${Math.round(22 * u)}px;transform:translate3d(${lerp(idx % 2 === 0 ? -48 * u : 48 * u, 0, sp).toFixed(1)}px,${bobOf(sc, lt, 3.2 * u, 1.0 + idx * 0.15, idx * 1.1).toFixed(1)}px,0) scale(${(lerp(0.88, 1, sp) * (highlight ? 1 + beat * 0.03 : 1)).toFixed(3)});opacity:${clamp(sp * 1.45).toFixed(3)};max-width:100%;">${brush[0]}<span style="position:relative;z-index:1;font-family:${sc.style === 'retro-crt' ? sc.spec.fontMono : sc.spec.fontDisplay};font-size:${fs}px;font-weight:950;line-height:1.22;letter-spacing:-0.02em;color:${brush[1]};text-align:${leftAlign ? 'left' : 'center'};">${escapeHtml(text)}</span></div>`;
+    const phraseBody = quoteTm
+      ? renderMotionText({ text, lt, u, textMotion: quoteTm, align: leftAlign ? 'left' : 'center', baseDelay: delay })
+      : escapeHtml(text);
+    const outerStyle = quoteTm
+      ? `position:relative;display:inline-flex;align-items:center;justify-content:${leftAlign ? 'flex-start' : 'center'};padding:${Math.round(10 * u)}px ${Math.round(22 * u)}px;max-width:100%;`
+      : `position:relative;display:inline-flex;align-items:center;justify-content:${leftAlign ? 'flex-start' : 'center'};padding:${Math.round(10 * u)}px ${Math.round(22 * u)}px;transform:translate3d(${lerp(idx % 2 === 0 ? -48 * u : 48 * u, 0, sp).toFixed(1)}px,${bobOf(sc, lt, 3.2 * u, 1.0 + idx * 0.15, idx * 1.1).toFixed(1)}px,0) scale(${(lerp(0.88, 1, sp) * (highlight ? 1 + beat * 0.03 : 1)).toFixed(3)});opacity:${clamp(sp * 1.45).toFixed(3)};max-width:100%;`;
+    return `<div style="${outerStyle}">${brush[0]}<span style="position:relative;z-index:1;font-family:${sc.style === 'retro-crt' ? sc.spec.fontMono : sc.spec.fontDisplay};font-size:${fs}px;font-weight:950;line-height:1.22;letter-spacing:-0.02em;color:${brush[1]};text-align:${leftAlign ? 'left' : 'center'};">${phraseBody}</span></div>`;
   }).join('');
 
   const authP = popScale(lt, Math.min(duration * 0.58, 1.1));
@@ -1323,8 +1348,9 @@ function renderMontage(ctx) {
   const count = list.length;
   const sceneDur = Math.max(0.1, Number(duration) || 0.1);
   const schedule = computeMontageSchedule(list, sceneDur, { pace: ctx.pace });
-  const { index: idx } = pickMontageSlice(schedule, lt);
+  const { index: idx, cardLt } = pickMontageSlice(schedule, lt);
   const card = list[idx] || {};
+  const cardTm = normalizeTextMotion(card.textMotion ?? props.textMotion);
   const rawKind = String(card.kind ?? '').trim().toLowerCase();
   const kind = rawKind === 'neon' || rawKind === 'film' ? rawKind : 'poster';
   const fallbackAccent = kind === 'poster' ? '#E03A2F' : kind === 'neon' ? '#4FD1C5' : '#D8A15C';
@@ -1352,11 +1378,15 @@ function renderMontage(ctx) {
     ? `<div style="max-width:${Math.round(contentW * 0.82)}px;font-family:${family};font-size:${subFont}px;font-weight:600;line-height:1.35;letter-spacing:0.01em;color:${color};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;${extra}">${escapeHtml(subtitle)}</div>`
     : '');
 
+  const titleHtmlContent = cardTm
+    ? renderMotionText({ text: title, lt: cardLt, u, textMotion: cardTm, align: 'left', baseDelay: cardTm.delay ?? 0 })
+    : escapeHtml(title);
+
   let cardHtml = '';
   if (kind === 'neon') {
     const halo = `radial-gradient(circle at 76% 32%, ${alphaColor(accent, 0.4)} 0%, ${alphaColor(accent, 0.14)} 30%, transparent 64%), radial-gradient(circle at 18% 82%, ${alphaColor(theme.accent2, 0.2)} 0%, transparent 60%)`;
     const glow = `0 0 ${Math.round(14 * u)}px ${alphaColor(accent, 0.95)}, 0 0 ${Math.round(38 * u)}px ${alphaColor(accent, 0.7)}, 0 0 ${Math.round(84 * u)}px ${alphaColor(accent, 0.45)}`;
-    cardHtml = `<div style="position:absolute;inset:0;background:#060912;background-image:${halo};padding:${pad}px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;"><div style="position:absolute;top:${Math.round(-contentW * 0.18)}px;right:${Math.round(-contentW * 0.12)}px;width:${Math.round(contentW * 0.62)}px;height:${Math.round(contentW * 0.62)}px;border-radius:50%;border:${Math.max(1, Math.round(2 * u))}px solid ${alphaColor(accent, 0.28)};box-shadow:inset 0 0 ${Math.round(60 * u)}px ${alphaColor(accent, 0.18)};z-index:0;"></div><div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center;gap:${subGap}px;max-width:${Math.round(titleMaxW)}px;min-width:0;"><div style="font-family:${sc.spec.fontDisplay};font-size:${titleSize}px;font-weight:900;line-height:0.98;letter-spacing:-0.02em;color:#F8FAFC;text-shadow:${glow};overflow-wrap:break-word;text-wrap:balance;">${escapeHtml(title)}</div>${subtitleHtml('rgba(248,250,252,0.72)', sc.spec.fontDisplay, `text-shadow:0 0 ${Math.round(18 * u)}px ${alphaColor(accent, 0.35)};`)}</div><div style="position:relative;z-index:2;display:flex;flex-direction:column;gap:${Math.round(14 * u)}px;"><div style="height:1px;background:linear-gradient(90deg,${alphaColor(accent, 0.65)},transparent);"></div>${metaHtml('rgba(248,250,252,0.62)')}</div></div>`;
+    cardHtml = `<div style="position:absolute;inset:0;background:#060912;background-image:${halo};padding:${pad}px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;"><div style="position:absolute;top:${Math.round(-contentW * 0.18)}px;right:${Math.round(-contentW * 0.12)}px;width:${Math.round(contentW * 0.62)}px;height:${Math.round(contentW * 0.62)}px;border-radius:50%;border:${Math.max(1, Math.round(2 * u))}px solid ${alphaColor(accent, 0.28)};box-shadow:inset 0 0 ${Math.round(60 * u)}px ${alphaColor(accent, 0.18)};z-index:0;"></div><div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center;gap:${subGap}px;max-width:${Math.round(titleMaxW)}px;min-width:0;"><div style="font-family:${sc.spec.fontDisplay};font-size:${titleSize}px;font-weight:900;line-height:0.98;letter-spacing:-0.02em;color:#F8FAFC;text-shadow:${glow};overflow-wrap:break-word;text-wrap:balance;">${titleHtmlContent}</div>${subtitleHtml('rgba(248,250,252,0.72)', sc.spec.fontDisplay, `text-shadow:0 0 ${Math.round(18 * u)}px ${alphaColor(accent, 0.35)};`)}</div><div style="position:relative;z-index:2;display:flex;flex-direction:column;gap:${Math.round(14 * u)}px;"><div style="height:1px;background:linear-gradient(90deg,${alphaColor(accent, 0.65)},transparent);"></div>${metaHtml('rgba(248,250,252,0.62)')}</div></div>`;
   } else if (kind === 'film') {
     const holeH = Math.round(20 * u);
     const holeGap = Math.round(22 * u);
@@ -1365,12 +1395,12 @@ function renderMontage(ctx) {
     const filmPadX = pad + stripW + Math.round(18 * u);
     const rule = `<div style="width:${Math.round(64 * u)}px;height:${Math.max(2, Math.round(3 * u))}px;background:${accent};opacity:0.9;margin-bottom:${Math.round(6 * u)}px;"></div>`;
     const filmSerif = "Georgia, 'Times New Roman', 'Songti SC', 'SimSun', serif";
-    cardHtml = `<div style="position:absolute;inset:0;background:#211410;box-shadow:inset 0 0 ${Math.round(150 * u)}px rgba(0,0,0,0.68);padding:${pad}px ${filmPadX}px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">${strip('left')}${strip('right')}<div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center;gap:${subGap}px;max-width:${Math.round(titleMaxW)}px;min-width:0;">${rule}<div style="font-family:${filmSerif};font-size:${titleSize}px;font-weight:700;line-height:0.98;letter-spacing:-0.01em;color:#F2E6D2;text-shadow:0 ${Math.round(2 * u)}px 0 rgba(0,0,0,0.45);overflow-wrap:break-word;text-wrap:balance;">${escapeHtml(title)}</div>${subtitleHtml('rgba(242,230,210,0.64)', filmSerif, 'font-style:italic;')}</div>${metaHtml('rgba(242,230,210,0.52)')}</div>`;
+    cardHtml = `<div style="position:absolute;inset:0;background:#211410;box-shadow:inset 0 0 ${Math.round(150 * u)}px rgba(0,0,0,0.68);padding:${pad}px ${filmPadX}px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">${strip('left')}${strip('right')}<div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center;gap:${subGap}px;max-width:${Math.round(titleMaxW)}px;min-width:0;">${rule}<div style="font-family:${filmSerif};font-size:${titleSize}px;font-weight:700;line-height:0.98;letter-spacing:-0.01em;color:#F2E6D2;text-shadow:0 ${Math.round(2 * u)}px 0 rgba(0,0,0,0.45);overflow-wrap:break-word;text-wrap:balance;">${titleHtmlContent}</div>${subtitleHtml('rgba(242,230,210,0.64)', filmSerif, 'font-style:italic;')}</div>${metaHtml('rgba(242,230,210,0.52)')}</div>`;
   } else {
     const posterSans = "'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif";
     const circleSize = Math.round(Math.min(safe.width, safe.height) * 0.64);
     const circle = `<div style="position:absolute;top:${Math.round(-circleSize * 0.24)}px;right:${Math.round(-circleSize * 0.12)}px;width:${circleSize}px;height:${circleSize}px;border-radius:50%;background:${accent};box-shadow:inset 0 0 0 ${Math.round(12 * u)}px rgba(255,255,255,0.14);z-index:0;"></div>`;
-    cardHtml = `<div style="position:absolute;inset:0;background:#F4F1EA;color:#17130F;padding:${pad}px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">${circle}<div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center;gap:${subGap}px;max-width:${Math.round(titleMaxW)}px;min-width:0;"><div style="font-family:${posterSans};font-size:${titleSize}px;font-weight:950;line-height:0.95;letter-spacing:-0.035em;overflow-wrap:break-word;text-wrap:balance;">${escapeHtml(title)}</div>${subtitleHtml('rgba(23,19,15,0.66)', posterSans)}</div>${metaHtml('rgba(23,19,15,0.58)')}</div>`;
+    cardHtml = `<div style="position:absolute;inset:0;background:#F4F1EA;color:#17130F;padding:${pad}px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">${circle}<div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center;gap:${subGap}px;max-width:${Math.round(titleMaxW)}px;min-width:0;"><div style="font-family:${posterSans};font-size:${titleSize}px;font-weight:950;line-height:0.95;letter-spacing:-0.035em;overflow-wrap:break-word;text-wrap:balance;">${titleHtmlContent}</div>${subtitleHtml('rgba(23,19,15,0.66)', posterSans)}</div>${metaHtml('rgba(23,19,15,0.58)')}</div>`;
   }
 
   return `<div class="cp-scene cp-scene-montage" style="position:absolute;left:${safe.left}px;top:${safe.top}px;width:${safe.width}px;height:${safe.height}px;overflow:hidden;isolation:isolate;">${cardHtml}</div>`;
