@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Beat-locked Rhythm Director: optional `meta.bpm` (20–300, drives both the beat grid and procedural BGM synth tempo), `meta.pace` (`calm` / `standard` / `rush`), `meta.cutOnBeat` (defaults to `false`; snaps handwritten durations to beat steps and rounds VO-stretched scenes upward to the next beat so narration never clips), `meta.beatOffset`, `scene.beats`, and weighted `montage` cards (`cards[].beats` / `cards[].weight` with proportional VO scaling). Added `examples/rhythm-lab.json`.
+- `props.textMotion` deterministic typography animations (`"word-cascade"`, `"line-mask"`, or `{ unit, mask, stagger, delay, duration, y, scale, rotate, maxTotal }`) across `hook-burst`, `kinetic-quote`, `chapter-cover`, `montage` cards (reset per card), and all header-bearing scenes.
 - `whip-pan`, `mask-wipe` and `zoom-blur` transitions, all driven by `timeSec` alone: a 0.2 s lateral pan with a sine-shaped motion blur, a hard-edged `clip-path` reveal, and a push-in that settles out of a 14 px defocus. `examples/transition-lab.json` demos all three in a 14.6 s 9:16 clip.
 
 ## [1.2.0] - 2026-12-09
