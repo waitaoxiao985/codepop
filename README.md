@@ -38,7 +38,7 @@ Most programmatic video stacks ask you to install a 400 MB React/Webpack/Puppete
 | :--- | :---: | :---: | :---: | :---: |
 | Zero npm dependencies | **0** | React + Webpack | Vite + TS | Python + LaTeX |
 | Repo → video in one command | **Built-in** | Manual | Manual | Manual |
-| Animated SVG, code diff, device mockups | **18 presets** | DIY React | Canvas API | Python scripts |
+| Animated SVG, code diff, device mockups | **19 presets** | DIY React | Canvas API | Python scripts |
 | Live Studio + JSON editor | **Built-in** | Remotion Studio | Motion Canvas UI | External |
 | Copyright-free BGM + SFX | **5 + 9** | Bring your own | Bring your own | Bring your own |
 | Voiceover-driven timeline reflow | **Built-in** | Manual | Manual | Manual |
@@ -80,7 +80,7 @@ No `npm install` required. More ready-to-render storyboards live in [`examples/`
 }
 ```
 
-18 scene types, 5 themes, 5 procedural BGM styles, 9 SFX and 10 transitions are available — run `codepop --help` or browse [`examples/`](./examples).
+19 scene types, 5 themes, 5 procedural BGM styles, 9 SFX and 10 transitions are available — run `codepop --help` or browse [`examples/`](./examples).
 
 ## CLI
 
@@ -114,7 +114,7 @@ codepop/
 │   ├── renderer.mjs         # ffmpeg MP4 / GIF / SRT export
 │   ├── studio.mjs           # Studio server (HTTP + SSE)
 │   ├── audio/               # BGM/SFX synthesis + edge-tts voiceover
-│   └── web/                 # Themes, spring physics, 18 scene renderers, player & Studio UI
+│   └── web/                 # Themes, spring physics, 19 scene renderers, player & Studio UI
 ├── examples/                # Ready-to-render storyboards
 ├── skills/codepop/          # Universal AI agent skill
 └── tests/                   # node:test suites

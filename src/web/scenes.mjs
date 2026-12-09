@@ -1,4 +1,4 @@
-// Ultra-lively deterministic motion-graphics scene library for CodePop (18 scene types)
+// Ultra-lively deterministic motion-graphics scene library for CodePop (19 scene types)
 // Pure ESM module: returns deterministic HTML+SVG markup strings (works in Node & Browser)
 
 import { clamp, lerp, remap, easeOutCubic, easeInOutCubic, spring, popScale, floatWave, wiggle } from './spring.mjs';
@@ -20,6 +20,7 @@ export const SCENE_TYPES = [
   'hook-burst', 'chat-clash', 'terminal-pop', 'vector-flow', 'bento-cards', 'before-after',
   'counter-surge', 'media-stage', 'kinetic-quote', 'cta-finale', 'code-diff', 'timeline-steps',
   'comparison-table', 'file-tree-tour', 'device-mockup', 'code-spotlight', 'leaderboard-race', 'chapter-cover',
+  'montage',
 ];
 
 const VALID_LAYOUTS = ['center', 'split-left', 'split-right', 'editorial'];
@@ -1276,6 +1277,104 @@ function renderTimelineSteps(ctx) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// 19. MONTAGE: hard-cut style-card montage (poster / neon / film)
+// ---------------------------------------------------------------------------
+function fitMontageTitle(title, maxW, maxH, maxFont, minFont) {
+  const tokens = title.match(/[\u3400-\u9FFF\uF900-\uFAFF]|[^\s\u3400-\u9FFF\uF900-\uFAFF]+|\s+/g) || [title];
+  const isCjk = (token) => /[\u3400-\u9FFF\uF900-\uFAFF]/.test(token);
+  const measure = (size) => {
+    let lines = 1;
+    let lineW = 0;
+    let widest = 0;
+    for (const token of tokens) {
+      if (/^\s+$/.test(token)) {
+        lineW += size * 0.28;
+        continue;
+      }
+      const width = isCjk(token) ? size : size * 0.88 * token.length;
+      widest = Math.max(widest, width);
+      if (lineW + width > maxW && lineW > 0) {
+        lines += 1;
+        lineW = width;
+      } else {
+        lineW += width;
+      }
+      if (width > maxW) lines += Math.ceil(width / maxW) - 1;
+    }
+    return { height: lines * size * 1.02, widest };
+  };
+  let size = Math.max(minFont, Math.round(maxFont));
+  while (size > minFont) {
+    const metrics = measure(size);
+    if (metrics.height <= maxH && metrics.widest <= maxW) break;
+    size = Math.max(minFont, Math.floor(size * 0.94));
+  }
+  return size;
+}
+
+function renderMontage(ctx) {
+  const { scene, lt, duration, theme, safe, styleConfig: sc } = ctx;
+  const props = scene.props || {};
+  const u = safe.u;
+  const cards = (Array.isArray(props.cards) ? props.cards : []).filter((card) => card && typeof card === 'object');
+  const list = cards.length ? cards : [{ title: props.title || scene.caption || 'MONTAGE', subtitle: props.subtitle || '', kind: 'poster' }];
+  const count = list.length;
+  const sceneDur = Math.max(0.1, Number(duration) || 0.1);
+  const cardDur = sceneDur / count;
+  const idx = Math.min(count - 1, Math.max(0, Math.floor(clamp(lt, 0, sceneDur) / cardDur)));
+  const card = list[idx] || {};
+  const rawKind = String(card.kind ?? '').trim().toLowerCase();
+  const kind = rawKind === 'neon' || rawKind === 'film' ? rawKind : 'poster';
+  const fallbackAccent = kind === 'poster' ? '#E03A2F' : kind === 'neon' ? '#4FD1C5' : '#D8A15C';
+  const accent = typeof card.accent === 'string' && /^[#(),.%\w\s-]+$/.test(card.accent.trim()) ? card.accent.trim() : fallbackAccent;
+  const title = String(card.title ?? card.text ?? card.label ?? props.title ?? scene.caption ?? 'MONTAGE');
+  const subtitle = String(card.subtitle ?? card.sub ?? card.desc ?? props.subtitle ?? '');
+
+  const pad = Math.round((safe.isPortrait ? 44 : 38) * u);
+  const stripW = Math.round(Math.max(46 * u, safe.width * 0.062));
+  const filmInset = kind === 'film' ? stripW + Math.round(18 * u) : 0;
+  const contentW = Math.max(1, safe.width - pad * 2 - filmInset * 2);
+  const contentH = Math.max(1, safe.height - pad * 2);
+  const metaFont = Math.round(18 * u);
+  const subGap = subtitle ? Math.round(16 * u) : 0;
+  const subFont = Math.round((safe.isPortrait ? 30 : safe.isSquare ? 26 : 25) * u);
+  const subH = subtitle ? 2 * subFont * 1.35 + subGap : 0;
+  const titleMaxH = Math.max(Math.round(90 * u), contentH - metaFont * 2 - Math.round(18 * u) - subH - Math.round(24 * u));
+  const titleWidthRatio = kind === 'poster' ? 0.74 : kind === 'film' ? 0.9 : 0.92;
+  const titleMaxW = contentW * titleWidthRatio;
+  const maxFont = Math.round(Math.min(contentW * 0.42, titleMaxH * 0.5, 172 * u));
+  const titleSize = fitMontageTitle(title, titleMaxW, titleMaxH, maxFont, Math.round(18 * u));
+  const meta = `CARD ${String(idx + 1).padStart(2, '0')} / ${String(count).padStart(2, '0')} · ${kind.toUpperCase()} · ${sc.spec.label.toUpperCase()}`;
+  const metaHtml = (color) => `<div style="position:relative;z-index:2;display:flex;align-items:center;gap:${Math.round(12 * u)}px;font-family:${sc.spec.fontMono};font-size:${metaFont}px;font-weight:700;letter-spacing:0.13em;color:${color};white-space:nowrap;overflow:hidden;min-width:0;"><span style="display:inline-block;width:${Math.round(9 * u)}px;height:${Math.round(9 * u)}px;flex-shrink:0;background:${accent};"></span><span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(meta)}</span></div>`;
+  const subtitleHtml = (color, family, extra = '') => (subtitle
+    ? `<div style="max-width:${Math.round(contentW * 0.82)}px;font-family:${family};font-size:${subFont}px;font-weight:600;line-height:1.35;letter-spacing:0.01em;color:${color};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;${extra}">${escapeHtml(subtitle)}</div>`
+    : '');
+
+  let cardHtml = '';
+  if (kind === 'neon') {
+    const halo = `radial-gradient(circle at 76% 32%, ${alphaColor(accent, 0.4)} 0%, ${alphaColor(accent, 0.14)} 30%, transparent 64%), radial-gradient(circle at 18% 82%, ${alphaColor(theme.accent2, 0.2)} 0%, transparent 60%)`;
+    const glow = `0 0 ${Math.round(14 * u)}px ${alphaColor(accent, 0.95)}, 0 0 ${Math.round(38 * u)}px ${alphaColor(accent, 0.7)}, 0 0 ${Math.round(84 * u)}px ${alphaColor(accent, 0.45)}`;
+    cardHtml = `<div style="position:absolute;inset:0;background:#060912;background-image:${halo};padding:${pad}px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;"><div style="position:absolute;top:${Math.round(-contentW * 0.18)}px;right:${Math.round(-contentW * 0.12)}px;width:${Math.round(contentW * 0.62)}px;height:${Math.round(contentW * 0.62)}px;border-radius:50%;border:${Math.max(1, Math.round(2 * u))}px solid ${alphaColor(accent, 0.28)};box-shadow:inset 0 0 ${Math.round(60 * u)}px ${alphaColor(accent, 0.18)};z-index:0;"></div><div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center;gap:${subGap}px;max-width:${Math.round(titleMaxW)}px;min-width:0;"><div style="font-family:${sc.spec.fontDisplay};font-size:${titleSize}px;font-weight:900;line-height:0.98;letter-spacing:-0.02em;color:#F8FAFC;text-shadow:${glow};overflow-wrap:break-word;text-wrap:balance;">${escapeHtml(title)}</div>${subtitleHtml('rgba(248,250,252,0.72)', sc.spec.fontDisplay, `text-shadow:0 0 ${Math.round(18 * u)}px ${alphaColor(accent, 0.35)};`)}</div><div style="position:relative;z-index:2;display:flex;flex-direction:column;gap:${Math.round(14 * u)}px;"><div style="height:1px;background:linear-gradient(90deg,${alphaColor(accent, 0.65)},transparent);"></div>${metaHtml('rgba(248,250,252,0.62)')}</div></div>`;
+  } else if (kind === 'film') {
+    const holeH = Math.round(20 * u);
+    const holeGap = Math.round(22 * u);
+    const stripBg = `background-color:#0C0704;background-image:repeating-linear-gradient(180deg, rgba(244,233,216,0.88) 0 ${holeH}px, transparent ${holeH}px ${holeH + holeGap}px);`;
+    const strip = (side) => `<div style="position:absolute;${side}:0;top:0;bottom:0;width:${stripW}px;${stripBg}opacity:0.9;z-index:1;"></div>`;
+    const filmPadX = pad + stripW + Math.round(18 * u);
+    const rule = `<div style="width:${Math.round(64 * u)}px;height:${Math.max(2, Math.round(3 * u))}px;background:${accent};opacity:0.9;margin-bottom:${Math.round(6 * u)}px;"></div>`;
+    const filmSerif = "Georgia, 'Times New Roman', 'Songti SC', 'SimSun', serif";
+    cardHtml = `<div style="position:absolute;inset:0;background:#211410;box-shadow:inset 0 0 ${Math.round(150 * u)}px rgba(0,0,0,0.68);padding:${pad}px ${filmPadX}px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">${strip('left')}${strip('right')}<div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center;gap:${subGap}px;max-width:${Math.round(titleMaxW)}px;min-width:0;">${rule}<div style="font-family:${filmSerif};font-size:${titleSize}px;font-weight:700;line-height:0.98;letter-spacing:-0.01em;color:#F2E6D2;text-shadow:0 ${Math.round(2 * u)}px 0 rgba(0,0,0,0.45);overflow-wrap:break-word;text-wrap:balance;">${escapeHtml(title)}</div>${subtitleHtml('rgba(242,230,210,0.64)', filmSerif, 'font-style:italic;')}</div>${metaHtml('rgba(242,230,210,0.52)')}</div>`;
+  } else {
+    const posterSans = "'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif";
+    const circleSize = Math.round(Math.min(safe.width, safe.height) * 0.64);
+    const circle = `<div style="position:absolute;top:${Math.round(-circleSize * 0.24)}px;right:${Math.round(-circleSize * 0.12)}px;width:${circleSize}px;height:${circleSize}px;border-radius:50%;background:${accent};box-shadow:inset 0 0 0 ${Math.round(12 * u)}px rgba(255,255,255,0.14);z-index:0;"></div>`;
+    cardHtml = `<div style="position:absolute;inset:0;background:#F4F1EA;color:#17130F;padding:${pad}px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">${circle}<div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center;gap:${subGap}px;max-width:${Math.round(titleMaxW)}px;min-width:0;"><div style="font-family:${posterSans};font-size:${titleSize}px;font-weight:950;line-height:0.95;letter-spacing:-0.035em;overflow-wrap:break-word;text-wrap:balance;">${escapeHtml(title)}</div>${subtitleHtml('rgba(23,19,15,0.66)', posterSans)}</div>${metaHtml('rgba(23,19,15,0.58)')}</div>`;
+  }
+
+  return `<div class="cp-scene cp-scene-montage" style="position:absolute;left:${safe.left}px;top:${safe.top}px;width:${safe.width}px;height:${safe.height}px;overflow:hidden;isolation:isolate;">${cardHtml}</div>`;
+}
+
 const RENDERERS = {
   'hook-burst': renderHookBurst,
   'chat-clash': renderChatClash,
@@ -1295,10 +1394,11 @@ const RENDERERS = {
   'code-spotlight': renderCodeSpotlight,
   'leaderboard-race': renderLeaderboardRace,
   'chapter-cover': renderChapterCover,
+  'montage': renderMontage,
 };
 
 /**
- * Main entry point: renders any of the 18 CodePop scene types deterministically.
+ * Main entry point: renders any of the 19 CodePop scene types deterministically.
  * @param {object} ctx { scene, lt, duration, progress, width, height, aspect, theme, beat, assets, isPortrait, styleConfig, layout }
  * @returns {string} HTML+SVG markup string
  */

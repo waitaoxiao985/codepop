@@ -1,6 +1,6 @@
 ---
 name: codepop
-description: Inspect any software repository and direct bespoke, beat-synced 9:16 (Douyin/Reels/Shorts), 16:9 (YouTube/Bilibili/GitHub), and 1:1 motion-graphics videos, compact highlight GIFs, and .srt subtitles using the zero-dependency CodePop v1.1 engine (5 orthogonal styles, 5 themes, 5 narrative templates, 18 scenes). Use when creating project promo videos, launch reels, architecture explainers, release notes, or benchmark battles from a codebase.
+description: Inspect any software repository and direct bespoke, beat-synced 9:16 (Douyin/Reels/Shorts), 16:9 (YouTube/Bilibili/GitHub), and 1:1 motion-graphics videos, compact highlight GIFs, and .srt subtitles using the zero-dependency CodePop v1.1 engine (5 orthogonal styles, 5 themes, 5 narrative templates, 19 scenes). Use when creating project promo videos, launch reels, architecture explainers, release notes, or benchmark battles from a codebase.
 ---
 
 # CodePop — Opus-Grade Repo-to-Video Skill (v1.1)
@@ -101,7 +101,7 @@ Follow these rules strictly when authoring or refining storyboards:
    - Keep `caption` tight (`<= 22` CJK chars or `<= 58` Latin chars) for `9:16` Douyin/Reels safe zones. Keep code lines concise (`<= 42` chars on `9:16`, `<= 62` on `16:9`).
    - Reference local images relative to the storyboard JSON file (e.g. `assets/hero.png`); never embed personal paths or secrets.
 
-## 5. Schema & All 18 Scene Types Reference
+## 5. Schema & All 19 Scene Types Reference
 
 ```json
 {
@@ -145,7 +145,7 @@ Follow these rules strictly when authoring or refining storyboards:
 - **`sfx`**: `"pop"`, `"boing"`, `"whoosh"`, `"drop"`, `"click"`, `"sparkle"`, `"ding"`, `"glitch"`, `"alarm"` (string or `{ "time": number, "type": string, "gain"?: number }`)
 - **Recommended `edge-tts` voices**: `zh-CN-YunxiNeural` (`+18%`), `zh-CN-XiaoxiaoNeural` (`+14%`), `en-US-AndrewNeural` (`+12%`), `en-US-AvaNeural` (`+10%`)
 
-### Exact `props` for All 18 Scene Types
+### Exact `props` for All 19 Scene Types
 
 *(Existing 12 scenes also accept optional `scene.layout`.)*
 

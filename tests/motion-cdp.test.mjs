@@ -191,9 +191,9 @@ test('styles.mjs resolves style configs cleanly across all 5 styles x 5 themes',
   assert.equal(resolveStyleConfig('swiss-editorial', getTheme('chalk-3b1b')).bgPattern, 'blueprint');
 });
 
-test('all 18 scene types render deterministically across 5 styles x 3 aspects x 4 layouts with Douyin safe zones', async () => {
+test('all 19 scene types render deterministically across 5 styles x 3 aspects x 4 layouts with Douyin safe zones', async () => {
   assert.deepEqual(SCENE_TYPES, [...VALID_SCENE_TYPES]);
-  assert.equal(SCENE_TYPES.length, 18);
+  assert.equal(SCENE_TYPES.length, 19);
 
   const portraitSafe = getSafeFrame(1080, 1920);
   assert.equal(portraitSafe.isPortrait, true);

@@ -12,6 +12,7 @@ export const VALID_SCENE_TYPES = Object.freeze([
   'hook-burst', 'chat-clash', 'terminal-pop', 'vector-flow', 'bento-cards', 'before-after',
   'counter-surge', 'media-stage', 'kinetic-quote', 'cta-finale', 'code-diff', 'timeline-steps',
   'comparison-table', 'file-tree-tour', 'device-mockup', 'code-spotlight', 'leaderboard-race', 'chapter-cover',
+  'montage',
 ]);
 export const VALID_TRANSITIONS = Object.freeze([
   'pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle', 'curtain-split', 'blur-morph', 'flash', 'flash-burst',
@@ -141,6 +142,12 @@ export function validateStoryboard(raw) {
       errors.push(`${label}.caption must be a string or false`);
     }
     if (scene.props !== undefined && !isPlainObject(scene.props)) errors.push(`${label}.props must be an object`);
+    if (scene.type === 'montage') {
+      const cards = isPlainObject(scene.props) ? scene.props.cards : undefined;
+      if (!Array.isArray(cards) || cards.length === 0) {
+        errors.push(`${label}.props.cards must be a non-empty array for montage scenes`);
+      }
+    }
   });
   return { valid: errors.length === 0, errors };
 }
@@ -186,6 +193,7 @@ export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps,
   for (const optKey of ['bgPattern', 'captionStyle', 'hudStyle']) {
     if (m[optKey] !== undefined) meta[optKey] = m[optKey];
   }
+  if (m.chapterTag !== undefined) meta.chapterTag = m.chapterTag === true;
 
   const usedIds = new Set();
   const normalizedScenes = raw.scenes.map((scene, index) => {

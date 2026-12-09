@@ -10,6 +10,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `--supersample <1-2>` CLI flag (and `renderVideo({ supersample })`): renders pages at a higher device pixel ratio and downsamples with lanczos, so text and thin strokes stay crisp. Video renders default to `1.25`; stills always stay at the output resolution. Measured at 1080p/30fps: 1.25x costs ~2.1x render time, 1.5x costs ~2.7x. Pass `--supersample 1` to opt out.
 - `flash` / `flash-burst` transitions for punchier scene cuts.
 - `drawOn` stroke-growth primitive, used by the `hook-burst` and `cta-finale` scenes.
+- `montage` scene type (requires a non-empty `props.cards` array) for multi-card rapid-cut sequences.
+- `meta.chapterTag` HUD switch (default `false`) to overlay a chapter label without changing existing renders.
 
 ### Changed
 - Frame capture now defaults to JPEG quality 100 and enables the CDP `optimizeForSpeed` hint: measured 157 → 171 ms/frame at 1080p while producing ~15% smaller MP4s at the same CRF. PNG capture measured ~5x slower, so it stays opt-in.

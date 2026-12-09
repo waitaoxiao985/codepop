@@ -38,7 +38,7 @@
 | :--- | :---: | :---: | :---: | :---: |
 | 零 npm 依赖 | **0** | React + Webpack | Vite + TS | Python + LaTeX |
 | 一条命令让仓库出片 | **内置** | 手写代码 | 手写代码 | 手写代码 |
-| SVG 动效、代码 Diff、设备演示 | **18 种预设** | 自行封装 | Canvas API | Python 脚本 |
+| SVG 动效、代码 Diff、设备演示 | **19 种预设** | 自行封装 | Canvas API | Python 脚本 |
 | 实时 Studio + JSON 编辑器 | **内置** | Remotion Studio | Motion Canvas UI | 外部预览 |
 | 无版权 BGM + 音效 | **5 + 9** | 自行准备 | 自行准备 | 自行准备 |
 | 配音自动撑开时间轴 | **内置** | 手动对齐 | 手动对齐 | 手动对齐 |
@@ -80,7 +80,7 @@ node bin/codepop.mjs preview promo.json --audio
 }
 ```
 
-内置 18 种场景、5 套主题、5 套程序化 BGM、9 种音效与 10 种转场 —— 运行 `codepop --help` 或浏览 [`examples/`](./examples)。
+内置 19 种场景、5 套主题、5 套程序化 BGM、9 种音效与 10 种转场 —— 运行 `codepop --help` 或浏览 [`examples/`](./examples)。
 
 ## 命令行
 
@@ -114,7 +114,7 @@ codepop/
 │   ├── renderer.mjs         # ffmpeg MP4 / GIF / SRT 导出
 │   ├── studio.mjs           # Studio 服务（HTTP + SSE）
 │   ├── audio/               # BGM/SFX 合成 + edge-tts 配音
-│   └── web/                 # 主题、弹簧物理、18 种场景渲染器、播放器与 Studio UI
+│   └── web/                 # 主题、弹簧物理、19 种场景渲染器、播放器与 Studio UI
 ├── examples/                # 可直接渲染的示例分镜
 ├── skills/codepop/          # 通用 AI Agent Skill
 └── tests/                   # node:test 测试

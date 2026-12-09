@@ -75,7 +75,7 @@ function zeroCrossingRate(samples, startFrame, endFrame, channels = 2) {
   return n > 1 ? crossings / (n - 1) : 0;
 }
 
-test('schema constants match v1.1 presets, 18 scenes, 10 transitions, styles, layouts, templates, 5 themes, 5 BGMs, and 9 SFX types', () => {
+test('schema constants match v1.1 presets, 19 scenes, 10 transitions, styles, layouts, templates, 5 themes, 5 BGMs, and 9 SFX types', () => {
   assert.deepEqual(ASPECT_PRESETS['9:16'], { width: 1080, height: 1920 });
   assert.deepEqual(ASPECT_PRESETS['16:9'], { width: 1920, height: 1080 });
   assert.deepEqual(ASPECT_PRESETS['1:1'], { width: 1080, height: 1080 });
@@ -100,9 +100,10 @@ test('schema constants match v1.1 presets, 18 scenes, 10 transitions, styles, la
       'code-spotlight',
       'leaderboard-race',
       'chapter-cover',
+      'montage',
     ],
   );
-  assert.equal(VALID_SCENE_TYPES.length, 18);
+  assert.equal(VALID_SCENE_TYPES.length, 19);
   assert.deepEqual([...VALID_THEMES], ['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade']);
   assert.deepEqual([...VALID_STYLES], ['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora']);
   assert.deepEqual([...VALID_BG_PATTERNS], ['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);
@@ -124,6 +125,38 @@ test('schema constants match v1.1 presets, 18 scenes, 10 transitions, styles, la
       'curtain-split', 'blur-morph', 'flash', 'flash-burst',
     ].sort(),
   );
+});
+
+test('validateStoryboard accepts montage with two cards and rejects missing or empty cards', () => {
+  const ok = validateStoryboard({
+    meta: { theme: 'candy-pop' },
+    scenes: [{
+      type: 'montage',
+      duration: 4,
+      props: {
+        cards: [
+          { title: 'Card A', desc: 'First beat', tag: '01', icon: 'sparkle' },
+          { title: 'Card B', desc: 'Second beat', tag: '02', icon: 'rocket' },
+        ],
+      },
+    }],
+  });
+  assert.equal(ok.valid, true, `unexpected errors: ${ok.errors.join('; ')}`);
+  assert.deepEqual(ok.errors, []);
+
+  for (const [label, scene] of [
+    ['missing props', { type: 'montage', duration: 3 }],
+    ['missing cards', { type: 'montage', duration: 3, props: {} }],
+    ['empty cards', { type: 'montage', duration: 3, props: { cards: [] } }],
+    ['non-array cards', { type: 'montage', duration: 3, props: { cards: 'nope' } }],
+  ]) {
+    const res = validateStoryboard({ scenes: [scene] });
+    assert.equal(res.valid, false, `expected ${label} to be invalid`);
+    assert.ok(
+      res.errors.some((e) => e.includes('props.cards') && e.includes('non-empty array')),
+      `expected cards error for ${label}, got: ${res.errors.join('; ')}`,
+    );
+  }
 });
 
 test('validateStoryboard accepts flash and flash-burst transitions while rejecting unknown names', () => {

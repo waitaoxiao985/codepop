@@ -57,6 +57,7 @@
     const INSET = `${ABS}inset:0;`;
     const div = (style, body = '') => `<div style="${style}">${body}</div>`;
     const span = (style, body = '') => `<span style="${style}">${body}</span>`;
+    const pad2 = (n) => String(n).padStart(2, '0');
 
     function applyFitScale() {
       if (!isFitMode) {
@@ -426,6 +427,26 @@
       },
     };
 
+    const CHAPTER_LABELS = {
+      'hook-burst': '开场', 'chat-clash': '对话', 'terminal-pop': '终端', 'vector-flow': '流程',
+      'bento-cards': '卡片', 'before-after': '对比', 'code-diff': '代码', 'counter-surge': '数据',
+      'timeline-steps': '步骤', 'device-mockup': '设备', 'media-stage': '媒体', 'comparison-table': '表格',
+      'chapter-cover': '章节', 'quote-slam': '金句', 'stat-hero': '数字', 'process-loop': '循环',
+      'faq-stack': '问答', 'cta-finale': '收尾', 'kinetic-quote': '金句', 'file-tree-tour': '文件',
+      'code-spotlight': '代码', 'leaderboard-race': '排行', 'montage': '混剪',
+    };
+
+    const chapterTagHtml = ({ scene, index, sceneCount, safe, theme, spec, u }) => {
+      const raw = scene && scene.props && scene.props.kicker;
+      const kicker = typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : '';
+      const type = scene && scene.type;
+      const label = kicker || (type && Object.hasOwn(CHAPTER_LABELS, type) ? CHAPTER_LABELS[type] : '') || String(type || 'scene');
+      const bottom = Math.round(state.height - safe.captionTop + 18 * u);
+      const base = `${ABS}bottom:${bottom}px;font-family:${spec.fontMono};font-size:${px(14, u)}px;font-weight:600;line-height:1;color:${theme.muted};letter-spacing:0.14em;opacity:0.72;white-space:nowrap;`;
+      return div(`${base}left:${safe.captionLeft}px;`, `${pad2(index + 1)} · ${escapeHtml(label)}`)
+        + div(`${base}right:${safe.captionRight}px;`, `STYLE ${pad2(index + 1)} / ${pad2(sceneCount)}`);
+    };
+
     function drawPoly(ctx, kind, rx, ry, mode = 'fill') {
       if (kind === 'rect') {
         if (mode !== 'stroke') ctx.fillRect(-rx, -ry, rx * 2, ry * 2);
@@ -594,7 +615,7 @@
         const barCount = safe.isPortrait ? 24 : 34;
         const zoneLeft = safe.captionLeft + 24 * u;
         const zoneW = Math.max(120, width - safe.captionRight - 24 * u - zoneLeft);
-        const [maxH, baseY, step] = [px(safe.isPortrait ? 30 : 28, u), safe.captionTop - px(14, u), zoneW / barCount];
+        const [maxH, baseY, step] = [px(safe.isPortrait ? (meta.chapterTag ? 22 : 30) : (meta.chapterTag ? 20 : 28), u), safe.captionTop - px(meta.chapterTag ? 36 : 14, u), zoneW / barCount];
         const barW = styleName === 'swiss-editorial' ? Math.max(1.5, 2.2 * u) : Math.max(styleName === 'neo-brutal' ? 5 : 4, step * (styleName === 'neo-brutal' ? 0.62 : 0.54));
 
         for (let b = 0; b < barCount; b += 1) {
@@ -737,18 +758,22 @@
         });
       }
 
+      const scenes = state.plan.scenes || [];
+      const sceneCount = Math.max(1, scenes.length);
+      const tags = meta.chapterTag
+        ? chapterTagHtml({ scene, index, sceneCount, safe, theme, spec: styleConfig.spec, u })
+        : '';
       if (meta.showProgress === false) {
-        hudLayer.innerHTML = '';
+        hudLayer.innerHTML = tags;
       } else {
-        const scenes = state.plan.scenes || [];
         const [barTop, sidePad] = [px(safe.isPortrait ? 20 : 18, u), px(safe.isPortrait ? 40 : 48, u)];
         hudLayer.innerHTML = (HUD_RENDERERS[styleConfig.hudStyle || 'pill'] || HUD_RENDERERS.pill)({
           barPos: `${ABS}top:${barTop}px;left:${sidePad}px;right:${sidePad}px;`, barTop, sidePad,
           pct: clamp((t / Math.max(0.1, state.totalDuration || 1)) * 100, 0, 100), beat, theme,
           pal: styleConfig.palette, spec: styleConfig.spec, brand: meta.brand || meta.title || 'CodePop',
           activeInfo: active, scenes, total: Math.max(0.1, state.totalDuration || 1), u,
-          sceneIdx: index + 1, sceneCount: Math.max(1, scenes.length), padNum: (n) => String(n).padStart(2, '0'),
-        });
+          sceneIdx: index + 1, sceneCount, padNum: pad2,
+        }) + tags;
       }
       return { ok: true, time: t, sceneId: scene.id, sceneIndex: index };
     };
