@@ -1,5 +1,5 @@
-1. 进度：字幕 `pill` 样式改为整条高亮块（主题色底 + 深色字），不再逐字递进；`npm test` 23/23。
-2. 改动：`player.html` 的 `pill` 渲染器去掉逐词背景与弹跳，整条字幕一次性铺满 `captionHighlightBg`。
-3. 下一步：如需，用新字幕重渲染 v1.1.0 两条展示片并重传资产；`editorial`/`sticker` 仍保留逐词高亮。
-4. 卡点与失败法：整条高亮在长字幕换行时仍生效；对比度由 `captionHighlightText` 保证。
+1. 进度：浏览器新增 GPU 启动模式与软件回退（分支 `perf/browser-gpu`），`npm test` 33/33。
+2. 改动：`src/browser.mjs` 导出 `BROWSER_GPU_MODES`、`resolveBrowserGpuMode`、`buildBrowserArgs`；`CdpBrowser.launch` 支持 `browserGpu`，hardware 失败自动清理并用 software 重试一次。
+3. 下一步：合并后可给 `codepop render` / Studio 加 `--gpu` 参数透传；用真实视频对比 hardware/software 渲染耗时。
+4. 卡点与失败法：本机（Win + RTX 4060）hardware 实测启动成功，WebGL 渲染器为 `ANGLE D3D11`；software 为 `SwiftShader`。
 5. 已知 Bug：无。

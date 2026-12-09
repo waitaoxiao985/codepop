@@ -13,12 +13,36 @@ const BROWSER_PATHS = {
   darwin: ['Google Chrome', 'Microsoft Edge', 'Chromium'].map((n) => `/Applications/${n}.app/Contents/MacOS/${n}`),
   linux: ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge', '/snap/bin/chromium'],
 };
+export const BROWSER_GPU_MODES = ['auto', 'hardware', 'software'];
+
+const ANGLE_BACKENDS = { win32: 'd3d11', darwin: 'metal', linux: 'gl' };
 const CHROME_ARGS = [
-  '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
+  '--headless=new', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
   '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
   '--disable-backgrounding-occluded-windows', '--disable-ipc-flooding-protection', '--disable-dev-shm-usage',
   '--disable-extensions', '--disable-sync', '--force-color-profile=srgb', '--remote-debugging-port=0',
 ];
+
+export function resolveBrowserGpuMode(requested, { platform = process.platform, ci = Boolean(process.env.CI) } = {}) {
+  if (requested === 'hardware' || requested === 'software') return requested;
+  return (platform === 'win32' || platform === 'darwin') && !ci ? 'hardware' : 'software';
+}
+
+export function buildBrowserArgs({ browserGpu = 'auto', width, height, userDataDir, platform = process.platform, ci } = {}) {
+  const mode = resolveBrowserGpuMode(browserGpu, { platform, ci });
+  const gpuArgs = mode === 'hardware'
+    ? [
+      '--enable-gpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--enable-zero-copy',
+      '--use-gl=angle', `--use-angle=${ANGLE_BACKENDS[platform] || ANGLE_BACKENDS.linux}`,
+    ]
+    : ['--disable-gpu'];
+  return [
+    ...(platform === 'linux' ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
+    ...CHROME_ARGS, ...gpuArgs,
+    ...(width && height ? [`--window-size=${width},${height}`] : []),
+    ...(userDataDir ? [`--user-data-dir=${userDataDir}`] : []),
+  ];
+}
 
 export function findBrowserExecutable() {
   const envBrowser = process.env.CODEPOP_BROWSER;
@@ -150,23 +174,33 @@ export class CdpBrowser {
     }
   }
 
-  static async launch({ executablePath, width = 1080, height = 1920, launchTimeoutMs = 20000 } = {}) {
+  static async launch({ executablePath, width = 1080, height = 1920, launchTimeoutMs = 20000, browserGpu = 'auto' } = {}) {
     if (typeof globalThis.WebSocket !== 'function') throw new Error('Node.js built-in globalThis.WebSocket is required (Node v22+/v24+)');
     const execPath = executablePath || findBrowserExecutable();
     if (!execPath) throw new Error('Could not locate Chrome or Edge executable. Install Microsoft Edge or Google Chrome, or set CODEPOP_BROWSER.');
 
+    const mode = resolveBrowserGpuMode(browserGpu);
+    try {
+      return await CdpBrowser._launchOnce({ execPath, width, height, launchTimeoutMs, mode });
+    } catch (err) {
+      if (mode !== 'hardware') throw err;
+      console.warn(`[codepop] Hardware GPU browser launch failed (${err.message}); retrying with software rendering.`);
+      return CdpBrowser._launchOnce({ execPath, width, height, launchTimeoutMs, mode: 'software' });
+    }
+  }
+
+  static async _launchOnce({ execPath, width, height, launchTimeoutMs, mode }) {
     const userDataDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-cdp-'));
-    const args = [
-      ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
-      ...CHROME_ARGS, `--window-size=${width},${height}`, `--user-data-dir=${userDataDir}`, 'about:blank',
-    ];
+    const args = [...buildBrowserArgs({ browserGpu: mode, width, height, userDataDir }), 'about:blank'];
     const proc = spawn(execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    let ws;
     try {
       const wsUrl = await waitForDevToolsUrl(proc, execPath, launchTimeoutMs);
-      const ws = new WebSocket(wsUrl);
+      ws = new WebSocket(wsUrl);
       await waitForWebSocketOpen(ws, launchTimeoutMs);
       return new CdpBrowser({ proc, ws, userDataDir, wsUrl });
     } catch (err) {
+      try { if (ws && ws.readyState < WebSocket.CLOSED) ws.close(); } catch {}
       await terminateChildProcess(proc);
       await safeRemoveDir(userDataDir);
       throw err;

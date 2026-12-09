@@ -2,9 +2,11 @@
 - [ ] [待确认] 扩充 `examples/` 的范围（新增几个流派示例）
 
 ## todo
+- [ ] 给 CLI/Studio 暴露 `--gpu` 参数（auto/hardware/software），并补充渲染耗时对比数据
 - [ ] 新增多流派示例分镜并同步文档
 
 ## done
+- [x] 浏览器 GPU 启动模式 + 软件回退：`resolveBrowserGpuMode` / `buildBrowserArgs` / `CdpBrowser.launch({ browserGpu })`，新增 `tests/browser-gpu.test.mjs`（perf/browser-gpu）
 - [x] 字幕 `pill` 样式改为整条高亮块包裹，移除逐字递进
 - [x] 重渲染 v1.1 展示视频（1.25x 超采样）并上传 v1.1.0 Release，README 下载链接切到 v1.1.0
 - [x] 刷新中英 README 对齐 v1.1：校准场景/转场/BGM 表述，补超采样、`flash` 转场、`drawOn`、`montage`、`chapterTag`、发版流程（分支 `docs/readme-refresh`）
