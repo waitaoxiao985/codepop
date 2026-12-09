@@ -1,5 +1,5 @@
 ## doing
-- [ ] [待确认] 扩充 `examples/` 与 `README*` 的范围（新增几个流派、是否升版本号）
+- [ ] [待确认] 扩充 `examples/` 与 `README*` 的范围（新增几个流派示例）
 
 ## todo
 - [ ] 新增多流派示例分镜并同步文档与 `package.json` 版本号
@@ -12,3 +12,4 @@
 - [x] Phase 1（`processing-gemini #2`）：源码由 18,341 行精简至 8,344 行（-54.5%），含测试总行数由 19,761 行降至 9,764 行（-50.6%），全量 19 项单测零破坏通过
 - [x] Phase 2（功能 ②）：为 `device-mockup` 与 `media-stage` 接入确定性虚拟光标与局部镜头推拉（`cameraKeyframes` / `cursor` / `cameraZoom`），并更新 Demo 与单测
 - [x] 提交并推送 Phase 1+2 至 `origin/main`（提交 `85003a4`）
+- [x] 发布 v1.1.0：版本号统一、新增 `CHANGELOG.md`、打 tag `v1.1.0` 并推送（提交 `89a001d`）
