@@ -1,11 +1,11 @@
 ## doing
+- [ ] 节奏导演器：`meta.bpm` / `meta.pace` / `meta.cutOnBeat` / `scene.beats` / montage `cards[].beats|weight`
 - [ ] [待确认] 扩充 `examples/` 的范围（新增几个流派示例）
 
 ## todo
-- [ ] 新增多流派示例分镜并同步文档
-- [ ] 节奏导演器：`meta.bpm` / `scene.beats` / montage 卡片疏密分布
 - [ ] `props.textMotion` 词级 stagger 与行级遮罩揭示
 - [ ] 评估 canvas + WebCodecs 第二渲染器（调研结论：唯一 5× 路径）
+- [ ] 新增多流派示例分镜并同步文档
 
 ## done
 - [x] 新增 `whip-pan` / `mask-wipe` / `zoom-blur` 转场与 `examples/transition-lab.json` 演示片
