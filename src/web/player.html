@@ -304,12 +304,20 @@
           overlayHtml: veilOp > 0.005 ? div(`${INSET}background:${theme.bgAlt};opacity:${veilOp.toFixed(3)};`) : '',
         };
       },
+      flash: ({ lt }) => ({
+        transform: `scale(${lerp(1.03, 1, easeOutCubic(clamp(lt / 0.22, 0, 1))).toFixed(4)})`,
+        overlayHtml: div(`${INSET}background:#FFFFFF;opacity:${lerp(0.95, 0, easeOutCubic(clamp((lt - 0.03) / 0.18, 0, 1))).toFixed(3)};`),
+      }),
+      'flash-burst': ({ lt }) => ({
+        transform: `scale(${lerp(1.03, 1, easeOutCubic(clamp(lt / 0.22, 0, 1))).toFixed(4)})`,
+        overlayHtml: div(`${INSET}background:#FFFFFF;opacity:${lerp(0.95, 0, easeOutCubic(clamp((lt - 0.03) / 0.18, 0, 1))).toFixed(3)};`),
+      }),
     };
 
     function applySceneTransition(scene, index, lt, duration, theme) {
       const rawTr = String(scene.transition || '').toLowerCase();
       const tr = index === 0 && (!rawTr || rawTr === 'none') ? 'pop-zoom' : (rawTr || 'pop-zoom');
-      const enterDur = tr === 'none' ? 0 : (['iris-circle', 'curtain-split', 'blur-morph'].includes(tr) ? 0.34 : 0.28);
+      const enterDur = tr === 'none' ? 0 : (['iris-circle', 'curtain-split', 'blur-morph'].includes(tr) ? 0.34 : (tr === 'flash' || tr === 'flash-burst' ? 0.22 : 0.28));
       let res = { transform: '', filter: '', clipPath: '', opacity: 1, overlayHtml: '' };
       if (tr !== 'none' && lt < enterDur && TRANSITION_RENDERERS[tr]) {
         res = { ...res, ...TRANSITION_RENDERERS[tr]({ lt, u: clamp(lt / enterDur, 0, 1), index, theme, width: state.width, height: state.height }) };
@@ -560,6 +568,25 @@
         fxCtx.lineWidth = Math.max(1, (1 - ringT) * (styleName === 'keynote-aurora' ? 3 : 7) * u);
         fxCtx.globalAlpha = (1 - ringT) * (styleName === 'keynote-aurora' ? 0.22 : 0.46);
         fxCtx.stroke();
+        fxCtx.restore();
+      }
+
+      if (String(scene.transition || '').toLowerCase() === 'flash-burst' && lt <= 0.55) {
+        const grow = easeOutCubic(clamp(lt / 0.3, 0, 1));
+        const fade = lt <= 0.3 ? 1 : clamp(1 - (lt - 0.3) / 0.25, 0, 1);
+        const [cx, cy, r0, r1] = [width * 0.5, height * 0.5, 84 * u, lerp(84, 300, grow) * u];
+        fxCtx.save();
+        fxCtx.strokeStyle = theme.accent;
+        fxCtx.lineCap = 'round';
+        fxCtx.lineWidth = Math.max(1.5, 1.8 * u);
+        fxCtx.globalAlpha = fade * 0.3;
+        for (let i = 0; i < 48; i += 1) {
+          const angle = i / 48 * Math.PI * 2;
+          fxCtx.beginPath();
+          fxCtx.moveTo(cx + Math.cos(angle) * r0, cy + Math.sin(angle) * r0);
+          fxCtx.lineTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
+          fxCtx.stroke();
+        }
         fxCtx.restore();
       }
 

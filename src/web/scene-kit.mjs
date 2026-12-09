@@ -171,6 +171,38 @@ export function renderCrtReticles(u = 1, color = '#4FD1C5', offsetU = 5) {
     .join('');
 }
 
+export function renderDrawOnPath({ d, progress = 1, stroke = '#FFFFFF', width = 8, cap = 'round', extra = '' } = {}) {
+  const p = clamp(num(progress, 1), 0, 1);
+  const w = Math.max(0, num(width, 8));
+  return `<path d="${escapeHtml(d)}" fill="none" stroke="${escapeHtml(stroke)}" stroke-width="${w}" stroke-linecap="${escapeHtml(cap)}" stroke-dasharray="1" stroke-dashoffset="${(1 - p).toFixed(4)}" pathLength="1"${extra ? ` ${String(extra).trim()}` : ''}/>`;
+}
+
+export function renderHandCircle({ cx, cy, rx, ry, progress = 1, stroke = '#FFFFFF', width = 8 } = {}) {
+  const x = num(cx, 0);
+  const y = num(cy, 0);
+  const a = Math.max(0, num(rx, 0));
+  const b = Math.max(0, num(ry, 0));
+  const f = (v) => v.toFixed(2);
+  const d = [
+    `M ${f(x + a * 0.03)} ${f(y - b * 0.98)}`,
+    `C ${f(x + a * 0.58)} ${f(y - b * 1.04)} ${f(x + a * 1.03)} ${f(y - b * 0.56)} ${f(x + a * 1.01)} ${f(y + b * 0.01)}`,
+    `C ${f(x + a * 1.02)} ${f(y + b * 0.55)} ${f(x + a * 0.54)} ${f(y + b * 1.03)} ${f(x - a * 0.01)} ${f(y + b * 1.01)}`,
+    `C ${f(x - a * 0.56)} ${f(y + b * 1.0)} ${f(x - a * 1.04)} ${f(y + b * 0.52)} ${f(x - a * 1.02)} ${f(y - b * 0.02)}`,
+    `C ${f(x - a * 0.99)} ${f(y - b * 0.55)} ${f(x - a * 0.52)} ${f(y - b * 1.03)} ${f(x + a * 0.03)} ${f(y - b * 1.02)}`,
+  ].join(' ');
+  return renderDrawOnPath({ d, progress, stroke, width });
+}
+
+export function renderHandUnderline({ x1, x2, y, progress = 1, stroke = '#FFFFFF', width = 8 } = {}) {
+  const a = num(x1, 0);
+  const b = num(x2, a + 100);
+  const yy = num(y, 0);
+  const dx = b - a;
+  const f = (v) => v.toFixed(2);
+  const d = `M ${f(a)} ${f(yy + 2)} C ${f(a + dx * 0.22)} ${f(yy - 5)} ${f(a + dx * 0.38)} ${f(yy + 4)} ${f(a + dx * 0.52)} ${f(yy - 1)} C ${f(a + dx * 0.68)} ${f(yy - 6)} ${f(a + dx * 0.84)} ${f(yy + 3)} ${f(b)} ${f(yy - 2)}`;
+  return renderDrawOnPath({ d, progress, stroke, width });
+}
+
 // Style header descriptors: b=[stiff,damp,delay,padV,padH,gap,fs,fw,ls,dw,dh,dr], t=[stiff,damp,delay,pFs,lFs,fw,lh,ls,dy,scale], s=[stiff,damp,delay,pFs,lFs,fw,lh,dy,mw]
 const STYLE_HEADER_CFG = {
   'swiss-editorial': { b: [260, 24, 0.02, 5, 12, 10, 19, 800, '0.12em', 8, 8, '1px'], t: [250, 24, 0.07, 52, 48, 800, 1.09, '-0.03em', 18, 0], s: [230, 24, 0.14, 25, 23, 500, 1.38, 12, '92%'], monoB: 1, uc: 1, rule: 1 },

@@ -75,7 +75,7 @@ function zeroCrossingRate(samples, startFrame, endFrame, channels = 2) {
   return n > 1 ? crossings / (n - 1) : 0;
 }
 
-test('schema constants match v1.1 presets, 18 scenes, 8 transitions, styles, layouts, templates, 5 themes, 5 BGMs, and 9 SFX types', () => {
+test('schema constants match v1.1 presets, 18 scenes, 10 transitions, styles, layouts, templates, 5 themes, 5 BGMs, and 9 SFX types', () => {
   assert.deepEqual(ASPECT_PRESETS['9:16'], { width: 1080, height: 1920 });
   assert.deepEqual(ASPECT_PRESETS['16:9'], { width: 1920, height: 1080 });
   assert.deepEqual(ASPECT_PRESETS['1:1'], { width: 1080, height: 1080 });
@@ -116,10 +116,32 @@ test('schema constants match v1.1 presets, 18 scenes, 8 transitions, styles, lay
   assert.deepEqual([...VALID_BGMS], ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'none']);
   assert.deepEqual([...VALID_BGMS], [...BGM_STYLES]);
   assert.deepEqual([...VALID_SFX_TYPES], [...SFX_TYPES]);
+  assert.equal(VALID_TRANSITIONS.length, 10);
   assert.deepEqual(
-    [...VALID_TRANSITIONS],
-    ['pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle', 'curtain-split', 'blur-morph'],
+    [...VALID_TRANSITIONS].sort(),
+    [
+      'pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle',
+      'curtain-split', 'blur-morph', 'flash', 'flash-burst',
+    ].sort(),
   );
+});
+
+test('validateStoryboard accepts flash and flash-burst transitions while rejecting unknown names', () => {
+  for (const transition of ['flash', 'flash-burst']) {
+    const res = validateStoryboard({
+      meta: { theme: 'candy-pop' },
+      scenes: [{ type: 'hook-burst', duration: 2, transition }],
+    });
+    assert.equal(res.valid, true, `expected ${transition} to be valid: ${res.errors.join('; ')}`);
+    assert.deepEqual(res.errors, []);
+  }
+
+  const badRes = validateStoryboard({
+    meta: { theme: 'candy-pop' },
+    scenes: [{ type: 'hook-burst', duration: 2, transition: 'nope' }],
+  });
+  assert.equal(badRes.valid, false);
+  assert.ok(badRes.errors.some((e) => e.includes('transition') && e.includes('nope')));
 });
 
 test('validateStoryboard catches schema, style, layout & SFX violations and accepts mixed timed SFX + v1.1 fields', () => {

@@ -1,5 +1,5 @@
-1. 进度：超采样默认 1.25x 已上线；静态帧复用经实测否决（180 帧 0 个重复帧），未实施。
-2. 改动：本轮仅给基准脚本加 `supersample-1.25-q90` 变体，无功能改动。
-3. 下一步：扩充 `examples/`，或评估降低超采样默认值。
-4. 卡点与失败法：场景持续动画（含 canvas 节拍特效），DOM/像素均无静态段，帧复用无收益；缩放滤镜非瓶颈，去掉反而更慢。
+1. 进度：从参考片提炼的 `flash` / `flash-burst` 转场与 `drawOn` 描边已进引擎，`npm test` 22/22。
+2. 改动：`player.html` 新增白闪 + 48 根放射线（0.3s 生长 / 0.25s 淡出、alpha 0.3）；`scene-kit` 新增 `renderDrawOnPath/renderHandCircle/renderHandUnderline`，接入 `hook-burst`、`cta-finale`。
+3. 下一步：把章节标签 / 元数据条也做成引擎能力；或按参考片做 `montage` 场景类型。
+4. 卡点与失败法：射线画在 fx canvas 上层会盖内容，已靠缩短时长 + 降 alpha 缓解；要彻底解决需下移到背景层。
 5. 已知 Bug：无。

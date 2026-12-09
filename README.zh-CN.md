@@ -80,7 +80,7 @@ node bin/codepop.mjs preview promo.json --audio
 }
 ```
 
-内置 18 种场景、5 套主题、5 套程序化 BGM、9 种音效与 8 种转场 —— 运行 `codepop --help` 或浏览 [`examples/`](./examples)。
+内置 18 种场景、5 套主题、5 套程序化 BGM、9 种音效与 10 种转场 —— 运行 `codepop --help` 或浏览 [`examples/`](./examples)。
 
 ## 命令行
 

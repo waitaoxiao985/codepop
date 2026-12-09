@@ -9,6 +9,7 @@ import {
   isHighlightToken, stripEmphasis, alphaColor, SVG_ICONS, renderIcon,
   renderSvgIconPaths, renderSparkleStar, renderTopHeader, renderCardFrame,
   renderStyleTag, renderWindowChrome, renderSplitShell, highlightCodeLine, evalCameraRig,
+  renderHandCircle, renderHandUnderline,
 } from './scene-kit.mjs';
 import { renderComparisonTable, renderLeaderboardRace, renderChapterCover } from './scenes-data.mjs';
 import { renderFileTreeTour, renderCodeSpotlight, renderDeviceMockup } from './scenes-dev.mjs';
@@ -173,6 +174,11 @@ function renderHookBurst(ctx) {
     return `<span style="display:inline-block;font-family:${sc.spec.fontDisplay};${hiStyle}transform:translate3d(0,${floatY.toFixed(1)}px,0) scale(${(scPop * (isHi ? 1 + beat * 0.05 : 1)).toFixed(3)}) rotate(${rotBase.toFixed(2)}deg);opacity:${clamp(scPop * 1.5).toFixed(3)};will-change:transform;">${escapeHtml(stripEmphasis(tok.text))}</span>`;
   }).join('');
 
+  const underlineP = remap(lt, 0.5, 1.4);
+  const underlineW = Math.round(Math.min((isSplit ? 300 : isEditorial ? 360 : 420) * u, safe.width * 0.8));
+  const underlineH = Math.round(26 * u);
+  const underlineHtml = `<svg width="${underlineW}" height="${underlineH}" viewBox="0 0 ${underlineW} ${underlineH}" style="display:block;overflow:visible;margin-top:${Math.round(-8 * u)}px;pointer-events:none;" aria-hidden="true">${renderHandUnderline({ x1: Math.round(10 * u), x2: underlineW - Math.round(10 * u), y: Math.round(13 * u), progress: underlineP, stroke: primaryAccent, width: Math.max(3, Math.round(7 * u)) })}</svg>`;
+
   const pillP = popScale(lt, 0.01);
   const pillWig = showStickers ? wiggle(lt, isDanger ? 3.8 : 2.0, isDanger ? 7.0 : 3.8) : 0;
   const badgeHtml = badge
@@ -244,7 +250,7 @@ function renderHookBurst(ctx) {
   };
 
   if (isSplit) {
-    const leftText = `<div style="display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:${Math.round(20 * u)}px;width:100%;z-index:2;">${badgeHtml}<div style="display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:${Math.round(10 * u)}px ${Math.round(12 * u)}px;font-size:${Math.round(baseFont)}px;font-weight:950;line-height:1.15;letter-spacing:-0.02em;max-width:100%;">${wordsHtml}</div>${ruleHtml}${subHtml}</div>`;
+    const leftText = `<div style="display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:${Math.round(20 * u)}px;width:100%;z-index:2;">${badgeHtml}<div style="display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:${Math.round(10 * u)}px ${Math.round(12 * u)}px;font-size:${Math.round(baseFont)}px;font-weight:950;line-height:1.15;letter-spacing:-0.02em;max-width:100%;">${wordsHtml}</div>${underlineHtml}${ruleHtml}${subHtml}</div>`;
     const visualPanel = heroImgHtml
       ? `<div style="display:flex;flex-direction:column;gap:${Math.round(16 * u)}px;align-items:stretch;width:100%;z-index:2;">${heroImgHtml}${inlineChipsHtml}</div>`
       : buildHighlightsPanel();
@@ -254,7 +260,7 @@ function renderHookBurst(ctx) {
 
   if (isEditorial) {
     const ruleP = clamp(spring(lt, { stiffness: 220, damping: 24, delay: 0.14 }), 0, 1);
-    const masthead = `<div style="width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:${Math.round(14 * u)}px;margin-bottom:${Math.round(10 * u)}px;z-index:2;">${badgeHtml}<div style="display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:${Math.round(10 * u)}px ${Math.round(14 * u)}px;font-size:${Math.round(baseFont)}px;font-weight:950;line-height:1.12;letter-spacing:-0.025em;max-width:100%;">${wordsHtml}</div><div style="width:100%;height:${sc.style === 'neo-brutal' ? 3 : 2}px;background:${sc.palette.ruleColor};position:relative;transform-origin:left center;transform:scaleX(${ruleP.toFixed(3)});"><span style="position:absolute;left:0;top:0;width:${Math.round(110 * u)}px;height:${Math.round(4 * u)}px;background:${primaryAccent};transform:translateY(-25%);"></span></div></div>`;
+    const masthead = `<div style="width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:${Math.round(14 * u)}px;margin-bottom:${Math.round(10 * u)}px;z-index:2;">${badgeHtml}<div style="display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:${Math.round(10 * u)}px ${Math.round(14 * u)}px;font-size:${Math.round(baseFont)}px;font-weight:950;line-height:1.12;letter-spacing:-0.025em;max-width:100%;">${wordsHtml}</div>${underlineHtml}<div style="width:100%;height:${sc.style === 'neo-brutal' ? 3 : 2}px;background:${sc.palette.ruleColor};position:relative;transform-origin:left center;transform:scaleX(${ruleP.toFixed(3)});"><span style="position:absolute;left:0;top:0;width:${Math.round(110 * u)}px;height:${Math.round(4 * u)}px;background:${primaryAccent};transform:translateY(-25%);"></span></div></div>`;
     const leadFallback = renderCardFrame({
       styleConfig: sc, theme, safe, accent: primaryAccent, padding: `${Math.round(22 * u)}px`,
       styleAttr: `width:100%;display:flex;flex-direction:column;gap:${Math.round(10 * u)}px;`,
@@ -283,7 +289,7 @@ function renderHookBurst(ctx) {
   const rowLayout = imageUrl && !safe.isPortrait
     ? 'flex-direction:row;align-items:center;justify-content:space-between;gap:48px;'
     : `flex-direction:column;align-items:${alignFlex};justify-content:center;gap:${Math.round(24 * u)}px;`;
-  return `<div class="cp-scene cp-scene-hook-burst" style="position:absolute;left:${safe.left}px;top:${safe.top}px;width:${safe.width}px;height:${safe.height}px;display:flex;align-items:center;justify-content:center;overflow:visible;">${backdropSvg}${floatingStickersHtml}<div style="position:relative;z-index:2;width:100%;height:100%;display:flex;${rowLayout}"><div style="display:flex;flex-direction:column;justify-content:center;align-items:${alignFlex};text-align:${textAlign};gap:${Math.round(22 * u)}px;flex:1;max-width:100%;">${badgeHtml}<div style="display:flex;flex-wrap:wrap;justify-content:${alignFlex};align-items:center;gap:${Math.round(12 * u)}px ${Math.round(14 * u)}px;font-size:${Math.round(baseFont)}px;font-weight:950;line-height:1.18;letter-spacing:-0.02em;max-width:100%;">${wordsHtml}</div>${ruleHtml}${subHtml}${!showStickers ? inlineChipsHtml : ''}</div>${heroImgHtml}</div></div>`;
+  return `<div class="cp-scene cp-scene-hook-burst" style="position:absolute;left:${safe.left}px;top:${safe.top}px;width:${safe.width}px;height:${safe.height}px;display:flex;align-items:center;justify-content:center;overflow:visible;">${backdropSvg}${floatingStickersHtml}<div style="position:relative;z-index:2;width:100%;height:100%;display:flex;${rowLayout}"><div style="display:flex;flex-direction:column;justify-content:center;align-items:${alignFlex};text-align:${textAlign};gap:${Math.round(22 * u)}px;flex:1;max-width:100%;">${badgeHtml}<div style="display:flex;flex-wrap:wrap;justify-content:${alignFlex};align-items:center;gap:${Math.round(12 * u)}px ${Math.round(14 * u)}px;font-size:${Math.round(baseFont)}px;font-weight:950;line-height:1.18;letter-spacing:-0.02em;max-width:100%;">${wordsHtml}</div>${underlineHtml}${ruleHtml}${subHtml}${!showStickers ? inlineChipsHtml : ''}</div>${heroImgHtml}</div></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1062,7 +1068,17 @@ function renderCtaFinale(ctx) {
   const ctaBg = sc.style === 'swiss-editorial' ? sc.palette.ink : sc.style === 'retro-crt' ? sc.palette.codeBg : sc.style === 'neo-brutal' ? theme.accent : `linear-gradient(135deg,${theme.accent},${theme.accent2})`;
   const ctaFg = sc.style === 'swiss-editorial' ? (theme.isLight ? '#FFFFFF' : '#090B12') : sc.style === 'retro-crt' ? (theme.isLight ? '#F8FAFC' : theme.accent2) : contrastInk(theme.accent);
   const ctaBdr = sc.style === 'neo-brutal' ? `${styleBorderWidth(sc, u)}px solid ${sc.palette.border}` : sc.style === 'retro-crt' ? `2px solid ${theme.accent2}` : 'none';
-  const ctaBlock = `<div style="display:flex;flex-direction:column;align-items:${isSplit || isEditorial ? 'flex-start' : 'center'};gap:${Math.round(10 * u)}px;margin-top:${Math.round(4 * u)}px;"><div style="position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:${Math.round(12 * u)}px;padding:${Math.round(16 * u)}px ${Math.round(36 * u)}px;border-radius:${styleBadgeRadius(sc, u)}px;background:${ctaBg};border:${ctaBdr};color:${ctaFg};font-family:${sc.style === 'retro-crt' ? sc.spec.fontMono : sc.spec.fontDisplay};font-size:${Math.round((safe.isPortrait ? 29 : isSplit ? 25 : 27) * u)}px;font-weight:950;box-shadow:${getStyleShadowCss(sc, theme, u, theme.accent, { strong: true })};transform:scale(${(ctaP * ctaPulse).toFixed(3)});opacity:${clamp(ctaP * 1.5).toFixed(3)};">${sc.style === 'kinetic-neon' || sc.style === 'keynote-aurora' ? `<div style="position:absolute;top:-20%;left:${(((lt * 90) % 220) - 60).toFixed(1)}%;width:30%;height:150%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.42),transparent);transform:rotate(22deg);pointer-events:none;"></div>` : ''}${renderIcon('github', ctaFg, Math.round(28 * u))}<span>${sc.style === 'retro-crt' ? `[ ${escapeHtml(cta)} ]` : escapeHtml(cta)}</span></div>${repo ? `<div style="font-family:${sc.spec.fontMono};font-size:${Math.round(21 * u)}px;font-weight:700;color:${theme.accent2};opacity:${clamp(ctaP * 1.4).toFixed(3)};">${escapeHtml(repo)}</div>` : ''}</div>`;
+  const ctaFs = Math.round((safe.isPortrait ? 29 : isSplit ? 25 : 27) * u);
+  const ctaLabel = sc.style === 'retro-crt' ? `[ ${cta} ]` : cta;
+  const ctaTextUnits = Array.from(ctaLabel).reduce((sum, ch) => sum + (/[\u3400-\u9FFF\uF900-\uFAFF]/.test(ch) ? 1 : 0.58), 0);
+  const ctaBtnW = Math.round(ctaTextUnits * ctaFs + 112 * u);
+  const ctaBtnH = Math.round(ctaFs * 1.2 + 32 * u);
+  const ringPad = Math.round(10 * u);
+  const ringW = ctaBtnW + ringPad * 2;
+  const ringH = ctaBtnH + ringPad * 2;
+  const ringP = remap(lt, 1.0, 2.0);
+  const ringHtml = `<svg width="${ringW}" height="${ringH}" viewBox="0 0 ${ringW} ${ringH}" style="position:absolute;left:${-ringPad}px;top:${-ringPad}px;overflow:visible;pointer-events:none;z-index:3;" aria-hidden="true">${renderHandCircle({ cx: ringW / 2, cy: ringH / 2, rx: ctaBtnW / 2 + Math.round(6 * u), ry: ctaBtnH / 2 + Math.round(2 * u), progress: ringP, stroke: theme.accent2 || theme.accent, width: Math.max(3, Math.round(6 * u)) })}</svg>`;
+  const ctaBlock = `<div style="display:flex;flex-direction:column;align-items:${isSplit || isEditorial ? 'flex-start' : 'center'};gap:${Math.round(10 * u)}px;margin-top:${Math.round(4 * u)}px;"><div style="position:relative;display:inline-flex;align-items:center;justify-content:center;"><div style="position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:${Math.round(12 * u)}px;padding:${Math.round(16 * u)}px ${Math.round(36 * u)}px;border-radius:${styleBadgeRadius(sc, u)}px;background:${ctaBg};border:${ctaBdr};color:${ctaFg};font-family:${sc.style === 'retro-crt' ? sc.spec.fontMono : sc.spec.fontDisplay};font-size:${ctaFs}px;font-weight:950;box-shadow:${getStyleShadowCss(sc, theme, u, theme.accent, { strong: true })};transform:scale(${(ctaP * ctaPulse).toFixed(3)});opacity:${clamp(ctaP * 1.5).toFixed(3)};">${sc.style === 'kinetic-neon' || sc.style === 'keynote-aurora' ? `<div style="position:absolute;top:-20%;left:${(((lt * 90) % 220) - 60).toFixed(1)}%;width:30%;height:150%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.42),transparent);transform:rotate(22deg);pointer-events:none;"></div>` : ''}${renderIcon('github', ctaFg, Math.round(28 * u))}<span>${escapeHtml(ctaLabel)}</span></div>${ringHtml}</div>${repo ? `<div style="font-family:${sc.spec.fontMono};font-size:${Math.round(21 * u)}px;font-weight:700;color:${theme.accent2};opacity:${clamp(ctaP * 1.4).toFixed(3)};">${escapeHtml(repo)}</div>` : ''}</div>`;
 
   if (isSplit) {
     const leftText = `<div style="display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:${Math.round(16 * u)}px;">${emblemBox}${renderStyleTag(badge, sc, theme, u, theme.accent2, { fontSize: 19, padX: 16, padY: 6 })}<div style="font-family:${sc.spec.fontDisplay};font-size:${Math.round((safe.isSquare ? 50 : 58) * u)}px;font-weight:950;line-height:1.08;letter-spacing:-0.025em;color:${theme.text};">${escapeHtml(title)}</div><div style="font-family:${sc.spec.fontDisplay};font-size:${Math.round(23 * u)}px;font-weight:600;color:${theme.muted};line-height:1.38;">${escapeHtml(sub)}</div><div style="display:flex;flex-wrap:wrap;gap:${Math.round(10 * u)}px;">${badgesHtml}</div></div>`;

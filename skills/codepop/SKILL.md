@@ -94,7 +94,7 @@ Follow these rules strictly when authoring or refining storyboards:
 2. **Never stack 4+ dense card scenes in a row**: insert a `chapter-cover` (`1.5–2.2s`) or `kinetic-quote` breather to reset visual pacing.
 3. **Vary `scene.layout` across adjacent scenes**: alternate `"center"`, `"split-left"`, `"split-right"`, and `"editorial"` (especially in `16:9` and `1:1`) so two consecutive scenes never share the same silhouette.
 4. **Ban generic AI filler copy**: strictly forbid empty slogans like `"Clean modular pipeline"`, `"Ready out of the box"`, or `"开启全新体验"`. Every headline, card, diff, and caption must cite real filenames, commands, numbers, benchmarks, or concrete diffs observed in the repo.
-5. **Vary `transition` intentionally**: use all 8 transitions purposefully (`pop-zoom`, `glitch`, `flash-drop`, `wipe-slide`, `iris-circle`, `curtain-split`, `blur-morph`, `none`) to match editorial cuts instead of spamming one effect everywhere.
+5. **Vary `transition` intentionally**: use all 10 transitions purposefully (`pop-zoom`, `glitch`, `flash-drop`, `flash`, `flash-burst`, `wipe-slide`, `iris-circle`, `curtain-split`, `blur-morph`, `none`) to match editorial cuts instead of spamming one effect everywhere.
 6. **Pacing, Voiceover & Safe Zones**:
    - Target **30–50s** across **6–10 scenes** (including visual breathers).
    - Keep `voiceover` crisp (~10–22 EN words or ~14–32 ZH chars, ~3–4.5s). CodePop trims `edge-tts` speech, expands scene durations in `0.25s` steps so speech never clips, and ducks BGM to ~`0.30`.
