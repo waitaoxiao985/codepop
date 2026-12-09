@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-09
+
 ### Added
 - `codepop bench <storyboard> [--frames N] [--concurrency 1,2,4]`: samples frames across worker counts and reports median/p95 latency plus total capture throughput, so concurrency is tuned with data instead of guesswork.
 - `--quality draft|standard|delivery` (and `renderVideo({ qualityPreset })`): three encode tiers for iteration, default output, and final delivery.
