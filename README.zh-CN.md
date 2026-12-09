@@ -95,11 +95,28 @@ node bin/codepop.mjs preview promo.json --audio
 | :--- | :--- |
 | `from-repo [dir]` | 分析仓库并生成可直接渲染的分镜（`--aspect`、`--theme`、`--style`、`--lang`、`--template`、`--out`、`--render`）。 |
 | `preview <storyboard>` | 启动带 SSE 热重载的 Studio（`--port`、`--audio`）。 |
-| `render <storyboard>` | 导出 MP4、紧凑 GIF、`.srt` 字幕或 PNG 关键帧（`--out`、`--gif`、`--srt`、`--stills`、`--no-vo`、`--concurrency`、`--supersample`；视频默认 1.25x 超采样）。 |
+| `render <storyboard>` | 导出 MP4、紧凑 GIF、`.srt` 字幕或 PNG 关键帧（`--out`、`--gif`、`--srt`、`--stills`、`--no-vo`、`--quality`、`--gpu`、`--browser-gpu`、`--concurrency`、`--supersample`；视频默认 1.25x 超采样）。 |
+| `bench <storyboard>` | 在多档并发下测每帧截图耗时（`--frames`、`--concurrency`），用于调 `render` 的并发。 |
 | `validate <storyboard>` | 校验分镜格式并打印时间轴。 |
 | `init [file.json]` | 生成入门分镜模板。 |
 | `install-skill` | 安装内置的 AI Agent Skill。 |
 | `doctor` | 检查 Node、浏览器、ffmpeg 与 `edge-tts`。 |
+
+## 性能
+
+| 开关 | 取值 | 行为 |
+| :--- | :--- | :--- |
+| `--quality` | `draft` \| `standard` \| `delivery` | 编码 preset 与 CRF：`draft` = `ultrafast`/28（快速迭代），`standard`（默认）= `medium`/16（保持现有画质），`delivery` = `slow`/14（成片交付）。 |
+| `--gpu` | 开关 | 用 NVENC / QSV / AMF / VideoToolbox 硬件编码；不可用时自动回退 `libx264`。 |
+| `--browser-gpu` | `auto` \| `hardware` \| `software` | 浏览器 GPU 模式（默认 `auto`：Windows/macOS 用硬件，Linux/CI 用软件；`hardware` 启动失败自动回退 `software`）。 |
+| `--concurrency` | `auto` \| `1`–`24` | 并发截帧数（默认 `auto`：约半数 CPU 核心，夹在 2–6）。 |
+| `bench <storyboard>` | `--frames`、`--concurrency 1,2,4,6` | 逐档测每帧截图耗时，帮你选最快的并发值。 |
+
+迭代期快速出草稿：
+
+```bash
+codepop render promo.json --quality draft --concurrency auto
+```
 
 ## AI Agent Skill
 

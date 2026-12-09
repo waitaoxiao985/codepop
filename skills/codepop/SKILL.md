@@ -55,7 +55,23 @@ codepop preview storyboard.json --port 4321 --audio
 
 # Render with runtime style/theme/aspect overrides
 codepop render storyboard.json --style swiss-editorial --theme chalk-3b1b --aspect 16:9 --out output/promo.mp4
+
+# Fast draft while iterating; full quality for the final cut
+codepop render storyboard.json --quality draft --concurrency auto --out output/draft.mp4
+codepop render storyboard.json --quality delivery --gpu --out output/promo.mp4
+
+# Measure per-frame capture time before raising concurrency
+codepop bench storyboard.json --frames 30 --concurrency 1,2,4,6
 ```
+
+### Performance Flags (`render`)
+
+| Flag | Values | Notes |
+| :--- | :--- | :--- |
+| `--quality` | `draft` \| `standard` \| `delivery` | `draft` = `ultrafast`/CRF 28, `standard` (default) = `medium`/CRF 16, `delivery` = `slow`/CRF 14. |
+| `--gpu` | flag | NVENC / QSV / AMF / VideoToolbox hardware encoding; falls back to `libx264` when unavailable. |
+| `--browser-gpu` | `auto` \| `hardware` \| `software` | `auto` (default): hardware on Windows/macOS, software on Linux/CI; failed `hardware` launch falls back to `software`. |
+| `--concurrency` | `auto` \| `1`–`24` | `auto` (default) = about half the CPU cores, clamped to 2–6. |
 
 ### 2.3 Repo Inspection Discipline (Before Authoring)
 

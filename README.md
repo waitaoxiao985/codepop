@@ -95,11 +95,28 @@ No `npm install` required. More ready-to-render storyboards live in [`examples/`
 | :--- | :--- |
 | `from-repo [dir]` | Analyze a repo and generate a ready-to-render storyboard (`--aspect`, `--theme`, `--style`, `--lang`, `--template`, `--out`, `--render`). |
 | `preview <storyboard>` | Launch Studio with SSE hot reload (`--port`, `--audio`). |
-| `render <storyboard>` | Export MP4, compact GIF, `.srt` or PNG stills (`--out`, `--gif`, `--srt`, `--stills`, `--no-vo`, `--concurrency`, `--supersample`; video supersampling defaults to 1.25x). |
+| `render <storyboard>` | Export MP4, compact GIF, `.srt` or PNG stills (`--out`, `--gif`, `--srt`, `--stills`, `--no-vo`, `--quality`, `--gpu`, `--browser-gpu`, `--concurrency`, `--supersample`; video supersampling defaults to 1.25x). |
+| `bench <storyboard>` | Measure per-frame capture time at several concurrency levels (`--frames`, `--concurrency`) to tune `render`. |
 | `validate <storyboard>` | Check the schema and print scene timings. |
 | `init [file.json]` | Scaffold a starter storyboard. |
 | `install-skill` | Install the bundled AI agent skill. |
 | `doctor` | Check Node, browser, ffmpeg and `edge-tts`. |
+
+## Performance
+
+| Flag | Values | Behavior |
+ | :--- | :--- | :--- |
+| `--quality` | `draft` \| `standard` \| `delivery` | Encoding preset and CRF: `draft` = `ultrafast`/28 for iteration, `standard` (default) = `medium`/16 (current look), `delivery` = `slow`/14 for final exports. |
+| `--gpu` | flag | Encode with NVENC / QSV / AMF / VideoToolbox; falls back to `libx264` when no hardware encoder is available. |
+| `--browser-gpu` | `auto` \| `hardware` \| `software` | Browser GPU mode (default `auto`: hardware on Windows/macOS, software on Linux and CI; `hardware` falls back to `software` if launch fails). |
+| `--concurrency` | `auto` \| `1`–`24` | Parallel frame capture (default `auto`: about half the CPU cores, clamped to 2–6). |
+| `bench <storyboard>` | `--frames`, `--concurrency 1,2,4,6` | Times per-frame capture at each concurrency level so you can pick the fastest value. |
+
+Fast draft for iteration:
+
+```bash
+codepop render promo.json --quality draft --concurrency auto
+```
 
 ## AI Agent Skill
 
