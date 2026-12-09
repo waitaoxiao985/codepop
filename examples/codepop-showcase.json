@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "CodePop v1.0 — Zero-Dependency Kinetic Video Engine",
+    "title": "CodePop v1.1 — Zero-Dependency Kinetic Video Engine",
     "aspect": "16:9",
     "fps": 30,
     "theme": "candy-pop",
@@ -22,9 +22,9 @@
       "voiceover": "Stop shipping static README slides. Meet CodePop, the zero-dependency kinetic video engine!",
       "caption": "Meet CodePop: zero-dependency kinetic motion videos!",
       "props": {
-        "badge": "CODEPOP v1.0 · ZERO NPM DEPS",
+        "badge": "CODEPOP v1.1 · ZERO NPM DEPS",
         "headline": "TURN CODE INTO POPPING VIDEOS",
-        "subheadline": "12 Kinetic Scenes · 5 Themes · Live Studio · Procedural Beats",
+        "subheadline": "19 Kinetic Scenes · 5 Themes · Live Studio · Procedural Beats",
         "stickers": ["🎬", "⚡", "✨", "🎵"]
       }
     },
@@ -70,7 +70,7 @@
           {
             "id": "json",
             "label": "Storyboard JSON",
-            "sub": "12 kinetic scenes",
+            "sub": "19 kinetic scenes",
             "icon": "code",
             "color": "#FFD23F"
           },
@@ -161,16 +161,16 @@
       "duration": 4.5,
       "transition": "wipe-slide",
       "sfx": ["boing", { "time": 1.8, "type": "ding", "gain": 0.8 }],
-      "voiceover": "Twelve animated scenes, five vibrant themes, five procedural beat styles, and a universal AI Agent skill built right in.",
-      "caption": "12 scenes · 5 themes · 5 procedural beats · AI Agent Skill",
+      "voiceover": "Nineteen animated scenes, five vibrant themes, five procedural beat styles, and a universal AI Agent skill built right in.",
+      "caption": "19 scenes · 5 themes · 5 procedural beats · AI Agent Skill",
       "props": {
         "badge": "ALL-IN-ONE TOOLKIT",
         "title": "EVERYTHING BUILT RIGHT IN",
         "subtitle": "100% offline · MIT open source",
         "cards": [
           {
-            "title": "12 Kinetic Scenes",
-            "desc": "Springs, SVG flows, code diffs, roadmaps & confetti",
+            "title": "19 Kinetic Scenes",
+            "desc": "Springs, SVG flows, code diffs, montages & draw-on strokes",
             "tag": "MOTION",
             "icon": "✨",
             "accent": "#2CF6B3"
@@ -231,12 +231,12 @@
       "voiceover": "CodePop is MIT open source and runs with zero installs. Clone it, star it, and make your next repo pop!",
       "caption": "MIT Open Source — Clone CodePop & make your repo pop!",
       "props": {
-        "badge": "MIT OPEN SOURCE · v1.0",
+        "badge": "MIT OPEN SOURCE · v1.1",
         "logo": "video",
         "title": "CodePop",
         "subtitle": "Zero-Dependency Kinetic Motion-Graphics Video Engine",
         "command": "npx skills add waitaoxiao985/codepop",
-        "badges": ["MIT License", "0 Dependencies", "12 Scenes · 5 Themes", "9:16 + 16:9 + 1:1"],
+        "badges": ["MIT License", "0 Dependencies", "19 Scenes · 5 Themes", "9:16 + 16:9 + 1:1"],
         "repo": "github.com/waitaoxiao985/codepop",
         "cta": "Star on GitHub · Film Your Repo in 60s"
       }

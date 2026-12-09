@@ -15,6 +15,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `meta.chapterTag` HUD switch (default `false`) to overlay a chapter label without changing existing renders.
 
 ### Changed
+- Re-rendered the README showcase videos with v1.1 copy at 1.25x supersampling and pointed the download links at the `v1.1.0` release assets.
 - Frame capture now defaults to JPEG quality 100 and enables the CDP `optimizeForSpeed` hint: measured 157 → 171 ms/frame at 1080p while producing ~15% smaller MP4s at the same CRF. PNG capture measured ~5x slower, so it stays opt-in.
 - H.264 output uses CRF 16, `-tune animation`, and explicit bt709 VUI tags (`colorprim` / `transfer` / `colormatrix`) for cleaner gradients and correct color on players.
 - Audio is normalized to -14 LUFS with a two-pass `loudnorm` (dynamic mode, falls back to single-pass on measurement failure) and encoded as 256 kbps AAC at 48 kHz.

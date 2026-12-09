@@ -1,5 +1,5 @@
-1. 进度：`docs/readme-refresh` 分支已按 v1.1 实际能力刷新中英 README，待合并。
-2. 改动：BGM 统一表述为「5 种选项（4 套风格 + `none`）」；新增 v1.1 小节（发版、超采样、`flash` 转场、`drawOn`、`montage`、`chapterTag`、模板/风格）；CLI 参数对齐。
-3. 下一步：合并后 Unreleased 段待下次发版带出；示例扩充范围待确认。
-4. 卡点与失败法：BGM 第 5 项是 `none`，README 用「5 种选项（4 套风格 + `none`）」避免歧义；`v1.1.0` Release 无视频资产，展示链接仍指向 `v1.0.0`。
+1. 进度：README 已合入 main（`c6e5650`）；v1.1.0 Release 已补 16:9/9:16 MP4 与 SRT，README 下载链接切到 v1.1.0。
+2. 改动：showcase 文案升级 v1.1/19 场景，按 1.25x 超采样重渲染（16:9 47.5s、9:16 46.5s），GIF 预览同步更新；`npm test` 23/23。
+3. 下一步：示例扩充范围待确认；下次发版用 `npm run release -- patch`。
+4. 卡点与失败法：配音会把时间轴撑长（16:9 30.5→47.5s），GIF 体积随片长变大；v1.0.0 旧资产保留。
 5. 已知 Bug：无。

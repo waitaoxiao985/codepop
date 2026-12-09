@@ -5,6 +5,7 @@
 - [ ] 新增多流派示例分镜并同步文档
 
 ## done
+- [x] 重渲染 v1.1 展示视频（1.25x 超采样）并上传 v1.1.0 Release，README 下载链接切到 v1.1.0
 - [x] 刷新中英 README 对齐 v1.1：校准场景/转场/BGM 表述，补超采样、`flash` 转场、`drawOn`、`montage`、`chapterTag`、发版流程（分支 `docs/readme-refresh`）
 - [x] 补建 v1.1.0 GitHub Release，验证 shields 徽章实时显示 `v1.1.0`
 - [x] 版本号自动显示与发版自动化：Studio 注入 `package.json` 版本、README shields 徽章、`npm run release` 脚本、tag 触发 Release workflow
