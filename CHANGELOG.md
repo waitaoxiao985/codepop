@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- One-command releases via `npm run release -- patch|minor|major|X.Y.Z`: the script bumps `package.json`, moves the changelog section, commits, tags, and pushes; `.github/workflows/release.yml` then publishes a GitHub Release from the matching changelog section.
 - `scripts/bench-quality.mjs` to compare capture and encode variants (format, JPEG quality, concurrency) with per-frame timings and output sizes.
 - `--supersample <1-2>` CLI flag (and `renderVideo({ supersample })`): renders pages at a higher device pixel ratio and downsamples with lanczos, so text and thin strokes stay crisp. Video renders default to `1.25`; stills always stay at the output resolution. Measured at 1080p/30fps: 1.25x costs ~2.1x render time, 1.5x costs ~2.7x. Pass `--supersample 1` to opt out.
 - `flash` / `flash-burst` transitions for punchier scene cuts.

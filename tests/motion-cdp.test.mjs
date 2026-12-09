@@ -517,6 +517,9 @@ test('Studio HTTP server serves UI, GET/POST /api/storyboard, live BGM audio reg
     assert.match(studioHtml, /sunset-arcade/);
     assert.match(studioHtml, /swiss-editorial/);
     assert.match(studioHtml, /keynote-aurora/);
+    const pkg = JSON.parse(await fs.readFile(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+    assert.ok(studioHtml.includes(`v${pkg.version}`), `studio HTML should show package version v${pkg.version}`);
+    assert.ok(!studioHtml.includes('__VERSION__'), 'studio HTML should not contain the __VERSION__ placeholder');
 
     const playerRes = await fetch(`${studio.url}/player.html?fit=1`);
     assert.equal(playerRes.status, 200);

@@ -5,7 +5,7 @@
 **用一条命令或一份 JSON 分镜，把任意代码仓库变成节拍同步的 9:16 / 16:9 动态图形视频 —— 零 npm 依赖。**
 
 [![CI](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml/badge.svg)](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml)
-![Version: 1.1.0](https://img.shields.io/badge/Version-1.1.0-60a5fa.svg)
+![Version](https://img.shields.io/github/v/release/waitaoxiao985/codepop?label=version&color=60a5fa&style=flat)
 ![License: MIT](https://img.shields.io/badge/License-MIT-ff3b9a.svg)
 ![Node >= 20](https://img.shields.io/badge/Node-%3E%3D20-2cf6b3.svg)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-ffd23f.svg)

@@ -52,3 +52,27 @@ npm test
 # 4. Spot-check keyframes visually when touching scenes or themes
 node bin/codepop.mjs render examples/codepop-showcase.json --stills 1,6,12,18 --out output/pr-stills
 ```
+
+---
+
+## Release Process
+
+Releases are cut from a clean `main` checkout with one command:
+
+```bash
+npm run release -- patch    # 1.1.0 -> 1.1.1
+npm run release -- minor    # 1.1.0 -> 1.2.0
+npm run release -- major    # 1.1.0 -> 2.0.0
+npm run release -- 1.2.3    # explicit version, must be greater than the current one
+```
+
+Useful flags:
+
+- `--dry-run` prints the planned version, changelog edit, and git commands without writing anything.
+- `--skip-test` skips `npm test` (use only when the suite has just passed).
+
+The script refuses to run on a dirty worktree, runs `npm test` (unless skipped), bumps `package.json`, and moves the `## [Unreleased]` content in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` section while leaving a fresh empty `## [Unreleased]`. It then commits `chore(release): vX.Y.Z`, creates an annotated `vX.Y.Z` tag, and pushes `main` with `--follow-tags`.
+
+Tag rule: every release tag is `v` plus the exact `package.json` version (for example `v1.2.3`). Never move or reuse a tag.
+
+Pushing the tag triggers `.github/workflows/release.yml`. CI extracts the matching `## [X.Y.Z]` section from `CHANGELOG.md` as the release body (falling back to `See CHANGELOG.md` when no section is found) and creates the GitHub Release named after the tag.

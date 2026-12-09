@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+
+          const tag = process.env.GITHUB_REF_NAME || '';
+          const version = tag.replace(/^v/, '');
+          const fallback = 'See CHANGELOG.md';
+          let body = fallback;
+
+          try {
+            const markdown = fs.readFileSync('CHANGELOG.md', 'utf8').replace(/\r\n/g, '\n');
+            const lines = markdown.split('\n');
+            const start = lines.findIndex((line) => {
+              const match = /^##\s+\[([^\]]+)\]/.exec(line.trim());
+              return match && match[1] === version;
+            });
+
+            if (start !== -1) {
+              const section = [];
+              for (let index = start + 1; index < lines.length; index += 1) {
+                if (/^##\s+/.test(lines[index].trim())) break;
+                section.push(lines[index]);
+              }
+              const extracted = section.join('\n').trim();
+              if (extracted) body = extracted;
+            }
+          } catch (error) {
+            console.warn(`Could not read CHANGELOG.md: ${error.message}`);
+          }
+
+          fs.writeFileSync('.release-notes.md', `${body}\n`);
+          console.log(`Release notes for ${version || tag}: ${body.split('\n')[0]}`);
+          NODE
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          body_path: .release-notes.md

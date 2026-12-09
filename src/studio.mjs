@@ -9,6 +9,7 @@ import { prepareAudioBundle } from './audio/voiceover.mjs';
 import { resolveAssetPath, resolveSafeFile, safeRemoveDir, sendFile } from './utils.mjs';
 
 const WEB_DIR = fileURLToPath(new URL('./web', import.meta.url));
+const PKG_PATH = fileURLToPath(new URL('../package.json', import.meta.url));
 
 function readRequestBody(req, maxBytes = 2 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
@@ -56,6 +57,12 @@ function sendText(res, statusCode, text) {
   res.end(text);
 }
 
+function sendHtml(req, res, html) {
+  const body = Buffer.from(html, 'utf8');
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store' });
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+
 function serveBufferWithRange(req, res, buffer, contentType) {
   const total = buffer.length;
   let status = 200;
@@ -81,6 +88,11 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
   if (!storyboardPath || typeof storyboardPath !== 'string') throw new Error('startStudio requires a storyboardPath');
   const absStoryboardPath = path.resolve(storyboardPath);
   if (!fs.existsSync(absStoryboardPath)) throw new Error(`Storyboard file not found: ${absStoryboardPath}`);
+
+  let version = '0.0.0';
+  try {
+    version = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8')).version || version;
+  } catch {}
 
   const tempDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-studio-'));
   let cachedStamp = null;
@@ -249,7 +261,16 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
       }
       if (rel.includes('\0')) return sendText(res, 400, 'Bad Request');
       const candidate = resolveSafeFile(WEB_DIR, rel);
-      return candidate ? sendFile(req, res, candidate) : sendText(res, 404, 'Not Found');
+      if (!candidate) return sendText(res, 404, 'Not Found');
+      if (path.resolve(candidate).toLowerCase() === path.resolve(WEB_DIR, 'studio.html').toLowerCase()) {
+        try {
+          const html = await fsPromises.readFile(candidate, 'utf8');
+          return sendHtml(req, res, html.replaceAll('__VERSION__', version));
+        } catch {
+          return sendText(res, 500, 'Internal Server Error');
+        }
+      }
+      return sendFile(req, res, candidate);
     } catch (err) {
       if (!res.headersSent) sendText(res, 500, err?.message || 'Internal Server Error');
       else res.end();
