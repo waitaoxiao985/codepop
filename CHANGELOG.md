@@ -7,11 +7,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 - `scripts/bench-quality.mjs` to compare capture and encode variants (format, JPEG quality, concurrency) with per-frame timings and output sizes.
+- `--supersample <1-2>` CLI flag (and `renderVideo({ supersample })`): renders pages at a higher device pixel ratio and downsamples with lanczos, so text and thin strokes stay crisp. Measured at 1080p/30fps: 1.25x costs ~2.1x render time, 1.5x costs ~2.7x.
 
 ### Changed
 - Frame capture now defaults to JPEG quality 100 and enables the CDP `optimizeForSpeed` hint: measured 157 → 171 ms/frame at 1080p while producing ~15% smaller MP4s at the same CRF. PNG capture measured ~5x slower, so it stays opt-in.
 - H.264 output uses CRF 16, `-tune animation`, and explicit bt709 VUI tags (`colorprim` / `transfer` / `colormatrix`) for cleaner gradients and correct color on players.
 - Audio is normalized to -14 LUFS with a two-pass `loudnorm` (dynamic mode, falls back to single-pass on measurement failure) and encoded as 256 kbps AAC at 48 kHz.
+
+### Fixed
+- Clips shorter than 3 seconds no longer fail during audio encoding (loudnorm is skipped and no empty `-af` is emitted).
 
 ## [1.1.0] - 2026-12-09
 

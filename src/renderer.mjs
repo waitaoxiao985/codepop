@@ -214,19 +214,21 @@ async function renderStills({ createdPages, stills, outPath, totalDuration, onPr
   return { stillsDir, writtenFiles, totalBytes };
 }
 
-async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, totalDuration, wavPath, format, quality, workerCount, onProgress }) {
+async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, totalDuration, wavPath, format, quality, workerCount, onProgress, width, height, captureWidth, captureHeight }) {
   const ffmpegBin = (await checkAudioTools())?.ffmpeg || 'ffmpeg';
   const imgFormat = format === 'png' ? 'png' : 'jpeg';
   const hasAudio = Boolean(wavPath && fs.existsSync(wavPath));
-  const audioFilter = hasAudio ? loudnormFilter(await measureLoudness(ffmpegBin, wavPath)) : null;
+  const audioFilter = hasAudio && totalDuration >= 3 ? loudnormFilter(await measureLoudness(ffmpegBin, wavPath)) : null;
+  const scaleFilter = captureWidth !== width || captureHeight !== height ? ['-vf', `scale=${width}:${height}:flags=lanczos`] : [];
   const ffmpegArgs = [
     '-y', '-loglevel', 'error', '-f', 'image2pipe', '-vcodec', imgFormat === 'png' ? 'png' : 'mjpeg',
     '-framerate', String(finalFps), '-i', '-', ...(hasAudio ? ['-i', wavPath] : []),
+    ...scaleFilter,
     ...(hasAudio ? ['-map', '0:v:0', '-map', '1:a:0'] : []),
     '-c:v', 'libx264', '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709',
     '-tune', 'animation', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p',
     '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    ...(hasAudio ? ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-af', audioFilter, '-shortest'] : []),
+    ...(hasAudio ? ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000', ...(audioFilter ? ['-af', audioFilter] : []), '-shortest'] : []),
     '-movflags', '+faststart', absOutPath,
   ];
   const ffmpeg = spawn(ffmpegBin, ffmpegArgs, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
@@ -325,7 +327,7 @@ export async function renderVideo({
   storyboardPath, rawStoryboard, baseDir, outPath, aspect, fps, theme, style, bgm,
   enableVo = true, concurrency = 4, format = 'jpeg', quality = 100,
   gifPath = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
-  srtPath = null, stills = [], onProgress,
+  srtPath = null, stills = [], onProgress, supersample = 1,
 } = {}) {
   if (!rawStoryboard && !storyboardPath) throw new Error('renderVideo requires either storyboardPath or rawStoryboard');
   const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
@@ -355,6 +357,9 @@ export async function renderVideo({
     }
 
     const { width, height, fps: finalFps } = finalPlan.meta;
+    const ss = Math.min(2, Math.max(1, Number(supersample) || 1));
+    const captureWidth = Math.round(width * ss);
+    const captureHeight = Math.round(height * ss);
     const totalFrames = Math.max(1, Math.ceil(finalPlan.totalDuration * finalFps));
     const isStillsMode = Array.isArray(stills) && stills.length > 0;
     const workerCount = Math.min(Math.max(1, Number.parseInt(String(concurrency || 1), 10) || 1), isStillsMode ? stills.length : totalFrames);
@@ -370,7 +375,7 @@ export async function renderVideo({
     })()`;
 
     const createdPages = await Promise.all(Array.from({ length: workerCount }, async () => {
-      const page = await browser.createPage({ width, height });
+      const page = await browser.createPage({ width, height, deviceScaleFactor: ss });
       pages.push(page);
       await page.goto(`${staticServer.baseUrl}/player.html`);
       const initResult = await page.evaluate(initExpr);
@@ -391,6 +396,7 @@ export async function renderVideo({
     const ffmpegBin = await renderMp4({
       createdPages, absOutPath, finalFps, totalFrames,
       totalDuration: finalPlan.totalDuration, wavPath, format, quality, workerCount, onProgress,
+      width, height, captureWidth, captureHeight,
     });
 
     let finalGifPath = null;

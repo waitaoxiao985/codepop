@@ -801,3 +801,68 @@ test('real end-to-end CDP render captures PNG stills, MP4 video, SRT captions, a
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('supersample render keeps video resolution while capturing larger device pixels', async (t) => {
+  const browserPath = findBrowserExecutable();
+  if (!browserPath) {
+    t.skip('No Chrome/Edge browser installed in this environment');
+    return;
+  }
+  if (!checkAudioTools().ffmpeg) {
+    t.skip('ffmpeg not available in this environment');
+    return;
+  }
+
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'codepop-supersample-'));
+  try {
+    const rawStoryboard = {
+      meta: { title: 'Supersample Check', aspect: '9:16', fps: 10, theme: 'sunset-arcade', bgm: 'none' },
+      scenes: [
+        {
+          id: 'ss',
+          type: 'code-diff',
+          duration: 1.0,
+          caption: 'Supersampled code diff scene',
+          props: {
+            badge: 'SS',
+            title: 'Crisper Pixels',
+            filename: 'app.mjs',
+            beforeLines: ['var x = 1;'],
+            afterLines: ['const x = spring(t);'],
+            summary: '1.5x capture',
+          },
+        },
+      ],
+    };
+
+    const mp4Path = path.join(tmpDir, 'supersample.mp4');
+    const mp4Res = await renderVideo({
+      rawStoryboard,
+      outPath: mp4Path,
+      enableVo: false,
+      concurrency: 2,
+      supersample: 1.5,
+    });
+
+    assert.equal(mp4Res.width, 1080);
+    assert.equal(mp4Res.height, 1920);
+    const mp4Stat = await fs.stat(mp4Path);
+    assert.ok(mp4Stat.size > 20_000, `Supersampled MP4 too small: ${mp4Stat.size}`);
+    assert.ok(mp4Res.sizeBytes > 20_000, `Supersampled MP4 sizeBytes too small: ${mp4Res.sizeBytes}`);
+
+    const stillsRes = await renderVideo({
+      rawStoryboard,
+      outPath: path.join(tmpDir, 'supersample-stills'),
+      enableVo: false,
+      concurrency: 1,
+      stills: [0.5],
+      supersample: 1.5,
+    });
+    assert.equal(stillsRes.stills.length, 1);
+    const pngBuf = await fs.readFile(stillsRes.stills[0]);
+    assert.deepEqual(parsePngDimensions(pngBuf), { width: 1620, height: 2880 });
+    assert.ok(pngBuf.length > 20_000, `Supersampled PNG too small: ${pngBuf.length}`);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});

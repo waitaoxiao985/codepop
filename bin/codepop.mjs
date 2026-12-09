@@ -45,7 +45,7 @@ ${c.bold}USAGE${c.reset}: codepop <command> [options]
 ${c.bold}COMMANDS${c.reset}
   ${c.cyan}preview${c.reset} <storyboard> [--port 4321] [--audio]     Launch live browser Studio
   ${c.cyan}render${c.reset} <storyboard> [options]                    Render MP4, GIF, SRT, or PNG stills
-    --out <path>  --aspect <9:16|16:9|1:1>  --fps <30|60>  --no-vo  --concurrency <n>
+    --out <path>  --aspect <9:16|16:9|1:1>  --fps <30|60>  --supersample <1|1.5|2>  --no-vo  --concurrency <n>
     --theme <${VALID_THEMES.join('|')}>
     --style <${VALID_STYLES.join('|')}>
     --bgm <${VALID_BGMS.join('|')}>
@@ -115,6 +115,15 @@ function parseStillsList(raw) {
     if (!Number.isFinite(n) || n < 0) throw new Error(`Invalid timestamp "${p}" in --stills`);
     return n;
   });
+}
+
+function parseSupersample(raw) {
+  const text = typeof raw === 'boolean' ? '' : String(raw).trim();
+  const num = Number(text);
+  if (!text || !Number.isFinite(num)) {
+    throw new Error(`Invalid value for --supersample: "${raw}". Expected a number between 1 and 2 (e.g. 1, 1.5, 2).`);
+  }
+  return Math.min(2, Math.max(1, num));
 }
 
 function resolveChoiceFlags(flags, specs, verb = 'Invalid') {
@@ -372,6 +381,7 @@ async function cmdRender(positionals, flags) {
       .map(([k, f]) => [k, parsePositiveInt(flags[f], f)]),
   );
   const stills = flags.stills !== undefined ? parseStillsList(flags.stills) : [];
+  const supersample = flags.supersample !== undefined ? parseSupersample(flags.supersample) : 1;
   const baseName = path.basename(resolved, path.extname(resolved));
   const outPath = pathFlag('out') || path.resolve('output', stills.length > 0 ? `${baseName}-stills` : `${baseName}.mp4`);
 
@@ -402,7 +412,7 @@ async function cmdRender(positionals, flags) {
   const result = await renderVideo({
     storyboardPath: resolved, outPath, enableVo: !flags['no-vo'], concurrency,
     gifPath: pathFlag('gif'), gifFull: Boolean(flags['gif-full']), srtPath: pathFlag('srt'),
-    stills, onProgress, ...choices, ...optInts,
+    stills, supersample, onProgress, ...choices, ...optInts,
   });
   if (inline) process.stdout.write('\n');
   console.log(`${c.green}✔ Render complete${c.reset} in ${fmtSec((Date.now() - startMs) / 1000)}`);

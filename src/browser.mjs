@@ -220,7 +220,7 @@ export class CdpBrowser {
     };
   }
 
-  async createPage({ width = 1080, height = 1920 } = {}) {
+  async createPage({ width = 1080, height = 1920, deviceScaleFactor = 1 } = {}) {
     const { targetId } = await this.send('Target.createTarget', { url: 'about:blank', newWindow: true, width, height })
       .catch(() => this.send('Target.createTarget', { url: 'about:blank' }));
     const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });
@@ -229,7 +229,7 @@ export class CdpBrowser {
       sendPage('Page.enable'),
       sendPage('Runtime.enable'),
       sendPage('Emulation.setDeviceMetricsOverride', {
-        width, height, deviceScaleFactor: 1, mobile: false, screenWidth: width, screenHeight: height,
+        width, height, deviceScaleFactor, mobile: false, screenWidth: width, screenHeight: height,
       }),
     ]);
     await sendPage('Page.bringToFront').catch(() => {});

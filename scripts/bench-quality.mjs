@@ -117,6 +117,8 @@ const VARIANTS = [
   { name: 'png', format: 'png', quality: 100, concurrency: 4 },
   { name: 'concurrency-2', format: 'jpeg', quality: 100, concurrency: 2 },
   { name: 'concurrency-8', format: 'jpeg', quality: 100, concurrency: 8 },
+  { name: 'supersample-1.5', format: 'jpeg', quality: 100, concurrency: 4, supersample: 1.5 },
+  { name: 'supersample-1.25', format: 'jpeg', quality: 100, concurrency: 4, supersample: 1.25 },
 ];
 
 function parseSelectedVariants(argv) {
@@ -157,6 +159,7 @@ async function runVariant(variant, outputDir) {
     concurrency: variant.concurrency,
     format: variant.format,
     quality: variant.quality,
+    supersample: variant.supersample ?? 1,
   });
   const totalSeconds = (performance.now() - startedAt) / 1000;
   const frames = Number(result.frames) || TOTAL_FRAMES;
