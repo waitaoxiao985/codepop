@@ -609,6 +609,7 @@
       await waitForPlayerReady();
       await el.playerFrame.contentWindow.__CODEPOP_INIT__({
         plan, beatEnergy: audioMeta.beatEnergy || [], bpm: audioMeta.bpm || 124, assetBaseUrl: '/assets/',
+        cacheBust: Date.now(),
         overrideTheme: studio.overrideTheme, overrideStyle: studio.overrideStyle, overrideAspect: studio.overrideAspect,
       });
 

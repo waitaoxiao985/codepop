@@ -1,0 +1,336 @@
+// Pure browser/Node ESM runtime for CodePop `type: "custom"` scenes
+// Supports DOM (HTML/SVG), Canvas 2D (`draw`), and WebGL GLSL (`fragmentShader`) in any combination.
+
+import {
+  clamp, lerp, remap, easeOutCubic, easeInOutCubic,
+  spring, popScale, floatWave, wiggle, seededRandom,
+} from './spring.mjs';
+import {
+  escapeHtml, resolveAsset, alphaColor, renderIcon, renderSparkleStar,
+  renderStyleTag, renderCardFrame, renderMotionText, renderHandCircle, renderHandUnderline,
+} from './scene-kit.mjs';
+
+export function hexToRgb01(color, fallback = [1, 1, 1]) {
+  if (typeof color !== 'string') return fallback;
+  const s = color.trim();
+  if (s.startsWith('#')) {
+    let hex = s.slice(1);
+    if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+    if (/^[0-9a-f]{6}$/i.test(hex)) {
+      const n = parseInt(hex, 16);
+      return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    }
+  }
+  const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
+  return fallback;
+}
+
+export const CUSTOM_KIT = Object.freeze({
+  clamp, lerp, remap, easeOutCubic, easeInOutCubic,
+  spring, popScale, floatWave, wiggle, seededRandom,
+  escapeHtml, resolveAsset, alphaColor,
+  renderIcon, renderSparkleStar, renderStyleTag, renderCardFrame,
+  renderMotionText, renderHandCircle, renderHandUnderline,
+  hexToRgb01,
+});
+
+export function normalizeCustomModuleExports(mod) {
+  if (!mod) return {};
+  if (typeof mod === 'function') return { render: mod };
+  if (typeof mod.default === 'function') {
+    return {
+      render: mod.render || mod.default,
+      draw: mod.draw,
+      fragmentShader: mod.fragmentShader,
+      shader: mod.shader,
+      uniforms: mod.uniforms,
+    };
+  }
+  const def = mod.default && typeof mod.default === 'object' ? mod.default : {};
+  return {
+    render: mod.render || def.render,
+    draw: mod.draw || def.draw,
+    fragmentShader: mod.fragmentShader ?? def.fragmentShader,
+    shader: mod.shader || def.shader,
+    uniforms: mod.uniforms || def.uniforms,
+  };
+}
+
+export function resolveModuleUrl(rawPath, assetBaseUrl = '/assets/', cacheBust = '') {
+  const clean = String(rawPath || '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+  const base = String(assetBaseUrl || '/assets/').replace(/\/+$/, '');
+  const qs = cacheBust ? `?v=${encodeURIComponent(String(cacheBust))}` : '';
+  return `${base}/${clean}${qs}`;
+}
+
+export async function preloadCustomModules(plan, assetBaseUrl = '/assets/', cacheBust = '') {
+  const registry = new Map();
+  const scenes = Array.isArray(plan?.scenes) ? plan.scenes : [];
+  const modPaths = [...new Set(
+    scenes
+      .filter((s) => s?.type === 'custom' && typeof s?.props?.module === 'string' && s.props.module.trim())
+      .map((s) => s.props.module.trim()),
+  )];
+
+  await Promise.all(modPaths.map(async (rawPath) => {
+    const url = resolveModuleUrl(rawPath, assetBaseUrl, cacheBust);
+    try {
+      const imported = await import(url);
+      registry.set(rawPath, { ok: true, exports: normalizeCustomModuleExports(imported), url });
+    } catch (err) {
+      registry.set(rawPath, { ok: false, error: err instanceof Error ? err.message : String(err), url });
+    }
+  }));
+  return registry;
+}
+
+const VERTEX_SHADER_SRC = `
+attribute vec2 a_pos;
+varying vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
+
+function compileShader(gl, type, source) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, source);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(sh) || 'Shader compile error';
+    gl.deleteShader(sh);
+    throw new Error(log);
+  }
+  return sh;
+}
+
+function createWebGlController(canvas) {
+  const gl = canvas.getContext('webgl', {
+    alpha: true, antialias: true, depth: false, stencil: false, preserveDrawingBuffer: true, premultipliedAlpha: true,
+  });
+  if (!gl) return null;
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+  const programs = new Map();
+
+  function getProgram(fragSource) {
+    if (programs.has(fragSource)) return programs.get(fragSource);
+    const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
+    const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragSource);
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      const log = gl.getProgramInfoLog(prog) || 'Program link error';
+      gl.deleteProgram(prog);
+      throw new Error(log);
+    }
+    const entry = { prog, posLoc: gl.getAttribLocation(prog, 'a_pos'), uniforms: new Map() };
+    programs.set(fragSource, entry);
+    return entry;
+  }
+
+  function bindUniform(entry, name, val) {
+    let loc = entry.uniforms.get(name);
+    if (loc === undefined) {
+      loc = gl.getUniformLocation(entry.prog, name);
+      entry.uniforms.set(name, loc);
+    }
+    if (loc === null) return;
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      gl.uniform1f(loc, val);
+    } else if (Array.isArray(val)) {
+      if (val.length === 2) gl.uniform2f(loc, val[0], val[1]);
+      else if (val.length === 3) gl.uniform3f(loc, val[0], val[1], val[2]);
+      else if (val.length === 4) gl.uniform4f(loc, val[0], val[1], val[2], val[3]);
+    }
+  }
+
+  return {
+    render(fragSource, w, h, uniformMap) {
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const entry = getProgram(fragSource);
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(entry.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      if (entry.posLoc >= 0) {
+        gl.enableVertexAttribArray(entry.posLoc);
+        gl.vertexAttribPointer(entry.posLoc, 2, gl.FLOAT, false, 0, 0);
+      }
+      for (const [k, v] of Object.entries(uniformMap)) bindUniform(entry, k, v);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    },
+  };
+}
+
+function errorBannerHtml(title, detail, u = 1) {
+  return `<div style="position:absolute;inset:${Math.round(24 * u)}px;display:flex;flex-direction:column;justify-content:center;gap:${Math.round(10 * u)}px;padding:${Math.round(24 * u)}px;background:rgba(15,10,24,0.92);border:2px solid #FF4D6D;border-radius:${Math.round(14 * u)}px;color:#F8FAFC;font-family:ui-monospace,Consolas,monospace;z-index:9;"><div style="font-size:${Math.round(22 * u)}px;font-weight:800;color:#FF4D6D;">${escapeHtml(title)}</div><pre style="white-space:pre-wrap;font-size:${Math.round(16 * u)}px;line-height:1.45;color:rgba(248,250,252,0.85);overflow:hidden;">${escapeHtml(detail)}</pre></div>`;
+}
+
+export function createCustomSceneHost({ hostEl, glCanvas, canvas2d, domEl }) {
+  let glCtrl = null;
+  let glChecked = false;
+  const ctx2d = canvas2d.getContext('2d');
+
+  return {
+    hide() {
+      hostEl.style.display = 'none';
+      glCanvas.style.display = 'none';
+      canvas2d.style.display = 'none';
+      domEl.style.display = 'none';
+      domEl.innerHTML = '';
+    },
+    render(ctx, moduleRegistry) {
+      const { scene, safe, theme, styleConfig, lt, duration, progress, timeSec, beat, bpm, width: stageW, height: stageH } = ctx;
+      const props = scene.props || {};
+      const fullBleed = props.fullBleed === true;
+      const left = fullBleed ? 0 : safe.left;
+      const top = fullBleed ? 0 : safe.top;
+      const w = Math.max(1, Math.round(fullBleed ? stageW : safe.width));
+      const h = Math.max(1, Math.round(fullBleed ? stageH : safe.height));
+
+      hostEl.style.display = 'block';
+      hostEl.style.left = `${left}px`;
+      hostEl.style.top = `${top}px`;
+      hostEl.style.width = `${w}px`;
+      hostEl.style.height = `${h}px`;
+
+      const customCtx = {
+        ...ctx,
+        props,
+        width: w,
+        height: h,
+        stageWidth: stageW,
+        stageHeight: stageH,
+        kit: CUSTOM_KIT,
+      };
+
+      let modExports = {};
+      let modError = '';
+      if (typeof props.module === 'string' && props.module.trim()) {
+        const entry = moduleRegistry?.get(props.module.trim());
+        if (!entry) modError = `Custom module not preloaded: ${props.module}`;
+        else if (!entry.ok) modError = `Failed to load ${props.module}: ${entry.error}`;
+        else modExports = entry.exports || {};
+      }
+
+      if (modError) {
+        glCanvas.style.display = 'none';
+        canvas2d.style.display = 'none';
+        domEl.style.display = 'block';
+        domEl.innerHTML = errorBannerHtml('Custom Scene Module Error', modError, safe.u);
+        return;
+      }
+
+      let runtimeError = '';
+
+      // 1) WebGL Fragment Shader layer
+      let fragSrc = '';
+      if (typeof props.fragmentShader === 'string' && props.fragmentShader.trim()) {
+        fragSrc = props.fragmentShader;
+      } else if (typeof modExports.shader === 'function') {
+        try { fragSrc = String(modExports.shader(customCtx) || ''); } catch (e) { runtimeError = e.message; }
+      } else if (typeof modExports.fragmentShader === 'string') {
+        fragSrc = modExports.fragmentShader;
+      }
+
+      if (fragSrc && !runtimeError) {
+        glCanvas.style.display = 'block';
+        if (!glChecked) {
+          glChecked = true;
+          glCtrl = createWebGlController(glCanvas);
+        }
+        if (!glCtrl) {
+          runtimeError = 'WebGL context unavailable in this browser environment';
+        } else {
+          try {
+            let extraUniforms = props.uniforms && typeof props.uniforms === 'object' ? { ...props.uniforms } : {};
+            if (typeof modExports.uniforms === 'function') {
+              const computed = modExports.uniforms(customCtx);
+              if (computed && typeof computed === 'object') extraUniforms = { ...extraUniforms, ...computed };
+            }
+            glCtrl.render(fragSrc, w, h, {
+              u_time: lt,
+              u_globalTime: timeSec,
+              u_duration: duration,
+              u_progress: progress,
+              u_beat: beat,
+              u_bpm: bpm,
+              u_resolution: [w, h],
+              u_accent: hexToRgb01(theme.accent, [1, 0.3, 0.6]),
+              u_accent2: hexToRgb01(theme.accent2, [0.2, 0.9, 0.8]),
+              u_accent3: hexToRgb01(theme.accent3, [1, 0.85, 0.25]),
+              u_bg: hexToRgb01(theme.bg, [0.05, 0.05, 0.1]),
+              ...extraUniforms,
+            });
+          } catch (e) {
+            runtimeError = `WebGL Shader Error: ${e instanceof Error ? e.message : String(e)}`;
+          }
+        }
+      } else {
+        glCanvas.style.display = 'none';
+      }
+
+      // 2) Canvas 2D layer
+      if (typeof modExports.draw === 'function' && !runtimeError) {
+        canvas2d.style.display = 'block';
+        if (canvas2d.width !== w || canvas2d.height !== h) {
+          canvas2d.width = w;
+          canvas2d.height = h;
+        }
+        ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+        ctx2d.clearRect(0, 0, w, h);
+        ctx2d.save();
+        try {
+          modExports.draw(ctx2d, customCtx);
+        } catch (e) {
+          runtimeError = `Canvas draw() Error: ${e instanceof Error ? e.message : String(e)}`;
+        } finally {
+          ctx2d.restore();
+        }
+      } else {
+        canvas2d.style.display = 'none';
+      }
+
+      // 3) DOM / HTML+SVG overlay layer
+      if (runtimeError) {
+        domEl.style.display = 'block';
+        domEl.innerHTML = errorBannerHtml('Custom Scene Runtime Error', runtimeError, safe.u);
+        return;
+      }
+
+      let domHtml = '';
+      if (typeof modExports.render === 'function') {
+        try {
+          domHtml = String(modExports.render(customCtx) || '');
+        } catch (e) {
+          domEl.style.display = 'block';
+          domEl.innerHTML = errorBannerHtml('Custom render() Error', e instanceof Error ? e.message : String(e), safe.u);
+          return;
+        }
+      } else if (typeof props.html === 'string' && props.html.trim()) {
+        domHtml = props.html;
+      }
+
+      if (domHtml) {
+        domEl.style.display = 'block';
+        domEl.innerHTML = domHtml;
+      } else {
+        domEl.style.display = 'none';
+        domEl.innerHTML = '';
+      }
+    },
+  };
+}

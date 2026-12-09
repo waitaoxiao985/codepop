@@ -27,7 +27,16 @@
 </head>
 <body>
   <div id="stage-wrap"><div id="stage">
-    <div id="bg-layer"></div><div id="scene-layer"></div><canvas id="fx-canvas"></canvas>
+    <div id="bg-layer"></div>
+    <div id="scene-layer">
+      <div id="builtin-slot" style="position:absolute;inset:0;"></div>
+      <div id="custom-host" style="position:absolute;inset:0;display:none;overflow:hidden;">
+        <canvas id="custom-gl" style="position:absolute;inset:0;width:100%;height:100%;display:none;"></canvas>
+        <canvas id="custom-2d" style="position:absolute;inset:0;width:100%;height:100%;display:none;"></canvas>
+        <div id="custom-dom" style="position:absolute;inset:0;display:none;"></div>
+      </div>
+    </div>
+    <canvas id="fx-canvas"></canvas>
     <div id="caption-layer"></div><div id="hud-layer"></div><div id="transition-layer"></div>
   </div></div>
 
@@ -36,18 +45,22 @@
     import { resolveStyleConfig } from './styles.mjs';
     import { clamp, lerp, remap, easeOutCubic, easeInOutCubic, spring, popScale, seededRandom } from './spring.mjs';
     import { renderScene, getSafeFrame, escapeHtml } from './scenes.mjs';
+    import { preloadCustomModules, createCustomSceneHost } from './custom-runtime.mjs';
 
     const ASPECT_PRESETS = { '9:16': { width: 1080, height: 1920 }, '16:9': { width: 1920, height: 1080 }, '1:1': { width: 1080, height: 1080 } };
     const isFitMode = new URLSearchParams(window.location.search).get('fit') === '1';
     if (isFitMode) document.body.classList.add('fit-mode');
 
-    const [stageWrap, stageEl, bgLayer, sceneLayer, fxCanvas, captionLayer, hudLayer, transitionLayer] =
-      ['stage-wrap', 'stage', 'bg-layer', 'scene-layer', 'fx-canvas', 'caption-layer', 'hud-layer', 'transition-layer']
+    const [stageWrap, stageEl, bgLayer, sceneLayer, builtinSlot, customHostEl, customGlCanvas, custom2dCanvas, customDomEl, fxCanvas, captionLayer, hudLayer, transitionLayer] =
+      ['stage-wrap', 'stage', 'bg-layer', 'scene-layer', 'builtin-slot', 'custom-host', 'custom-gl', 'custom-2d', 'custom-dom', 'fx-canvas', 'caption-layer', 'hud-layer', 'transition-layer']
         .map((id) => document.getElementById(id));
     const fxCtx = fxCanvas.getContext('2d');
+    const customHost = createCustomSceneHost({
+      hostEl: customHostEl, glCanvas: customGlCanvas, canvas2d: custom2dCanvas, domEl: customDomEl,
+    });
 
     const state = {
-      plan: null, beatEnergy: [], bpm: 124, assetBaseUrl: '/assets/', assets: {},
+      plan: null, beatEnergy: [], bpm: 124, assetBaseUrl: '/assets/', assets: {}, customModules: new Map(),
       overrideTheme: null, overrideAspect: null, overrideStyle: null,
       lastTime: 0, width: 1080, height: 1920, fps: 60, totalDuration: 0,
     };
@@ -456,7 +469,7 @@
       'timeline-steps': '步骤', 'device-mockup': '设备', 'media-stage': '媒体', 'comparison-table': '表格',
       'chapter-cover': '章节', 'quote-slam': '金句', 'stat-hero': '数字', 'process-loop': '循环',
       'faq-stack': '问答', 'cta-finale': '收尾', 'kinetic-quote': '金句', 'file-tree-tour': '文件',
-      'code-spotlight': '代码', 'leaderboard-race': '排行', 'montage': '混剪',
+      'code-spotlight': '代码', 'leaderboard-race': '排行', 'montage': '混剪', 'custom': '自定义',
     };
 
     const chapterTagHtml = ({ scene, index, sceneCount, safe, theme, spec, u }) => {
@@ -724,7 +737,12 @@
         Math.max(acc, s.end !== undefined ? Number(s.end) : (Number(s.start) || 0) + (Number(s.duration) || 3)), 0);
       state.totalDuration = Math.max(0.1, Number(state.plan.totalDuration) || computedTotal || 3);
       updateStageDimensions();
-      state.assets = await preloadAllAssets(state.plan, state.assetBaseUrl);
+      const [assets, customModules] = await Promise.all([
+        preloadAllAssets(state.plan, state.assetBaseUrl),
+        preloadCustomModules(state.plan, state.assetBaseUrl, payload.cacheBust || Date.now()),
+      ]);
+      state.assets = assets;
+      state.customModules = customModules;
       window.__CODEPOP_SEEK__(state.lastTime || 0);
       return { ok: true, totalDuration: state.totalDuration, width: state.width, height: state.height, fps: state.fps };
     };
@@ -754,15 +772,29 @@
 
       stageEl.style.background = theme.bg;
       stageEl.style.fontFamily = styleConfig.spec.fontDisplay;
-      bgLayer.innerHTML = (BG_RENDERERS[styleConfig.bgPattern || 'grid'] || BG_RENDERERS.grid)({ timeSec: t, beat, theme, width: state.width, height: state.height, pal: styleConfig.palette, u });
-      sceneLayer.innerHTML = renderScene({
-        scene, lt, duration, progress, width: state.width, height: state.height,
+      const isCustom = scene.type === 'custom';
+      const customProps = isCustom && scene.props ? scene.props : null;
+      bgLayer.innerHTML = customProps?.hideBg
+        ? ''
+        : (BG_RENDERERS[styleConfig.bgPattern || 'grid'] || BG_RENDERERS.grid)({ timeSec: t, beat, theme, width: state.width, height: state.height, pal: styleConfig.palette, u });
+      const sceneCtx = {
+        scene, lt, duration, progress, timeSec: t, width: state.width, height: state.height,
         aspect: state.overrideAspect || meta.aspect || (safe.isPortrait ? '9:16' : safe.isSquare ? '1:1' : '16:9'),
-        theme, beat, assets: state.assets, isPortrait: safe.isPortrait, styleConfig,
+        theme, beat, assets: state.assets, isPortrait: safe.isPortrait, styleConfig, safe,
         bpm: state.bpm, pace: meta.pace,
-      });
+      };
+      if (isCustom) {
+        builtinSlot.style.display = 'none';
+        builtinSlot.innerHTML = '';
+        customHost.render(sceneCtx, state.customModules);
+      } else {
+        customHost.hide();
+        builtinSlot.style.display = 'block';
+        builtinSlot.innerHTML = renderScene(sceneCtx);
+      }
       applySceneTransition(scene, index, lt, duration, theme);
-      drawFxCanvas(t, active, beat, theme, safe, styleConfig);
+      if (customProps?.hideFx) fxCtx.clearRect(0, 0, state.width, state.height);
+      else drawFxCanvas(t, active, beat, theme, safe, styleConfig);
 
       const rawText = String(scene.caption || '').trim();
       const tokens = meta.showCaptions === false || !rawText ? [] : /[\u3400-\u9FFF\uF900-\uFAFF]/.test(rawText)

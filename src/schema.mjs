@@ -18,7 +18,7 @@ export const VALID_SCENE_TYPES = Object.freeze([
   'hook-burst', 'chat-clash', 'terminal-pop', 'vector-flow', 'bento-cards', 'before-after',
   'counter-surge', 'media-stage', 'kinetic-quote', 'cta-finale', 'code-diff', 'timeline-steps',
   'comparison-table', 'file-tree-tour', 'device-mockup', 'code-spotlight', 'leaderboard-race', 'chapter-cover',
-  'montage',
+  'montage', 'custom',
 ]);
 export const VALID_TRANSITIONS = Object.freeze([
   'pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle', 'curtain-split', 'blur-morph', 'flash', 'flash-burst',
@@ -94,6 +94,52 @@ function buildTimeline(scenes) {
     totalDuration: roundTime(cursor),
     cuts: timedScenes.slice(1).map((scene) => scene.start),
   };
+}
+
+function validateCustomProps(errors, label, props) {
+  if (!isPlainObject(props)) {
+    errors.push(`${label}.props must be an object with at least one of module, html, or fragmentShader for custom scenes`);
+    return;
+  }
+  const hasModule = typeof props.module === 'string' && props.module.trim() !== '';
+  const hasHtml = typeof props.html === 'string' && props.html.trim() !== '';
+  const hasShader = typeof props.fragmentShader === 'string' && props.fragmentShader.trim() !== '';
+  if (!hasModule && !hasHtml && !hasShader) {
+    errors.push(`${label}.props must specify at least one of module, html, or fragmentShader for custom scenes`);
+  }
+  if (props.module !== undefined) {
+    if (typeof props.module !== 'string' || props.module.trim() === '') {
+      errors.push(`${label}.props.module must be a non-empty relative .mjs/.js path`);
+    } else {
+      const clean = props.module.trim().replace(/\\/g, '/');
+      if (/^(?:[a-z]+:|\/)/i.test(clean) || clean.split('/').includes('..') || !/\.(?:mjs|js)$/i.test(clean)) {
+        errors.push(`${label}.props.module "${props.module}" must be a safe relative .mjs or .js path`);
+      }
+    }
+  }
+  for (const field of ['html', 'fragmentShader']) {
+    if (props[field] !== undefined && typeof props[field] !== 'string') {
+      errors.push(`${label}.props.${field} must be a string`);
+    }
+  }
+  for (const field of ['fullBleed', 'hideBg', 'hideFx']) {
+    if (props[field] !== undefined && typeof props[field] !== 'boolean') {
+      errors.push(`${label}.props.${field} must be a boolean`);
+    }
+  }
+  if (props.uniforms !== undefined) {
+    if (!isPlainObject(props.uniforms)) {
+      errors.push(`${label}.props.uniforms must be an object`);
+    } else {
+      for (const [k, v] of Object.entries(props.uniforms)) {
+        const okNum = isFiniteNum(v);
+        const okVec = Array.isArray(v) && v.length >= 2 && v.length <= 4 && v.every(isFiniteNum);
+        if (!okNum && !okVec) {
+          errors.push(`${label}.props.uniforms.${k} must be a finite number or numeric array of length 2..4`);
+        }
+      }
+    }
+  }
 }
 
 function validateTextMotionField(errors, label, tm) {
@@ -189,6 +235,9 @@ export function validateStoryboard(raw) {
     if (scene.props !== undefined && !isPlainObject(scene.props)) errors.push(`${label}.props must be an object`);
     if (isPlainObject(scene.props) && scene.props.textMotion !== undefined) {
       validateTextMotionField(errors, `${label}.props.textMotion`, scene.props.textMotion);
+    }
+    if (scene.type === 'custom') {
+      validateCustomProps(errors, label, scene.props);
     }
     if (scene.type === 'montage') {
       const cards = isPlainObject(scene.props) ? scene.props.cards : undefined;

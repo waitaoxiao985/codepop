@@ -101,9 +101,10 @@ test('schema constants match v1.1 presets, 19 scenes, 10 transitions, styles, la
       'leaderboard-race',
       'chapter-cover',
       'montage',
+      'custom',
     ],
   );
-  assert.equal(VALID_SCENE_TYPES.length, 19);
+  assert.equal(VALID_SCENE_TYPES.length, 20);
   assert.deepEqual([...VALID_THEMES], ['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade']);
   assert.deepEqual([...VALID_STYLES], ['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora']);
   assert.deepEqual([...VALID_BG_PATTERNS], ['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);

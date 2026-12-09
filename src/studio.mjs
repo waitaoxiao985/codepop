@@ -106,6 +106,55 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
     return `${stat.mtimeMs}:${stat.size}`;
   };
 
+  const sseClients = new Set();
+  const broadcastSse = (msg) => {
+    for (const client of [...sseClients]) {
+      try { client.write(msg); } catch { sseClients.delete(client); }
+    }
+  };
+  const broadcastReload = () => broadcastSse(`event: reload\ndata: ${JSON.stringify({ type: 'reload', ts: Date.now() })}\n\n`);
+  const heartbeatTimer = setInterval(() => broadcastSse(': ping\n\n'), 20000);
+  heartbeatTimer.unref?.();
+
+  let watchDebounce = null;
+  let watcher = null;
+  const moduleWatchers = new Map();
+  const triggerWatchedReload = () => {
+    clearTimeout(watchDebounce);
+    watchDebounce = setTimeout(() => {
+      if (Date.now() - lastSelfWriteAt < 350) return;
+      cachedStamp = cachedPlan = cachedAudio = audioBuildPromise = null;
+      broadcastReload();
+    }, 140);
+  };
+  function syncModuleWatchers(plan) {
+    const baseDir = path.dirname(absStoryboardPath);
+    const wantedDirs = new Set();
+    for (const sc of plan?.scenes || []) {
+      if (sc?.type !== 'custom' || typeof sc?.props?.module !== 'string') continue;
+      const resolved = resolveAssetPath(baseDir, sc.props.module.trim());
+      if (resolved) wantedDirs.add(path.dirname(resolved));
+    }
+    for (const [dir, w] of [...moduleWatchers.entries()]) {
+      if (!wantedDirs.has(dir)) {
+        try { w.close(); } catch {}
+        moduleWatchers.delete(dir);
+      }
+    }
+    for (const dir of wantedDirs) {
+      if (moduleWatchers.has(dir)) continue;
+      try {
+        const w = fs.watch(dir, { persistent: false }, (_ev, filename) => {
+          const nameStr = filename ? String(filename) : '';
+          if (nameStr && !/\.(?:mjs|js|glsl|frag)$/i.test(nameStr)) return;
+          triggerWatchedReload();
+        });
+        w.on('error', () => {});
+        moduleWatchers.set(dir, w);
+      } catch {}
+    }
+  }
+
   async function loadCurrentPlan(overrides = {}) {
     const hasOverrides = Boolean(overrides.aspect || overrides.theme || overrides.style || overrides.bgm || overrides.fps);
     const stamp = await getFileStamp();
@@ -116,6 +165,7 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
       if (cachedStamp !== stamp || (cachedAudio && cachedAudio.audioSig !== nextSig)) cachedAudio = audioBuildPromise = null;
       cachedStamp = stamp;
       cachedPlan = freshPlan;
+      syncModuleWatchers(freshPlan);
     }
     return { plan: freshPlan, stamp };
   }
@@ -152,29 +202,12 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
     try { await ensureAudio(); } catch {}
   }
 
-  const sseClients = new Set();
-  const broadcastSse = (msg) => {
-    for (const client of [...sseClients]) {
-      try { client.write(msg); } catch { sseClients.delete(client); }
-    }
-  };
-  const broadcastReload = () => broadcastSse(`event: reload\ndata: ${JSON.stringify({ type: 'reload', ts: Date.now() })}\n\n`);
-  const heartbeatTimer = setInterval(() => broadcastSse(': ping\n\n'), 20000);
-  heartbeatTimer.unref?.();
-
-  let watchDebounce = null;
-  let watcher = null;
   const targetBase = path.basename(absStoryboardPath);
   try {
     watcher = fs.watch(path.dirname(absStoryboardPath), { persistent: false }, (_ev, filename) => {
       const nameStr = filename ? String(filename) : '';
       if (filename && (process.platform === 'win32' ? nameStr.toLowerCase() !== targetBase.toLowerCase() : nameStr !== targetBase)) return;
-      clearTimeout(watchDebounce);
-      watchDebounce = setTimeout(() => {
-        if (Date.now() - lastSelfWriteAt < 350) return;
-        cachedStamp = cachedPlan = cachedAudio = audioBuildPromise = null;
-        broadcastReload();
-      }, 140);
+      triggerWatchedReload();
     });
     watcher.on('error', () => {});
   } catch { watcher = null; }
@@ -293,6 +326,8 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
     clearTimeout(watchDebounce);
     clearInterval(heartbeatTimer);
     try { watcher?.close(); } catch {}
+    for (const w of moduleWatchers.values()) { try { w.close(); } catch {} }
+    moduleWatchers.clear();
     for (const client of [...sseClients]) {
       try { client.end(); } catch {}
     }

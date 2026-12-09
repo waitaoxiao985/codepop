@@ -1,0 +1,83 @@
+{
+  "meta": {
+    "title": "CodePop Custom Lab — WebGL GLSL + Canvas 3D + Tri-Modal DIY",
+    "aspect": "9:16",
+    "fps": 30,
+    "theme": "cyber-neon",
+    "style": "kinetic-neon",
+    "bgm": "cyber-120",
+    "bpm": 120,
+    "pace": "standard",
+    "cutOnBeat": true,
+    "chapterTag": true,
+    "showCaptions": true,
+    "showWaveform": true,
+    "showProgress": true,
+    "brand": "codepop"
+  },
+  "scenes": [
+    {
+      "id": "custom-webgl-nebula",
+      "type": "custom",
+      "beats": 6,
+      "transition": "none",
+      "sfx": ["drop"],
+      "caption": "WebGL GLSL 着色器直出 · 声画踩拍 120 BPM",
+      "props": {
+        "kicker": "GLSL",
+        "module": "./custom-scenes/nebula-warp.mjs",
+        "fullBleed": true,
+        "hideBg": true,
+        "hideFx": true
+      }
+    },
+    {
+      "id": "custom-canvas-3d",
+      "type": "custom",
+      "beats": 8,
+      "transition": "whip-pan",
+      "sfx": ["whoosh"],
+      "caption": "Canvas 2D 实时 3D 线框投影 + 120 粒子 + 环形频谱",
+      "props": {
+        "kicker": "CANVAS 3D",
+        "module": "./custom-scenes/poly-orbit.mjs",
+        "fullBleed": true,
+        "hideBg": true,
+        "hideFx": true
+      }
+    },
+    {
+      "id": "custom-tri-modal",
+      "type": "custom",
+      "beats": 6,
+      "transition": "mask-wipe",
+      "sfx": ["click"],
+      "caption": "一句话 Prompt 生成自定义模块 · 三层特效自由叠加",
+      "props": {
+        "kicker": "TRI-MODAL",
+        "module": "./custom-scenes/prompt-blueprint.mjs",
+        "fullBleed": true,
+        "hideBg": true,
+        "hideFx": true
+      }
+    },
+    {
+      "id": "custom-outro",
+      "type": "cta-finale",
+      "beats": 8,
+      "transition": "zoom-blur",
+      "sfx": ["sparkle"],
+      "caption": "内置 19 场景 + 自定义画布混排 · 零依赖无限上限",
+      "props": {
+        "badge": "CUSTOM CANVAS · ZERO DEPS",
+        "logo": "video",
+        "title": "CodePop",
+        "subtitle": "Templates When Fast · Custom Code When Wild",
+        "command": "npx codepop render examples/custom-lab.json",
+        "badges": ["WebGL GLSL", "Canvas 2D", "DOM + ctx.kit"],
+        "repo": "github.com/waitaoxiao985/codepop",
+        "cta": "Star on GitHub"
+      }
+    }
+  ]
+}

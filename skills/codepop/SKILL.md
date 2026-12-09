@@ -168,7 +168,7 @@ Follow these rules strictly when authoring or refining storyboards:
 - **`sfx`**: `"pop"`, `"boing"`, `"whoosh"`, `"drop"`, `"click"`, `"sparkle"`, `"ding"`, `"glitch"`, `"alarm"` (string or `{ "time": number, "type": string, "gain"?: number }`)
 - **Recommended `edge-tts` voices**: `zh-CN-YunxiNeural` (`+18%`), `zh-CN-XiaoxiaoNeural` (`+14%`), `en-US-AndrewNeural` (`+12%`), `en-US-AvaNeural` (`+10%`)
 
-### Exact `props` for All 19 Scene Types
+### Exact `props` for All 20 Scene Types
 
 *(Existing 12 scenes also accept optional `scene.layout`.)*
 
@@ -209,7 +209,13 @@ Follow these rules strictly when authoring or refining storyboards:
 18. **`chapter-cover`** — Minimalist editorial section divider / visual breather (ideal at `1.5–2.2s` between dense blocks):
     `{ chapter?: string|number, kicker?, title, subtitle?, ruleText? }`
 19. **`montage`** — Hard-cut style-card montage (`poster` / `neon` / `film`) with optional per-card beat/weight rhythm:
-    `{ cards: [{ title, subtitle?, kind?: "poster"|"neon"|"film", accent?, beats?: number, weight?: number }] }` *(if cards specify `beats` and the scene omits `duration`/`beats`, scene duration auto-sums `cards[].beats`; if VO stretches the scene, card durations scale proportionally to preserve breathing density)*
+    `{ cards: [{ title, subtitle?, kind?: "poster"|"neon"|"film", accent?, beats?: number, weight?: number, textMotion? }] }` *(if cards specify `beats` and the scene omits `duration`/`beats`, scene duration auto-sums `cards[].beats`; if VO stretches the scene, card durations scale proportionally to preserve breathing density)*
+20. **`custom`** — Open DIY tri-modal escape hatch combining **WebGL GLSL Shader**, **Canvas 2D**, and **DOM (HTML/SVG)** in any combination, while inheriting CodePop's beat grid, BGM/SFX, `edge-tts` VO reflow, 13 transitions, captions, and HUD:
+    `{ module?: "./scenes/hero.mjs", html?: string, fragmentShader?: string, fullBleed?: boolean, hideBg?: boolean, hideFx?: boolean, uniforms?: Record<string, number | number[]>, kicker?: string }`
+    - **External `.mjs` exports** (all optional, combinable): `export const fragmentShader = '...'` (or `export function shader(ctx)`), `export function uniforms(ctx)`, `export function draw(canvasCtx, ctx)`, `export function render(ctx)` (returns HTML/SVG). Studio watches referenced `.mjs` directories for live hot reload.
+    - **Auto-bound WebGL uniforms**: `u_time` (`lt`), `u_globalTime` (`timeSec`), `u_duration`, `u_progress`, `u_beat`, `u_bpm`, `u_resolution` (`vec2`), `u_accent`/`u_accent2`/`u_accent3`/`u_bg` (`vec3`), plus `varying vec2 v_uv`.
+    - **Built-in `ctx.kit`**: `{ clamp, lerp, remap, easeOutCubic, easeInOutCubic, spring, popScale, floatWave, wiggle, seededRandom, escapeHtml, alphaColor, resolveAsset, renderIcon, renderSparkleStar, renderStyleTag, renderCardFrame, renderMotionText, renderHandCircle, renderHandUnderline, hexToRgb01 }`.
+    - **Determinism rule**: every custom scene MUST be a pure function of `ctx.lt` / `ctx.timeSec` / `ctx.beat` — NEVER use `Date.now()`, `Math.random()`, `requestAnimationFrame`, or CSS `@keyframes`. See `examples/custom-lab.json`.
 
 ## 6. Validate, Inspect Stills, Then Render
 

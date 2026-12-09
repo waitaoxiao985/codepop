@@ -21,7 +21,7 @@ export const SCENE_TYPES = [
   'hook-burst', 'chat-clash', 'terminal-pop', 'vector-flow', 'bento-cards', 'before-after',
   'counter-surge', 'media-stage', 'kinetic-quote', 'cta-finale', 'code-diff', 'timeline-steps',
   'comparison-table', 'file-tree-tour', 'device-mockup', 'code-spotlight', 'leaderboard-race', 'chapter-cover',
-  'montage',
+  'montage', 'custom',
 ];
 
 const VALID_LAYOUTS = ['center', 'split-left', 'split-right', 'editorial'];
@@ -1406,6 +1406,20 @@ function renderMontage(ctx) {
   return `<div class="cp-scene cp-scene-montage" style="position:absolute;left:${safe.left}px;top:${safe.top}px;width:${safe.width}px;height:${safe.height}px;overflow:hidden;isolation:isolate;">${cardHtml}</div>`;
 }
 
+function renderCustomFallback(ctx) {
+  const { scene, safe, width, height, theme, styleConfig: sc } = ctx;
+  const props = scene.props || {};
+  const fullBleed = props.fullBleed === true;
+  const box = fullBleed
+    ? `left:0;top:0;width:${width}px;height:${height}px;`
+    : `left:${safe.left}px;top:${safe.top}px;width:${safe.width}px;height:${safe.height}px;`;
+  if (typeof props.html === 'string' && props.html.trim()) {
+    return `<div class="cp-scene cp-scene-custom" style="position:absolute;${box}overflow:hidden;">${props.html}</div>`;
+  }
+  const label = props.module ? `MODULE: ${props.module}` : props.fragmentShader ? 'WEBGL SHADER' : 'CUSTOM SCENE';
+  return `<div class="cp-scene cp-scene-custom" style="position:absolute;${box}display:flex;align-items:center;justify-content:center;font-family:${sc.spec.fontMono};color:${theme.text};">${escapeHtml(label)}</div>`;
+}
+
 const RENDERERS = {
   'hook-burst': renderHookBurst,
   'chat-clash': renderChatClash,
@@ -1426,6 +1440,7 @@ const RENDERERS = {
   'leaderboard-race': renderLeaderboardRace,
   'chapter-cover': renderChapterCover,
   'montage': renderMontage,
+  'custom': renderCustomFallback,
 };
 
 /**

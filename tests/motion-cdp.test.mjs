@@ -191,9 +191,9 @@ test('styles.mjs resolves style configs cleanly across all 5 styles x 5 themes',
   assert.equal(resolveStyleConfig('swiss-editorial', getTheme('chalk-3b1b')).bgPattern, 'blueprint');
 });
 
-test('all 19 scene types render deterministically across 5 styles x 3 aspects x 4 layouts with Douyin safe zones', async () => {
+test('all 20 scene types render deterministically across 5 styles x 3 aspects x 4 layouts with Douyin safe zones', async () => {
   assert.deepEqual(SCENE_TYPES, [...VALID_SCENE_TYPES]);
-  assert.equal(SCENE_TYPES.length, 19);
+  assert.equal(SCENE_TYPES.length, 20);
 
   const portraitSafe = getSafeFrame(1080, 1920);
   assert.equal(portraitSafe.isPortrait, true);
@@ -278,6 +278,7 @@ test('all 19 scene types render deterministically across 5 styles x 3 aspects x 
         scrollPreview: true,
         spotlights: [{ fromLine: 1, toLine: 2, title: 'Spring Render', desc: 'Pure function of lt' }],
         unit: 'fps',
+        html: '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:24px;border-radius:16px;background:rgba(15,23,42,0.72);color:#F8FAFC;font-size:36px;font-weight:900;">Custom DIY Preview Stage</div>',
         chapter: '02',
         kicker: 'ENGINE',
         ruleText: 'SECTION 02',

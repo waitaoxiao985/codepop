@@ -31,7 +31,7 @@
     "doctor": "node bin/codepop.mjs doctor",
     "demo:doctor": "node bin/codepop.mjs doctor",
     "preview:demo": "node bin/codepop.mjs preview examples/agent-continue-douyin.json --audio",
-    "validate:examples": "node bin/codepop.mjs validate examples/agent-continue-douyin.json && node bin/codepop.mjs validate examples/codepop-showcase.json && node bin/codepop.mjs validate examples/code-explainer-3b1b.json && node bin/codepop.mjs validate examples/transition-lab.json && node bin/codepop.mjs validate examples/rhythm-lab.json",
+    "validate:examples": "node bin/codepop.mjs validate examples/agent-continue-douyin.json && node bin/codepop.mjs validate examples/codepop-showcase.json && node bin/codepop.mjs validate examples/code-explainer-3b1b.json && node bin/codepop.mjs validate examples/transition-lab.json && node bin/codepop.mjs validate examples/rhythm-lab.json && node bin/codepop.mjs validate examples/custom-lab.json",
     "release": "node scripts/release.mjs"
   },
   "keywords": [
