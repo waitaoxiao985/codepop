@@ -38,7 +38,7 @@ function readRequestBody(req, maxBytes = 2 * 1024 * 1024) {
 
 function computeAudioSignature(plan) {
   return JSON.stringify({
-    bgm: plan?.meta?.bgm, voice: plan?.meta?.voice, voiceRate: plan?.meta?.voiceRate,
+    bgm: plan?.meta?.bgm, bpm: plan?.meta?.bpm, voice: plan?.meta?.voice, voiceRate: plan?.meta?.voiceRate,
     totalDuration: plan?.totalDuration, cuts: plan?.cuts,
     scenes: (plan?.scenes || []).map((s) => ({
       id: s.id, type: s.type, duration: s.duration, transition: s.transition, sfx: s.sfx, voiceover: s.voiceover,
@@ -134,7 +134,7 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
         const wavBuffer = bundle.wavPath && fs.existsSync(bundle.wavPath) ? await fsPromises.readFile(bundle.wavPath) : null;
         const resolvedPlan = bundle.plan || plan;
         cachedAudio = {
-          stamp, audioSig, plan: resolvedPlan, bpm: bundle.bpm ?? 128,
+          stamp, audioSig, plan: resolvedPlan, bpm: bundle.bpm || resolvedPlan?.meta?.bpm || 128,
           beatEnergy: Array.isArray(bundle.beatEnergy) ? bundle.beatEnergy : [],
           hasAudio: Boolean(wavBuffer && wavBuffer.length > 44), wavBuffer,
           style: resolvedPlan.meta.bgm, duration: resolvedPlan.totalDuration, voSummary: bundle.voSummary ?? null,
@@ -239,7 +239,7 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
           const a = await ensureAudio();
           return sendJson(res, 200, { bpm: a.bpm, beatEnergy: a.beatEnergy, hasAudio: a.hasAudio, duration: a.duration, style: a.style });
         } catch (err) {
-          return sendJson(res, 200, { bpm: 128, beatEnergy: [], hasAudio: false, error: err.message });
+          return sendJson(res, 200, { bpm: cachedPlan?.meta?.bpm || 128, beatEnergy: [], hasAudio: false, error: err.message });
         }
       }
       if (pathname === '/api/audio.wav') {

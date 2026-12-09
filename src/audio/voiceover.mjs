@@ -399,8 +399,8 @@ export async function prepareAudioBundle(plan, { outDir, enableVo = true, reflow
 
   const bgmStyle = BGM_STYLES.includes(updatedPlan?.meta?.bgm) ? updatedPlan.meta.bgm : 'pop-128';
   const track = synthesizeTrack({
-    duration: updatedPlan.totalDuration, style: bgmStyle, cuts: updatedPlan.cuts,
-    sfxEvents: collectSfxEvents(updatedPlan), sampleRate,
+    duration: updatedPlan.totalDuration, style: bgmStyle, bpm: updatedPlan?.meta?.bpm,
+    cuts: updatedPlan.cuts, sfxEvents: collectSfxEvents(updatedPlan), sampleRate,
   });
 
   let finalSamples = track.samples;

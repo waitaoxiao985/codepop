@@ -583,10 +583,11 @@ export function computeBeatEnergy(samples, duration, sampleRate = 44100, channel
   return beatEnergy;
 }
 
-export function synthesizeTrack({ duration, style = 'pop-128', cuts = [], sfxEvents = [], sampleRate = 44100 } = {}) {
+export function synthesizeTrack({ duration, style = 'pop-128', bpm, cuts = [], sfxEvents = [], sampleRate = 44100 } = {}) {
   const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 1.0;
   const sr = Number.isFinite(sampleRate) && sampleRate >= 8000 ? Math.floor(sampleRate) : 44100;
   const normalizedStyle = BGM_STYLES.includes(style) ? style : 'pop-128';
+  const customBpm = Number.isFinite(bpm) && bpm >= 20 && bpm <= 300 ? bpm : null;
   const totalFrames = Math.max(1, Math.ceil(safeDuration * sr));
   const drums = new Float32Array(totalFrames * 2);
   const music = new Float32Array(totalFrames * 2);
@@ -594,7 +595,11 @@ export function synthesizeTrack({ duration, style = 'pop-128', cuts = [], sfxEve
   const rng = createRng(0xC0DE909 ^ Math.floor(safeDuration * 1000));
 
   const cfg = BGM_CONFIGS[normalizedStyle];
-  if (cfg) renderPattern({ drums, music, duration: safeDuration, sr, totalFrames, rng, cfg });
+  const effectiveBpm = cfg ? (customBpm ?? cfg.bpm) : (customBpm ?? 0);
+  if (cfg) {
+    const activeCfg = effectiveBpm === cfg.bpm ? cfg : { ...cfg, bpm: effectiveBpm };
+    renderPattern({ drums, music, duration: safeDuration, sr, totalFrames, rng, cfg: activeCfg });
+  }
 
   if (normalizedStyle !== 'none' && Array.isArray(cuts)) {
     const hitType = normalizedStyle === 'cyber-120' ? 'drop' : 'pop';
@@ -627,7 +632,7 @@ export function synthesizeTrack({ duration, style = 'pop-128', cuts = [], sfxEve
   }
 
   return {
-    samples, channels: 2, sampleRate: sr, bpm: STYLE_BPM[normalizedStyle] ?? 128,
+    samples, channels: 2, sampleRate: sr, bpm: effectiveBpm,
     beatEnergy: computeBeatEnergy(samples, safeDuration, sr, 2, 30),
   };
 }

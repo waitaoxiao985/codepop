@@ -13,8 +13,9 @@ import {
 } from './scene-kit.mjs';
 import { renderComparisonTable, renderLeaderboardRace, renderChapterCover } from './scenes-data.mjs';
 import { renderFileTreeTour, renderCodeSpotlight, renderDeviceMockup } from './scenes-dev.mjs';
+import { computeMontageSchedule, pickMontageSlice } from './rhythm.mjs';
 
-export { escapeHtml, resolveAsset, getSafeFrame, tokenizeKineticText };
+export { escapeHtml, resolveAsset, getSafeFrame, tokenizeKineticText, computeMontageSchedule };
 
 export const SCENE_TYPES = [
   'hook-burst', 'chat-clash', 'terminal-pop', 'vector-flow', 'bento-cards', 'before-after',
@@ -1321,8 +1322,8 @@ function renderMontage(ctx) {
   const list = cards.length ? cards : [{ title: props.title || scene.caption || 'MONTAGE', subtitle: props.subtitle || '', kind: 'poster' }];
   const count = list.length;
   const sceneDur = Math.max(0.1, Number(duration) || 0.1);
-  const cardDur = sceneDur / count;
-  const idx = Math.min(count - 1, Math.max(0, Math.floor(clamp(lt, 0, sceneDur) / cardDur)));
+  const schedule = computeMontageSchedule(list, sceneDur, { pace: ctx.pace });
+  const { index: idx } = pickMontageSlice(schedule, lt);
   const card = list[idx] || {};
   const rawKind = String(card.kind ?? '').trim().toLowerCase();
   const kind = rawKind === 'neon' || rawKind === 'film' ? rawKind : 'poster';
@@ -1422,5 +1423,7 @@ export function renderScene(ctx = {}) {
     theme, beat, assets: ctx.assets || {},
     isPortrait: ctx.isPortrait !== undefined ? Boolean(ctx.isPortrait) : safe.isPortrait,
     safe, styleConfig, layout,
+    bpm: Number(ctx.bpm) || 120,
+    pace: ctx.pace ?? scene.pace,
   });
 }

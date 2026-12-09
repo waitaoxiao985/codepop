@@ -1,0 +1,99 @@
+{
+  "meta": {
+    "title": "CodePop Rhythm Lab — Beat-Locked Director & Weighted Montage",
+    "aspect": "9:16",
+    "fps": 30,
+    "theme": "sunset-arcade",
+    "style": "neo-brutal",
+    "bgm": "arcade-136",
+    "bpm": 120,
+    "pace": "standard",
+    "cutOnBeat": true,
+    "chapterTag": true,
+    "showCaptions": true,
+    "showWaveform": true,
+    "showProgress": true,
+    "brand": "codepop"
+  },
+  "scenes": [
+    {
+      "id": "rhythm-hook",
+      "type": "hook-burst",
+      "beats": 4,
+      "transition": "none",
+      "sfx": ["drop"],
+      "caption": "120 BPM · 每一刀都落在重拍上",
+      "props": {
+        "badge": "RHYTHM DIRECTOR · 120 BPM",
+        "headline": "踩准节拍，才像大片",
+        "subheadline": "meta.bpm + pace + scene.beats + montage 疏密权重",
+        "stickers": ["🥁", "⚡", "🎬"]
+      }
+    },
+    {
+      "id": "rhythm-montage-beats",
+      "type": "montage",
+      "transition": "whip-pan",
+      "sfx": ["whoosh"],
+      "caption": "快—快—长停：1 拍 / 1 拍 / 4 拍呼吸感",
+      "props": {
+        "cards": [
+          { "title": "0.5s", "subtitle": "1 BEAT · 瞬间吸睛", "kind": "poster", "accent": "#FF3B5C", "beats": 1 },
+          { "title": "0.5s", "subtitle": "1 BEAT · 情绪叠加", "kind": "neon", "accent": "#2CF6B3", "beats": 1 },
+          { "title": "2.0s HOLD", "subtitle": "4 BEATS · 留白让信息落地", "kind": "film", "accent": "#FFD23F", "beats": 4 }
+        ]
+      }
+    },
+    {
+      "id": "rhythm-pace-grid",
+      "type": "bento-cards",
+      "beats": 6,
+      "transition": "mask-wipe",
+      "sfx": ["click"],
+      "caption": "calm / standard / rush 三档节拍吸附",
+      "props": {
+        "badge": "META.PACE",
+        "title": "三档节奏语言",
+        "subtitle": "自动吸附节拍网格 · 配音拉长向上踩拍不截断",
+        "cards": [
+          { "title": "calm", "desc": "2 拍吸附 · 默认 8 拍长镜", "tag": "CHILL", "icon": "sparkle", "accent": "#60A5FA" },
+          { "title": "standard", "desc": "1 拍吸附 · 0.6/1.0/1.6 疏密", "tag": "BALANCED", "icon": "bolt", "accent": "#FFD23F" },
+          { "title": "rush", "desc": "0.5 拍快切 · 强冲击连招", "tag": "HYPE", "icon": "rocket", "accent": "#FF3B5C" }
+        ]
+      }
+    },
+    {
+      "id": "rhythm-montage-weight",
+      "type": "montage",
+      "beats": 6,
+      "transition": "zoom-blur",
+      "sfx": ["whoosh"],
+      "caption": "weight 权重切卡：VO 拉长也保持疏密比例",
+      "props": {
+        "cards": [
+          { "title": "CUT", "subtitle": "weight: 0.6 · 快切重音", "kind": "neon", "accent": "#FF3B9A", "weight": 0.6 },
+          { "title": "BUILD", "subtitle": "weight: 1.0 · 中速递进", "kind": "poster", "accent": "#FF6B2C", "weight": 1.0 },
+          { "title": "LANDING", "subtitle": "weight: 1.6 · 高潮落定", "kind": "film", "accent": "#2CF6B3", "weight": 1.6 }
+        ]
+      }
+    },
+    {
+      "id": "rhythm-outro",
+      "type": "cta-finale",
+      "beats": 6,
+      "transition": "whip-pan",
+      "sfx": ["sparkle"],
+      "caption": "CodePop 节奏导演器 · 声画同拍，零依赖",
+      "props": {
+        "badge": "RHYTHM LAB · 120 BPM",
+        "logo": "video",
+        "title": "CodePop",
+        "subtitle": "Beat-Locked Kinetic Video Engine",
+        "command": "npx codepop render examples/rhythm-lab.json",
+        "badges": ["Custom BPM Synth", "Beat-Locked Cuts", "Weighted Montage"],
+        "repo": "github.com/waitaoxiao985/codepop",
+        "cta": "Star on GitHub"
+      }
+    }
+  ]
+}

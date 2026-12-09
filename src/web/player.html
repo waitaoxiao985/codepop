@@ -717,7 +717,7 @@
     window.__CODEPOP_INIT__ = async function initCodePop(payload = {}) {
       state.plan = payload.plan || { meta: { width: 1080, height: 1920, fps: 60, theme: 'candy-pop', aspect: '9:16' }, scenes: [], totalDuration: 3 };
       state.beatEnergy = Array.isArray(payload.beatEnergy) ? payload.beatEnergy : [];
-      state.bpm = Number(payload.bpm) || 124;
+      state.bpm = Number(payload.bpm) || Number(state.plan?.meta?.bpm) || 124;
       state.assetBaseUrl = payload.assetBaseUrl || '/assets/';
       applyOverrides({ theme: payload.overrideTheme, aspect: payload.overrideAspect, style: payload.overrideStyle });
       const computedTotal = (state.plan.scenes || []).reduce((acc, s) =>
@@ -759,6 +759,7 @@
         scene, lt, duration, progress, width: state.width, height: state.height,
         aspect: state.overrideAspect || meta.aspect || (safe.isPortrait ? '9:16' : safe.isSquare ? '1:1' : '16:9'),
         theme, beat, assets: state.assets, isPortrait: safe.isPortrait, styleConfig,
+        bpm: state.bpm, pace: meta.pace,
       });
       applySceneTransition(scene, index, lt, duration, theme);
       drawFxCanvas(t, active, beat, theme, safe, styleConfig);

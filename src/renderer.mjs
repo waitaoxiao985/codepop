@@ -444,7 +444,7 @@ export async function renderVideo({
     const finalPlan = audioBundle?.plan || plan;
     const wavPath = audioBundle?.wavPath || null;
     const beatEnergy = Array.isArray(audioBundle?.beatEnergy) ? audioBundle.beatEnergy : [];
-    const bpm = audioBundle?.bpm ?? 128;
+    const bpm = audioBundle?.bpm || finalPlan?.meta?.bpm || 128;
     const voSummary = audioBundle?.voSummary ?? null;
     if (gpuEncoder) {
       const ffmpegBin = checkAudioTools()?.ffmpeg;

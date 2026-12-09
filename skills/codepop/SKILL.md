@@ -156,6 +156,12 @@ Follow these rules strictly when authoring or refining storyboards:
 
 - **`aspect`**: `"9:16"` (`1080x1920`), `"16:9"` (`1920x1080`), `"1:1"` (`1080x1080`)
 - **`bgm`**: `"pop-128"` | `"cyber-120"` | `"lofi-88"` | `"arcade-136"` | `"none"`
+- **Rhythm Director (`meta` & `scene`, all optional)**:
+  - `meta.bpm` (`20..300`): overrides BGM synth tempo and beat grid (defaults to BGM's tempo, or `120` when `bgm: "none"`).
+  - `meta.pace`: `"calm"` (2-beat snap, default 8 beats, `[1.0, 1.4, 2.0]` montage breathing) | `"standard"` (1-beat snap, default 6 beats, `[0.6, 1.0, 1.6]`) | `"rush"` (0.5-beat snap, default 4 beats, `[0.45, 0.7, 1.35]`). Setting `meta.pace` enables beat snapping unless `meta.cutOnBeat: false`.
+  - `meta.cutOnBeat` (`boolean`, default `false`): snaps handwritten `scene.duration` to the beat grid; when VO stretches a beat-locked scene, `reflowTimeline` snaps **upward** to the next beat so speech never clips.
+  - `meta.beatOffset` (`number >= 0`): shifts the cut grid by an offset in seconds.
+  - `scene.beats` (`number > 0`): sets exact scene duration to `beats * 60 / bpm` (takes precedence over `scene.duration`).
 - **`transition`** (all 13): `"pop-zoom"` | `"glitch"` | `"flash-drop"` | `"wipe-slide"` | `"whip-pan"` | `"mask-wipe"` | `"zoom-blur"` | `"iris-circle"` | `"curtain-split"` | `"blur-morph"` | `"flash"` | `"flash-burst"` | `"none"`
 - **`scene.layout`**: `"center"` | `"split-left"` | `"split-right"` | `"editorial"` *(optional on all existing and layout-aware scenes)*
 - **`sfx`**: `"pop"`, `"boing"`, `"whoosh"`, `"drop"`, `"click"`, `"sparkle"`, `"ding"`, `"glitch"`, `"alarm"` (string or `{ "time": number, "type": string, "gain"?: number }`)
@@ -201,6 +207,8 @@ Follow these rules strictly when authoring or refining storyboards:
     `{ badge?, title, subtitle?, layout?, unit?, items: [{ label, value, max?, tag?, winner?, color? }], footnote? }`
 18. **`chapter-cover`** — Minimalist editorial section divider / visual breather (ideal at `1.5–2.2s` between dense blocks):
     `{ chapter?: string|number, kicker?, title, subtitle?, ruleText? }`
+19. **`montage`** — Hard-cut style-card montage (`poster` / `neon` / `film`) with optional per-card beat/weight rhythm:
+    `{ cards: [{ title, subtitle?, kind?: "poster"|"neon"|"film", accent?, beats?: number, weight?: number }] }` *(if cards specify `beats` and the scene omits `duration`/`beats`, scene duration auto-sums `cards[].beats`; if VO stretches the scene, card durations scale proportionally to preserve breathing density)*
 
 ## 6. Validate, Inspect Stills, Then Render
 
