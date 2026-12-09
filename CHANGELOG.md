@@ -7,7 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 - `scripts/bench-quality.mjs` to compare capture and encode variants (format, JPEG quality, concurrency) with per-frame timings and output sizes.
-- `--supersample <1-2>` CLI flag (and `renderVideo({ supersample })`): renders pages at a higher device pixel ratio and downsamples with lanczos, so text and thin strokes stay crisp. Measured at 1080p/30fps: 1.25x costs ~2.1x render time, 1.5x costs ~2.7x.
+- `--supersample <1-2>` CLI flag (and `renderVideo({ supersample })`): renders pages at a higher device pixel ratio and downsamples with lanczos, so text and thin strokes stay crisp. Video renders default to `1.25`; stills always stay at the output resolution. Measured at 1080p/30fps: 1.25x costs ~2.1x render time, 1.5x costs ~2.7x. Pass `--supersample 1` to opt out.
 
 ### Changed
 - Frame capture now defaults to JPEG quality 100 and enables the CDP `optimizeForSpeed` hint: measured 157 → 171 ms/frame at 1080p while producing ~15% smaller MP4s at the same CRF. PNG capture measured ~5x slower, so it stays opt-in.

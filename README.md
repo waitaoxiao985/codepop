@@ -88,7 +88,7 @@ No `npm install` required. More ready-to-render storyboards live in [`examples/`
 | :--- | :--- |
 | `from-repo [dir]` | Analyze a repo and generate a ready-to-render storyboard (`--aspect`, `--theme`, `--lang`, `--out`, `--render`). |
 | `preview <storyboard>` | Launch Studio with SSE hot reload (`--port`, `--audio`). |
-| `render <storyboard>` | Export MP4, compact GIF, `.srt` or PNG stills (`--out`, `--gif`, `--srt`, `--stills`, `--no-vo`, `--concurrency`, `--supersample`). |
+| `render <storyboard>` | Export MP4, compact GIF, `.srt` or PNG stills (`--out`, `--gif`, `--srt`, `--stills`, `--no-vo`, `--concurrency`, `--supersample`; video supersampling defaults to 1.25x). |
 | `validate <storyboard>` | Check the schema and print scene timings. |
 | `init [file.json]` | Scaffold a starter storyboard. |
 | `install-skill` | Install the bundled AI agent skill. |

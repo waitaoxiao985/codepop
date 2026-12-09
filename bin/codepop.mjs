@@ -45,7 +45,7 @@ ${c.bold}USAGE${c.reset}: codepop <command> [options]
 ${c.bold}COMMANDS${c.reset}
   ${c.cyan}preview${c.reset} <storyboard> [--port 4321] [--audio]     Launch live browser Studio
   ${c.cyan}render${c.reset} <storyboard> [options]                    Render MP4, GIF, SRT, or PNG stills
-    --out <path>  --aspect <9:16|16:9|1:1>  --fps <30|60>  --supersample <1|1.5|2>  --no-vo  --concurrency <n>
+    --out <path>  --aspect <9:16|16:9|1:1>  --fps <30|60>  --supersample <1|1.25|1.5|2> (default 1.25)  --no-vo  --concurrency <n>
     --theme <${VALID_THEMES.join('|')}>
     --style <${VALID_STYLES.join('|')}>
     --bgm <${VALID_BGMS.join('|')}>
@@ -381,7 +381,7 @@ async function cmdRender(positionals, flags) {
       .map(([k, f]) => [k, parsePositiveInt(flags[f], f)]),
   );
   const stills = flags.stills !== undefined ? parseStillsList(flags.stills) : [];
-  const supersample = flags.supersample !== undefined ? parseSupersample(flags.supersample) : 1;
+  const supersample = flags.supersample !== undefined ? parseSupersample(flags.supersample) : 1.25;
   const baseName = path.basename(resolved, path.extname(resolved));
   const outPath = pathFlag('out') || path.resolve('output', stills.length > 0 ? `${baseName}-stills` : `${baseName}.mp4`);
 

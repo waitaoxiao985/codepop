@@ -327,7 +327,7 @@ export async function renderVideo({
   storyboardPath, rawStoryboard, baseDir, outPath, aspect, fps, theme, style, bgm,
   enableVo = true, concurrency = 4, format = 'jpeg', quality = 100,
   gifPath = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
-  srtPath = null, stills = [], onProgress, supersample = 1,
+  srtPath = null, stills = [], onProgress, supersample = 1.25,
 } = {}) {
   if (!rawStoryboard && !storyboardPath) throw new Error('renderVideo requires either storyboardPath or rawStoryboard');
   const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
@@ -357,11 +357,11 @@ export async function renderVideo({
     }
 
     const { width, height, fps: finalFps } = finalPlan.meta;
-    const ss = Math.min(2, Math.max(1, Number(supersample) || 1));
-    const captureWidth = Math.round(width * ss);
-    const captureHeight = Math.round(height * ss);
     const totalFrames = Math.max(1, Math.ceil(finalPlan.totalDuration * finalFps));
     const isStillsMode = Array.isArray(stills) && stills.length > 0;
+    const ss = isStillsMode ? 1 : Math.min(2, Math.max(1, Number(supersample) || 1));
+    const captureWidth = Math.round(width * ss);
+    const captureHeight = Math.round(height * ss);
     const workerCount = Math.min(Math.max(1, Number.parseInt(String(concurrency || 1), 10) || 1), isStillsMode ? stills.length : totalFrames);
 
     staticServer = await startStaticServer({ webDir: WEB_DIR, baseDir: finalPlan.baseDir });
@@ -383,7 +383,7 @@ export async function renderVideo({
       return page;
     }));
 
-    const baseResult = { srtPath: finalSrtPath, duration: finalPlan.totalDuration, width, height, fps: finalFps, voSummary };
+    const baseResult = { srtPath: finalSrtPath, duration: finalPlan.totalDuration, width, height, fps: finalFps, voSummary, captureWidth, captureHeight };
     if (isStillsMode) {
       const { stillsDir, writtenFiles, totalBytes } = await renderStills({
         createdPages, stills, outPath, totalDuration: finalPlan.totalDuration, onProgress,

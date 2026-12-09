@@ -846,6 +846,8 @@ test('supersample render keeps video resolution while capturing larger device pi
 
     assert.equal(mp4Res.width, 1080);
     assert.equal(mp4Res.height, 1920);
+    assert.equal(mp4Res.captureWidth, 1620);
+    assert.equal(mp4Res.captureHeight, 2880);
     const mp4Stat = await fs.stat(mp4Path);
     assert.ok(mp4Stat.size > 20_000, `Supersampled MP4 too small: ${mp4Stat.size}`);
     assert.ok(mp4Res.sizeBytes > 20_000, `Supersampled MP4 sizeBytes too small: ${mp4Res.sizeBytes}`);
@@ -860,7 +862,7 @@ test('supersample render keeps video resolution while capturing larger device pi
     });
     assert.equal(stillsRes.stills.length, 1);
     const pngBuf = await fs.readFile(stillsRes.stills[0]);
-    assert.deepEqual(parsePngDimensions(pngBuf), { width: 1620, height: 2880 });
+    assert.deepEqual(parsePngDimensions(pngBuf), { width: 1080, height: 1920 });
     assert.ok(pngBuf.length > 20_000, `Supersampled PNG too small: ${pngBuf.length}`);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
