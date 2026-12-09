@@ -33,10 +33,10 @@ const fail = (msg, ret = 1) => {
   return ret;
 };
 
-let VERSION = '1.0.0';
+let VERSION = '1.1.0';
 try {
-  VERSION = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8')).version || '1.0.0';
-} catch { /* fallback 1.0.0 */ }
+  VERSION = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8')).version || '1.1.0';
+} catch { /* fallback 1.1.0 */ }
 
 function printHelp() {
   console.log(`${c.bold}${c.magenta}CodePop${c.reset} ${c.dim}v${VERSION}${c.reset} — Zero-dependency kinetic motion-graphics video engine

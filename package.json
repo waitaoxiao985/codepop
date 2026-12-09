@@ -1,6 +1,6 @@
 {
   "name": "codepop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zero-dependency kinetic motion-graphics video engine for turning any code repository or JSON storyboard into lively 9:16 & 16:9 videos with procedural beats, voiceover-first auto-timing, and a live browser Studio.",
   "type": "module",
   "license": "MIT",
@@ -22,6 +22,7 @@
     "assets/",
     "README.md",
     "README.zh-CN.md",
+    "CHANGELOG.md",
     "CONTRIBUTING.md",
     "LICENSE"
   ],

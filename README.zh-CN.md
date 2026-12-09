@@ -5,7 +5,7 @@
 **零 npm 依赖的动态图形视频引擎 —— 用一条命令或一份 JSON 分镜，把任何代码仓库变成节奏感拉满的 9:16 竖屏 & 16:9 横屏宣传片。**
 
 [![CI](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml/badge.svg)](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml)
-![Version: 1.0.0](https://img.shields.io/badge/Version-1.0.0-60a5fa.svg)
+![Version: 1.1.0](https://img.shields.io/badge/Version-1.1.0-60a5fa.svg)
 ![License: MIT](https://img.shields.io/badge/License-MIT-ff3b9a.svg)
 ![Node >= 20](https://img.shields.io/badge/Node-%3E%3D20-2cf6b3.svg)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-ffd23f.svg)
