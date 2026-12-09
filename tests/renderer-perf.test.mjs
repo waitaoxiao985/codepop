@@ -80,11 +80,12 @@ test('pickHardwareEncoder follows the per-platform priority order', () => {
 
 test('resolveConcurrency derives auto from cpu count and clamps numeric input', () => {
   assert.equal(resolveConcurrency('auto', 4), 2);
-  assert.equal(resolveConcurrency('auto', 8), 4);
-  assert.equal(resolveConcurrency('auto', 12), 6);
-  assert.equal(resolveConcurrency('auto', 32), 6, 'auto is capped at 6');
+  assert.equal(resolveConcurrency('auto', 8), 2);
+  assert.equal(resolveConcurrency('auto', 12), 3);
+  assert.equal(resolveConcurrency('auto', 16), 4);
+  assert.equal(resolveConcurrency('auto', 32), 4, 'auto is capped at 4 browser instances');
   assert.equal(resolveConcurrency('auto', 1), 2, 'auto has a floor of 2');
-  assert.equal(resolveConcurrency('AUTO', 12), 6);
+  assert.equal(resolveConcurrency('AUTO', 12), 3);
 
   assert.equal(resolveConcurrency(3, 4), 3);
   assert.equal(resolveConcurrency('3', 4), 3);
@@ -99,7 +100,7 @@ test('resolveConcurrency derives auto from cpu count and clamps numeric input', 
   assert.equal(resolveConcurrency('abc', 16), 4);
   assert.equal(resolveConcurrency({}, 16), 4);
   const realCpuCount = os.availableParallelism?.() || os.cpus().length;
-  assert.equal(resolveConcurrency('auto'), Math.max(2, Math.min(6, Math.floor(realCpuCount / 2))));
+  assert.equal(resolveConcurrency('auto'), Math.max(2, Math.min(4, Math.floor(realCpuCount / 4))));
 });
 
 test('buildVideoEncoderArgs maps libx264 tiers to preset/crf', () => {

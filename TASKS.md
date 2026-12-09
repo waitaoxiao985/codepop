@@ -2,10 +2,12 @@
 - [ ] [待确认] 扩充 `examples/` 的范围（新增几个流派示例）
 
 ## todo
-- [ ] 给 CLI/Studio 暴露 `--gpu` 参数（auto/hardware/software），并补充渲染耗时对比数据
 - [ ] 新增多流派示例分镜并同步文档
+- [ ] 研究 Opus 级转场/蒙太奇语汇并沉淀为场景能力
 
 ## done
+- [x] P0 渲染提速：GPU 浏览器 + software 回退、`draft/standard/delivery` 三档、硬件 H.264 自动检测、每 worker 独立浏览器进程、`codepop bench`（实测 37s 竖屏成片 46s 出片）
+- [x] CLI 暴露 `--quality` / `--gpu` / `--browser-gpu` / `--concurrency auto` 并同步 README/SKILL/CONTRIBUTING
 - [x] 浏览器 GPU 启动模式 + 软件回退：`resolveBrowserGpuMode` / `buildBrowserArgs` / `CdpBrowser.launch({ browserGpu })`，新增 `tests/browser-gpu.test.mjs`（perf/browser-gpu）
 - [x] 字幕 `pill` 样式改为整条高亮块包裹，移除逐字递进
 - [x] 重渲染 v1.1 展示视频（1.25x 超采样）并上传 v1.1.0 Release，README 下载链接切到 v1.1.0

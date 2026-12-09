@@ -109,7 +109,7 @@ No `npm install` required. More ready-to-render storyboards live in [`examples/`
 | `--quality` | `draft` \| `standard` \| `delivery` | Encoding preset and CRF: `draft` = `ultrafast`/28 for iteration, `standard` (default) = `medium`/16 (current look), `delivery` = `slow`/14 for final exports. |
 | `--gpu` | flag | Encode with NVENC / QSV / AMF / VideoToolbox; falls back to `libx264` when no hardware encoder is available. |
 | `--browser-gpu` | `auto` \| `hardware` \| `software` | Browser GPU mode (default `auto`: hardware on Windows/macOS, software on Linux and CI; `hardware` falls back to `software` if launch fails). |
-| `--concurrency` | `auto` \| `1`–`24` | Parallel frame capture (default `auto`: about half the CPU cores, clamped to 2–6). |
+| `--concurrency` | `auto` \| `1`–`24` | Parallel capture workers; each worker owns its own browser process (default `auto`: a quarter of the CPU cores, clamped to 2–4). |
 | `bench <storyboard>` | `--frames`, `--concurrency 1,2,4,6` | Times per-frame capture at each concurrency level so you can pick the fastest value. |
 
 Fast draft for iteration:

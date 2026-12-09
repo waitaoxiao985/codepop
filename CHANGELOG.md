@@ -6,6 +6,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `codepop bench <storyboard> [--frames N] [--concurrency 1,2,4]`: samples frames across worker counts and reports median/p95 latency plus total capture throughput, so concurrency is tuned with data instead of guesswork.
+- `--quality draft|standard|delivery` (and `renderVideo({ qualityPreset })`): three encode tiers for iteration, default output, and final delivery.
+- `--gpu` to encode with a detected hardware H.264 encoder (`h264_nvenc` → `h264_qsv` → `h264_amf` on Windows, `h264_videotoolbox` on macOS, `h264_nvenc` → `h264_qsv` → `h264_vaapi` on Linux), falling back to `libx264` when none is available.
+- `--browser-gpu auto|hardware|software` and `renderVideo({ browserGpu })`: hardware Chromium rendering with a one-shot software retry when a GPU launch fails. `auto` picks hardware on Windows/macOS and software on Linux/CI.
 - One-command releases via `npm run release -- patch|minor|major|X.Y.Z`: the script bumps `package.json`, moves the changelog section, commits, tags, and pushes; `.github/workflows/release.yml` then publishes a GitHub Release from the matching changelog section.
 - `scripts/bench-quality.mjs` to compare capture and encode variants (format, JPEG quality, concurrency) with per-frame timings and output sizes.
 - `--supersample <1-2>` CLI flag (and `renderVideo({ supersample })`): renders pages at a higher device pixel ratio and downsamples with lanczos, so text and thin strokes stay crisp. Video renders default to `1.25`; stills always stay at the output resolution. Measured at 1080p/30fps: 1.25x costs ~2.1x render time, 1.5x costs ~2.7x. Pass `--supersample 1` to opt out.
@@ -15,9 +19,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `meta.chapterTag` HUD switch (default `false`) to overlay a chapter label without changing existing renders.
 
 ### Changed
+- Frame capture now launches one browser process per capture worker instead of many pages inside a single browser. A single Chromium serializes CDP screenshots, so parallel pages used to make renders *slower*; measured on a 16-core RTX 4060 laptop, throughput went from 7.5 fps at one worker to 20.9 fps at four.
+- Capture JPEG quality defaults to 90 instead of 100: 167 → 128 ms per 1350×2400 frame with no visible difference after H.264 encoding.
+- `--concurrency auto` now resolves to a quarter of the CPU cores clamped to 2–4 workers (one browser each), replacing the previous fixed default of 4 pages in a single browser.
+- End-to-end reference point: a 37 s 1080×1920 storyboard renders in about 46 s with `--gpu` on the machine above, down from several minutes.
 - Caption `pill` style now highlights the full line at once instead of advancing word by word.
 - Re-rendered the README showcase videos with v1.1 copy at 1.25x supersampling and pointed the download links at the `v1.1.0` release assets.
-- Frame capture now defaults to JPEG quality 100 and enables the CDP `optimizeForSpeed` hint: measured 157 → 171 ms/frame at 1080p while producing ~15% smaller MP4s at the same CRF. PNG capture measured ~5x slower, so it stays opt-in.
+- Frame capture uses JPEG with the CDP `optimizeForSpeed` hint, producing ~15% smaller MP4s at the same CRF. PNG capture measured ~5x slower, so it stays opt-in.
 - H.264 output uses CRF 16, `-tune animation`, and explicit bt709 VUI tags (`colorprim` / `transfer` / `colormatrix`) for cleaner gradients and correct color on players.
 - Audio is normalized to -14 LUFS with a two-pass `loudnorm` (dynamic mode, falls back to single-pass on measurement failure) and encoded as 256 kbps AAC at 48 kHz.
 

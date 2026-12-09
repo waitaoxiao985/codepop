@@ -10,7 +10,9 @@ import {
 } from '../src/schema.mjs';
 import { renderVideo } from '../src/renderer.mjs';
 import { startStudio } from '../src/studio.mjs';
-import { findBrowserExecutable } from '../src/browser.mjs';
+import { BROWSER_GPU_MODES, findBrowserExecutable } from '../src/browser.mjs';
+import { QUALITY_PRESETS } from '../src/renderer.mjs';
+import { benchCapture, parseConcurrencyList } from '../src/bench.mjs';
 import { checkAudioTools } from '../src/audio/voiceover.mjs';
 import { generateStoryboardFromRepo } from '../src/from-repo.mjs';
 
@@ -19,7 +21,7 @@ const PKG_PATH = path.resolve(__dirname, '../package.json');
 const BUNDLED_SKILL_DIR = path.resolve(__dirname, '../skills/codepop');
 const VALID_ASPECTS = Object.freeze(['9:16', '16:9', '1:1']);
 const VALID_LANGS = Object.freeze(['en', 'zh', 'auto']);
-const BOOL_FLAGS = new Set(['help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full', 'dry-run']);
+const BOOL_FLAGS = new Set(['help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full', 'dry-run', 'gpu']);
 const AGENT_SKILL_ROOTS = [['.agents'], ['.claude'], ['.codex'], ['.cursor'], ['.gemini', 'antigravity']];
 
 const useColor = Boolean(process.stdout.isTTY && !process.env.NO_COLOR);
@@ -45,11 +47,13 @@ ${c.bold}USAGE${c.reset}: codepop <command> [options]
 ${c.bold}COMMANDS${c.reset}
   ${c.cyan}preview${c.reset} <storyboard> [--port 4321] [--audio]     Launch live browser Studio
   ${c.cyan}render${c.reset} <storyboard> [options]                    Render MP4, GIF, SRT, or PNG stills
-    --out <path>  --aspect <9:16|16:9|1:1>  --fps <30|60>  --supersample <1|1.25|1.5|2> (default 1.25)  --no-vo  --concurrency <n>
+    --out <path>  --aspect <9:16|16:9|1:1>  --fps <30|60>  --supersample <1|1.25|1.5|2> (default 1.25)  --no-vo
+    --quality <draft|standard|delivery> (default standard)  --gpu  --browser-gpu <auto|hardware|software>  --concurrency <auto|n>
     --theme <${VALID_THEMES.join('|')}>
     --style <${VALID_STYLES.join('|')}>
     --bgm <${VALID_BGMS.join('|')}>
     --srt <path.srt>  --stills <t1,t2,...>  --gif <path.gif>  --gif-fps <n>  --gif-width <n>  --gif-full
+  ${c.cyan}bench${c.reset} <storyboard> [--frames 24] [--concurrency 1,2,4,6]   Measure capture speed per worker count
   ${c.cyan}from-repo${c.reset} [dir] [options]                        Inspect repo & generate storyboard JSON
     --out <json>  --aspect <ratio>  --theme <name>  --style <name>  --bgm <style>  --lang <en|zh|auto>
     --template <${VALID_TEMPLATES.join('|')}> (default: auto)  --render <out.mp4>  --force
@@ -59,7 +63,7 @@ ${c.bold}COMMANDS${c.reset}
   ${c.cyan}doctor${c.reset} [--strict]                                Check Node, Chrome/Edge, ffmpeg & edge-tts
 
 ${c.bold}OPTIONS${c.reset}: -h, --help | -v, --version
-${c.bold}EXAMPLES${c.reset}: codepop from-repo . --out promo.json | codepop preview promo.json --audio | codepop render promo.json --out out.mp4`);
+${c.bold}EXAMPLES${c.reset}: codepop from-repo . --out promo.json | codepop preview promo.json --audio | codepop render promo.json --out out.mp4 | codepop bench promo.json`);
 }
 
 function parseArgs(argv) {
@@ -372,9 +376,19 @@ async function cmdRender(positionals, flags) {
     ['aspect', VALID_ASPECTS], ['theme', VALID_THEMES], ['style', VALID_STYLES], ['bgm', VALID_BGMS],
   ]);
   if (!choices) return 1;
+  const qualityName = flags.quality === undefined ? 'standard' : String(flags.quality);
+  if (!QUALITY_PRESETS[qualityName]) {
+    return fail(`Invalid --quality "${qualityName}". Expected: ${Object.keys(QUALITY_PRESETS).join(', ')}`);
+  }
+  const browserGpu = flags['browser-gpu'] === undefined ? 'auto' : String(flags['browser-gpu']);
+  if (!BROWSER_GPU_MODES.includes(browserGpu)) {
+    return fail(`Invalid --browser-gpu "${browserGpu}". Expected: ${BROWSER_GPU_MODES.join(', ')}`);
+  }
 
   const pathFlag = (key) => (typeof flags[key] === 'string' ? path.resolve(flags[key]) : null);
-  const concurrency = flags.concurrency !== undefined ? parsePositiveInt(flags.concurrency, 'concurrency') : 4;
+  const concurrency = flags.concurrency === undefined
+    ? 'auto'
+    : String(flags.concurrency) === 'auto' ? 'auto' : parsePositiveInt(flags.concurrency, 'concurrency');
   const optInts = Object.fromEntries(
     [['fps', 'fps'], ['gifFps', 'gif-fps'], ['gifWidth', 'gif-width']]
       .filter(([, f]) => flags[f] !== undefined)
@@ -412,7 +426,8 @@ async function cmdRender(positionals, flags) {
   const result = await renderVideo({
     storyboardPath: resolved, outPath, enableVo: !flags['no-vo'], concurrency,
     gifPath: pathFlag('gif'), gifFull: Boolean(flags['gif-full']), srtPath: pathFlag('srt'),
-    stills, supersample, onProgress, ...choices, ...optInts,
+    stills, supersample, onProgress, qualityPreset: qualityName, gpuEncoder: Boolean(flags.gpu), browserGpu,
+    ...choices, ...optInts,
   });
   if (inline) process.stdout.write('\n');
   console.log(`${c.green}✔ Render complete${c.reset} in ${fmtSec((Date.now() - startMs) / 1000)}`);
@@ -437,9 +452,35 @@ async function cmdRender(positionals, flags) {
   return 0;
 }
 
+async function cmdBench(positionals, flags) {
+  const resolved = requireTargetFile(positionals, 'codepop bench <storyboard>');
+  if (!resolved) return 1;
+  const browserGpu = flags['browser-gpu'] === undefined ? 'auto' : String(flags['browser-gpu']);
+  if (!BROWSER_GPU_MODES.includes(browserGpu)) {
+    return fail(`Invalid --browser-gpu "${browserGpu}". Expected: ${BROWSER_GPU_MODES.join(', ')}`);
+  }
+  const frames = flags.frames === undefined ? 24 : parsePositiveInt(flags.frames, 'frames');
+  const jpegQuality = flags['jpeg-quality'] === undefined ? 90 : parsePositiveInt(flags['jpeg-quality'], 'jpeg-quality');
+  const concurrencies = parseConcurrencyList(flags.concurrency, [1, 2, 4, 6]);
+
+  console.log(`${c.bold}${c.magenta}CodePop Bench${c.reset}  ${resolved}`);
+  const result = await benchCapture({
+    storyboardPath: resolved, frames, concurrencies, browserGpu, jpegQuality,
+    onProgress: (row) => console.log(`  [workers ${row.concurrency}] ${row.median.toFixed(1)} ms/frame`),
+  });
+  console.log(`  Plan: ${result.width}x${result.height} @ ${result.fps}fps | capture ${result.captureWidth}x${result.captureHeight} | ${result.frames} sampled frames\n`);
+  console.log(`  ${'workers'.padEnd(8)}${'median'.padStart(10)}${'p95'.padStart(10)}${'fps'.padStart(8)}`);
+  for (const row of result.results) {
+    console.log(`  ${String(row.concurrency).padEnd(8)}${`${row.median.toFixed(1)} ms`.padStart(10)}${`${row.p95.toFixed(1)} ms`.padStart(10)}${row.framesPerSecond.toFixed(1).padStart(8)}`);
+  }
+  const best = result.results.reduce((a, b) => (a.framesPerSecond >= b.framesPerSecond ? a : b), result.results[0]);
+  if (best) console.log(`\n  ${c.green}Best:${c.reset} ${best.concurrency} worker${best.concurrency > 1 ? 's' : ''} (${best.median.toFixed(1)} ms/frame, ${best.framesPerSecond.toFixed(1)} fps total)`);
+  return 0;
+}
+
 const COMMANDS = {
   validate: cmdValidate, init: cmdInit, 'from-repo': cmdFromRepo,
-  'install-skill': cmdInstallSkill, doctor: cmdDoctor, preview: cmdPreview, render: cmdRender,
+  'install-skill': cmdInstallSkill, doctor: cmdDoctor, preview: cmdPreview, render: cmdRender, bench: cmdBench,
 };
 
 async function main() {

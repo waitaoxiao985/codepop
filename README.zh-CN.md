@@ -109,7 +109,7 @@ node bin/codepop.mjs preview promo.json --audio
 | `--quality` | `draft` \| `standard` \| `delivery` | 编码 preset 与 CRF：`draft` = `ultrafast`/28（快速迭代），`standard`（默认）= `medium`/16（保持现有画质），`delivery` = `slow`/14（成片交付）。 |
 | `--gpu` | 开关 | 用 NVENC / QSV / AMF / VideoToolbox 硬件编码；不可用时自动回退 `libx264`。 |
 | `--browser-gpu` | `auto` \| `hardware` \| `software` | 浏览器 GPU 模式（默认 `auto`：Windows/macOS 用硬件，Linux/CI 用软件；`hardware` 启动失败自动回退 `software`）。 |
-| `--concurrency` | `auto` \| `1`–`24` | 并发截帧数（默认 `auto`：约半数 CPU 核心，夹在 2–6）。 |
+| `--concurrency` | `auto` \| `1`–`24` | 并发截帧数，每个 worker 独占一个浏览器进程（默认 `auto`：约四分之一 CPU 核心，夹在 2–4）。 |
 | `bench <storyboard>` | `--frames`、`--concurrency 1,2,4,6` | 逐档测每帧截图耗时，帮你选最快的并发值。 |
 
 迭代期快速出草稿：

@@ -71,7 +71,7 @@ codepop bench storyboard.json --frames 30 --concurrency 1,2,4,6
 | `--quality` | `draft` \| `standard` \| `delivery` | `draft` = `ultrafast`/CRF 28, `standard` (default) = `medium`/CRF 16, `delivery` = `slow`/CRF 14. |
 | `--gpu` | flag | NVENC / QSV / AMF / VideoToolbox hardware encoding; falls back to `libx264` when unavailable. |
 | `--browser-gpu` | `auto` \| `hardware` \| `software` | `auto` (default): hardware on Windows/macOS, software on Linux/CI; failed `hardware` launch falls back to `software`. |
-| `--concurrency` | `auto` \| `1`–`24` | `auto` (default) = about half the CPU cores, clamped to 2–6. |
+| `--concurrency` | `auto` \| `1`–`24` | `auto` (default) = about a quarter of the CPU cores, clamped to 2–4; each worker gets its own browser process. |
 
 ### 2.3 Repo Inspection Discipline (Before Authoring)
 

@@ -83,6 +83,8 @@ export const QUALITY_PRESETS = Object.freeze({
   delivery: Object.freeze({ preset: 'slow', crf: 14, audioBitrate: '256k' }),
 });
 
+export const MAX_BROWSER_INSTANCES = 6;
+
 export const HARDWARE_ENCODERS = Object.freeze({
   win32: Object.freeze(['h264_nvenc', 'h264_qsv', 'h264_amf']),
   darwin: Object.freeze(['h264_videotoolbox']),
@@ -124,7 +126,7 @@ export function pickHardwareEncoder(available, platform = process.platform) {
 export function resolveConcurrency(value, cpuCount = os.availableParallelism?.() || os.cpus().length) {
   if (typeof value === 'string' && value.trim().toLowerCase() === 'auto') {
     const cores = Number.isFinite(Number(cpuCount)) && Number(cpuCount) > 0 ? Number(cpuCount) : 4;
-    return Math.max(2, Math.min(6, Math.floor(cores / 2)));
+    return Math.max(2, Math.min(4, Math.floor(cores / 4)));
   }
   if (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) {
     const parsed = Number(value);
@@ -419,7 +421,7 @@ async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, tota
 
 export async function renderVideo({
   storyboardPath, rawStoryboard, baseDir, outPath, aspect, fps, theme, style, bgm,
-  enableVo = true, concurrency = 4, format = 'jpeg', quality = 100,
+  enableVo = true, concurrency = 'auto', format = 'jpeg', quality = 90,
   gifPath = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
   srtPath = null, stills = [], onProgress, supersample = 1.25,
   qualityPreset = 'standard', gpuEncoder = false, browserGpu = 'auto',
@@ -432,7 +434,7 @@ export async function renderVideo({
 
   const tempDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-render-'));
   let staticServer = null;
-  let browser = null;
+  const browsers = [];
   const pages = [];
   let videoEncoder = 'libx264';
 
@@ -446,9 +448,14 @@ export async function renderVideo({
     const voSummary = audioBundle?.voSummary ?? null;
     if (gpuEncoder) {
       const ffmpegBin = checkAudioTools()?.ffmpeg;
-      const available = ffmpegBin
-        ? parseAvailableEncoders(await captureCommandOutput(ffmpegBin, ['-hide_banner', '-encoders']))
-        : new Set();
+      let available = new Set();
+      if (ffmpegBin) {
+        try {
+          available = parseAvailableEncoders(await captureCommandOutput(ffmpegBin, ['-hide_banner', '-encoders']));
+        } catch (err) {
+          console.warn(`Failed to list ffmpeg encoders, falling back to libx264: ${err?.message || err}`);
+        }
+      }
       videoEncoder = pickHardwareEncoder(available) || 'libx264';
       if (videoEncoder === 'libx264') console.warn('No hardware H.264 encoder available, falling back to libx264');
     }
@@ -470,8 +477,17 @@ export async function renderVideo({
     const workerCount = Math.min(requestedWorkers, isStillsMode ? stills.length : totalFrames);
 
     staticServer = await startStaticServer({ webDir: WEB_DIR, baseDir: finalPlan.baseDir });
-    onProgress?.({ phase: 'browser', message: `Launching headless browser (${workerCount} page${workerCount > 1 ? 's' : ''})...` });
-    browser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width, height, browserGpu });
+    const browserCount = Math.min(workerCount, MAX_BROWSER_INSTANCES);
+    onProgress?.({ phase: 'browser', message: `Launching ${browserCount} headless browser${browserCount > 1 ? 's' : ''} (${workerCount} capture page${workerCount > 1 ? 's' : ''})...` });
+    const launched = await Promise.allSettled(Array.from({ length: browserCount }, () => CdpBrowser.launch({
+      executablePath: findBrowserExecutable(), width, height, browserGpu,
+    })));
+    const launchFailure = launched.find((entry) => entry.status === 'rejected');
+    if (launchFailure) {
+      await Promise.allSettled(launched.filter((entry) => entry.status === 'fulfilled').map((entry) => entry.value.close()));
+      throw launchFailure.reason;
+    }
+    for (const entry of launched) browsers.push(entry.value);
 
     const initPayloadJson = JSON.stringify({ plan: finalPlan, beatEnergy, bpm, assetBaseUrl: '/assets/', overrideStyle: style || null });
     const initExpr = `(async () => {
@@ -479,8 +495,8 @@ export async function renderVideo({
       return await window.__CODEPOP_INIT__(${initPayloadJson});
     })()`;
 
-    const createdPages = await Promise.all(Array.from({ length: workerCount }, async () => {
-      const page = await browser.createPage({ width, height, deviceScaleFactor: ss });
+    const createdPages = await Promise.all(Array.from({ length: workerCount }, async (_, index) => {
+      const page = await browsers[index % browserCount].createPage({ width, height, deviceScaleFactor: ss });
       pages.push(page);
       await page.goto(`${staticServer.baseUrl}/player.html`);
       const initResult = await page.evaluate(initExpr);
@@ -516,7 +532,7 @@ export async function renderVideo({
     return { ...baseResult, outPath: absOutPath, gifPath: finalGifPath, frames: totalFrames, sizeBytes: stat.size };
   } finally {
     await Promise.allSettled(pages.map((p) => p.close()));
-    await browser?.close().catch(() => {});
+    await Promise.allSettled(browsers.map((instance) => instance.close()));
     await staticServer?.close().catch(() => {});
     await safeRemoveDir(tempDir, 6, 150);
   }

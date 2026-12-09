@@ -1,5 +1,5 @@
-1. 进度：浏览器新增 GPU 启动模式与软件回退（分支 `perf/browser-gpu`），`npm test` 33/33。
-2. 改动：`src/browser.mjs` 导出 `BROWSER_GPU_MODES`、`resolveBrowserGpuMode`、`buildBrowserArgs`；`CdpBrowser.launch` 支持 `browserGpu`，hardware 失败自动清理并用 software 重试一次。
-3. 下一步：合并后可给 `codepop render` / Studio 加 `--gpu` 参数透传；用真实视频对比 hardware/software 渲染耗时。
-4. 卡点与失败法：本机（Win + RTX 4060）hardware 实测启动成功，WebGL 渲染器为 `ANGLE D3D11`；software 为 `SwiftShader`。
+1. 进度：P0 性能全部落地（GPU 浏览器 / 质量三档 / 硬件编码 / 多浏览器并发 / `bench`），`npm test` 42/42，工作区待提交。
+2. 改动：`browser.mjs` 加 `browserGpu` 与 software 回退；`renderer.mjs` 加 `QUALITY_PRESETS`、`pickHardwareEncoder`、`resolveConcurrency('auto')`，并把截帧改成「每个 worker 独占一个浏览器进程」；新增 `src/bench.mjs` 与 `bench` 子命令。
+3. 下一步：研究 Opus 级转场/蒙太奇语汇并落到场景库；评估 worker_threads 进一步提速。
+4. 卡点与失败法：单浏览器多页面会被 CDP 截图串行化，必须多进程；`auto` = 核心数/4 夹 2–4。
 5. 已知 Bug：无。
