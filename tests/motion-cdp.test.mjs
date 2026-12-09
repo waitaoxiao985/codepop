@@ -20,8 +20,23 @@ import {
   spring,
 } from '../src/web/spring.mjs';
 import { THEMES, THEME_NAMES, getTheme } from '../src/web/themes.mjs';
+import {
+  STYLE_NAMES,
+  BG_PATTERNS,
+  CAPTION_STYLES,
+  HUD_STYLES,
+  DEFAULT_STYLE_BY_THEME,
+  STYLES,
+  resolveStyleConfig,
+} from '../src/web/styles.mjs';
 import { SCENE_TYPES, renderScene, getSafeFrame } from '../src/web/scenes.mjs';
-import { VALID_SCENE_TYPES, loadStoryboardFile } from '../src/schema.mjs';
+import {
+  VALID_SCENE_TYPES,
+  VALID_STYLES,
+  VALID_SCENE_LAYOUTS,
+  VALID_TEMPLATES,
+  loadStoryboardFile,
+} from '../src/schema.mjs';
 import { findBrowserExecutable } from '../src/browser.mjs';
 import { checkAudioTools } from '../src/audio/voiceover.mjs';
 import { renderVideo } from '../src/renderer.mjs';
@@ -130,9 +145,55 @@ test('all 5 themes (including sunset-arcade) export complete palettes and fallba
   assert.equal(fallback.name, 'candy-pop');
 });
 
-test('all 12 scene types render valid deterministic markup across aspects, themes, and Douyin safe zones', async () => {
+test('styles.mjs resolves style configs cleanly across all 5 styles x 5 themes', () => {
+  assert.deepEqual([...STYLE_NAMES], [...VALID_STYLES]);
+  assert.equal(STYLE_NAMES.length, 5);
+  assert.equal(BG_PATTERNS.length, 6);
+  assert.equal(CAPTION_STYLES.length, 5);
+  assert.equal(HUD_STYLES.length, 4);
+
+  const requiredPaletteKeys = [
+    'surface', 'surfaceStrong', 'surfaceAlt', 'border', 'borderStrong',
+    'shadowColor', 'cardShadow', 'glowColor', 'ink', 'onAccent', 'onAccent2',
+    'badgeBg', 'badgeBorder', 'badgeText', 'ruleColor', 'kickerColor', 'codeBg',
+    'captionBg', 'captionBorder', 'captionText', 'captionHighlightBg', 'captionHighlightText',
+    'hudTrackBg', 'hudPillBg', 'hudBorder',
+  ];
+
+  for (const styleName of STYLE_NAMES) {
+    assert.ok(STYLES[styleName], `missing STYLES entry for ${styleName}`);
+    for (const themeName of THEME_NAMES) {
+      const theme = getTheme(themeName);
+      const fromStr = resolveStyleConfig(styleName, theme);
+      const fromObj = resolveStyleConfig({ style: styleName }, theme);
+
+      assert.equal(fromStr.style, styleName);
+      assert.equal(fromObj.style, styleName);
+      assert.ok(BG_PATTERNS.includes(fromStr.bgPattern));
+      assert.ok(CAPTION_STYLES.includes(fromStr.captionStyle));
+      assert.ok(HUD_STYLES.includes(fromStr.hudStyle));
+      assert.equal(fromStr.spec, STYLES[styleName]);
+
+      for (const key of requiredPaletteKeys) {
+        assert.equal(typeof fromStr.palette[key], 'string', `${styleName}/${themeName} missing palette.${key}`);
+        assert.ok(!fromStr.palette[key].includes('NaN'), `${styleName}/${themeName} palette.${key} contained NaN`);
+        assert.ok(!fromStr.palette[key].includes('undefined'), `${styleName}/${themeName} palette.${key} contained undefined`);
+      }
+
+      assert.equal(resolveStyleConfig(fromStr, theme), fromStr, 'resolveStyleConfig must be idempotent for same theme');
+    }
+  }
+
+  for (const themeName of THEME_NAMES) {
+    const resolved = resolveStyleConfig(undefined, getTheme(themeName));
+    assert.equal(resolved.style, DEFAULT_STYLE_BY_THEME[themeName]);
+  }
+  assert.equal(resolveStyleConfig('swiss-editorial', getTheme('chalk-3b1b')).bgPattern, 'blueprint');
+});
+
+test('all 18 scene types render deterministically across 5 styles x 3 aspects x 4 layouts with Douyin safe zones', async () => {
   assert.deepEqual(SCENE_TYPES, [...VALID_SCENE_TYPES]);
-  assert.equal(SCENE_TYPES.length, 12);
+  assert.equal(SCENE_TYPES.length, 18);
 
   const portraitSafe = getSafeFrame(1080, 1920);
   assert.equal(portraitSafe.isPortrait, true);
@@ -146,54 +207,120 @@ test('all 12 scene types render valid deterministic markup across aspects, theme
     { aspect: '16:9', width: 1920, height: 1080, isPortrait: false },
     { aspect: '1:1', width: 1080, height: 1080, isPortrait: false },
   ];
+  const layouts = [...VALID_SCENE_LAYOUTS];
+  assert.deepEqual(layouts, ['center', 'split-left', 'split-right', 'editorial']);
 
   for (const type of SCENE_TYPES) {
-    for (const asp of aspects) {
-      const themeName = THEME_NAMES[SCENE_TYPES.indexOf(type) % THEME_NAMES.length];
-      const scene = {
-        id: `test-${type}`,
-        type,
-        duration: 4,
-        caption: `Testing ${type} scene`,
-        props: {
-          title: `Title ${type}`,
-          headline: `Kinetic ${type}`,
-          command: '/continue',
-          phrases: ['Code', 'Pops', 'Alive!'],
-          filename: 'demo.mjs',
-          beforeLines: ['const oldVal = 1;', 'setInterval(fn, 16);'],
-          afterLines: ['const nextVal = spring(t);', 'renderFrame(nextVal);'],
-          summary: 'Zero drift · Pure ESM',
-          steps: [
-            { step: '01', title: 'Analyze', desc: 'Scan repo metadata', icon: 'code' },
-            { step: '02', title: 'Preview', desc: 'Tweak in Studio', icon: 'sparkle' },
-            { step: '03', title: 'Render', desc: 'Ship MP4 + GIF + SRT', icon: 'rocket' },
-          ],
-        },
-      };
+    const baseScene = {
+      id: `test-${type}`,
+      type,
+      duration: 4,
+      caption: `Testing ${type} scene`,
+      props: {
+        badge: 'V1.1 CHECK',
+        title: `Title ${type}`,
+        subtitle: `Subtitle for ${type}`,
+        headline: `Kinetic ${type}`,
+        subheadline: 'Deterministic pure rendering',
+        stickers: ['⚡', '🎬'],
+        command: '/continue',
+        windowTitle: 'codepop — zsh',
+        lines: ['const x = spring(t);', 'renderScene(ctx);', '// pure deterministic'],
+        success: 'PASSED',
+        chatTitle: 'Team Chat',
+        messages: [
+          { side: 'left', sender: 'Dev', text: 'Ship v1.1?' },
+          { side: 'right', sender: 'QA', text: 'All 18 scenes green!' },
+        ],
+        reactions: ['🔥', '✅'],
+        counter: { label: 'FPS', value: 60, suffix: '' },
+        nodes: [
+          { id: 'a', label: 'Schema', icon: 'code' },
+          { id: 'b', label: 'Render', icon: 'rocket' },
+        ],
+        edges: [{ from: 'a', to: 'b', label: 'ESM' }],
+        cards: [
+          { title: 'Zero Deps', desc: 'Node built-ins only', tag: 'CORE', icon: 'zap' },
+          { title: '5 Styles', desc: 'Orthogonal presets', tag: 'V1.1', icon: 'sparkle' },
+        ],
+        before: { label: 'Before', items: ['One layout', '12 scenes'] },
+        after: { label: 'After', items: ['4 layouts', '18 scenes'] },
+        metrics: [{ prefix: '', value: 18, suffix: 'x', label: 'Scenes' }],
+        bars: [30, 55, 80, 95],
+        phrases: ['Code', 'Pops', 'Alive!'],
+        filename: 'demo.mjs',
+        lang: 'javascript',
+        beforeLines: ['const oldVal = 1;', 'setInterval(fn, 16);'],
+        afterLines: ['const nextVal = spring(t);', 'renderFrame(nextVal);'],
+        summary: 'Zero drift · Pure ESM',
+        steps: [
+          { step: '01', title: 'Analyze', desc: 'Scan repo metadata', icon: 'code' },
+          { step: '02', title: 'Preview', desc: 'Tweak in Studio', icon: 'sparkle' },
+          { step: '03', title: 'Render', desc: 'Ship MP4 + GIF + SRT', icon: 'rocket' },
+        ],
+        columns: [{ label: 'Legacy' }, { label: 'CodePop', winner: true }],
+        rows: [
+          { feature: 'Zero Deps', values: [false, true] },
+          { feature: 'Render Time', values: [{ text: '12s', tone: 'bad' }, { text: '1.8s', tone: 'good' }] },
+        ],
+        footnote: 'Verified benchmark',
+        rootName: 'codepop',
+        items: [
+          { path: 'src/', kind: 'dir', depth: 0, label: 'CodePop', value: 92, max: 100, tag: 'FAST', winner: true },
+          { path: 'src/schema.mjs', kind: 'file', depth: 1, desc: 'Validator', highlight: true, label: 'Other', value: 48, max: 100 },
+        ],
+        activeIndex: 1,
+        codePreview: { filename: 'src/schema.mjs', lines: ['export const VALID_STYLES = [];'] },
+        device: 'browser',
+        url: 'https://codepop.dev',
+        callouts: [{ label: 'Studio', x: 0.5, y: 0.4, text: 'Callout' }],
+        pills: ['ESM', 'CDP'],
+        scrollPreview: true,
+        spotlights: [{ fromLine: 1, toLine: 2, title: 'Spring Render', desc: 'Pure function of lt' }],
+        unit: 'fps',
+        chapter: '02',
+        kicker: 'ENGINE',
+        ruleText: 'SECTION 02',
+        repo: 'github.com/waitaoxiao985/codepop',
+        cta: 'Star on GitHub',
+        tags: ['ESM', 'Zero-Dep'],
+        badges: ['MIT', 'v1.1'],
+      },
+    };
 
-      for (const lt of [0, 1.8, 3.6]) {
-        const ctx = {
-          scene,
-          lt,
-          duration: 4,
-          progress: lt / 4,
-          width: asp.width,
-          height: asp.height,
-          aspect: asp.aspect,
-          theme: getTheme(themeName),
-          beat: 0.65,
-          assets: { __baseUrl: '/assets/' },
-          isPortrait: asp.isPortrait,
-        };
-        const html1 = renderScene(ctx);
-        const html2 = renderScene(ctx);
+    for (const styleName of STYLE_NAMES) {
+      for (const asp of aspects) {
+        const themeName = THEME_NAMES[(SCENE_TYPES.indexOf(type) + STYLE_NAMES.indexOf(styleName)) % THEME_NAMES.length];
+        const theme = getTheme(themeName);
+        const resolvedStyle = resolveStyleConfig(styleName, theme);
 
-        assert.equal(html1, html2, `renderScene(${type}) must be 100% deterministic`);
-        assert.ok(typeof html1 === 'string' && html1.length > 200, `${type} rendered empty/tiny markup`);
-        assert.ok(html1.includes(`cp-scene-${type}`), `${type} missing scene class`);
-        assert.ok(!html1.includes('NaN'), `${type} @ ${asp.aspect} lt=${lt} contained NaN`);
-        assert.ok(!html1.includes('undefined'), `${type} @ ${asp.aspect} lt=${lt} contained undefined`);
+        for (const layout of layouts) {
+          const scene = { ...baseScene, layout };
+          for (const lt of [0, 1.8, 3.6]) {
+            const ctx = {
+              scene,
+              lt,
+              duration: 4,
+              progress: lt / 4,
+              width: asp.width,
+              height: asp.height,
+              aspect: asp.aspect,
+              theme,
+              beat: 0.65,
+              assets: { __baseUrl: '/assets/' },
+              isPortrait: asp.isPortrait,
+              styleConfig: resolvedStyle,
+            };
+            const html1 = renderScene(ctx);
+            const html2 = renderScene(ctx);
+
+            assert.equal(html1, html2, `renderScene(${type}, ${styleName}, ${layout}) must be 100% deterministic`);
+            assert.ok(typeof html1 === 'string' && html1.length > 200, `${type} rendered empty/tiny markup`);
+            assert.ok(html1.includes(`cp-scene-${type}`), `${type} missing scene class`);
+            assert.ok(!html1.includes('NaN'), `${type} @ ${styleName}/${asp.aspect}/${layout} lt=${lt} contained NaN`);
+            assert.ok(!html1.includes('undefined'), `${type} @ ${styleName}/${asp.aspect}/${layout} lt=${lt} contained undefined`);
+          }
+        }
       }
     }
   }
@@ -214,6 +341,7 @@ test('all 12 scene types render valid deterministic markup across aspects, theme
         beat: 0.7,
         assets: { __baseUrl: '/assets/' },
         isPortrait: plan.meta.height > plan.meta.width,
+        styleConfig: plan.meta,
       });
       assert.ok(html.length > 300, `${file} scene "${scene.id}" produced tiny markup`);
       assert.ok(!html.includes('NaN'), `${file} scene "${scene.id}" contained NaN`);
@@ -222,10 +350,11 @@ test('all 12 scene types render valid deterministic markup across aspects, theme
   }
 });
 
-test('CLI doctor, validate, init, from-repo, install-skill, --version, and --help work cleanly', async () => {
+test('CLI doctor, validate, init, from-repo, render flags, install-skill, --version, and --help work cleanly', async () => {
+  const pkg = JSON.parse(await fs.readFile(path.join(ROOT_DIR, 'package.json'), 'utf8'));
   const ver = await runCli(['--version']);
   assert.equal(ver.code, 0);
-  assert.equal(ver.stdout.trim(), '1.0.0');
+  assert.equal(ver.stdout.trim(), pkg.version);
 
   const help = await runCli(['--help']);
   assert.equal(help.code, 0);
@@ -233,6 +362,8 @@ test('CLI doctor, validate, init, from-repo, install-skill, --version, and --hel
   assert.match(help.stdout, /install-skill/);
   assert.match(help.stdout, /--srt/);
   assert.match(help.stdout, /--gif-fps/);
+  assert.match(help.stdout, /--style/);
+  assert.match(help.stdout, /--template/);
 
   const doc = await runCli(['doctor']);
   assert.equal(doc.code, 0);
@@ -245,30 +376,57 @@ test('CLI doctor, validate, init, from-repo, install-skill, --version, and --hel
     const valRes = await runCli(['validate', example]);
     assert.equal(valRes.code, 0, `validate failed for ${example}: ${valRes.stderr}`);
     assert.match(valRes.stdout, /Storyboard valid/);
+    assert.match(valRes.stdout, /Style:/);
   }
 
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'codepop-cli-test-'));
   try {
-    // init with new sunset-arcade theme
+    // init with new sunset-arcade theme and explicit --style
     const initTarget = path.join(tmpDir, 'starter.json');
-    const initRes = await runCli(['init', initTarget, '--theme', 'sunset-arcade', '--aspect', '16:9']);
+    const initRes = await runCli(['init', initTarget, '--theme', 'sunset-arcade', '--style', 'neo-brutal', '--aspect', '16:9']);
     assert.equal(initRes.code, 0);
     const valInit = await runCli(['validate', initTarget]);
     assert.equal(valInit.code, 0);
     assert.match(valInit.stdout, /1920x1080/);
     assert.match(valInit.stdout, /sunset-arcade/);
+    assert.match(valInit.stdout, /Style:\s+neo-brutal/);
 
     // refuses overwrite without --force
     const initDup = await runCli(['init', initTarget]);
     assert.equal(initDup.code, 1);
 
-    // from-repo command
+    // from-repo command with --style and --template
     const repoOut = path.join(tmpDir, 'from-repo-codepop.json');
-    const repoRes = await runCli(['from-repo', ROOT_DIR, '--aspect', '16:9', '--theme', 'sunset-arcade', '--bgm', 'arcade-136', '--out', repoOut]);
+    const repoRes = await runCli([
+      'from-repo', ROOT_DIR,
+      '--aspect', '16:9',
+      '--theme', 'sunset-arcade',
+      '--style', 'neo-brutal',
+      '--template', 'benchmark-battle',
+      '--bgm', 'arcade-136',
+      '--out', repoOut,
+    ]);
     assert.equal(repoRes.code, 0, `from-repo failed: ${repoRes.stderr}`);
     const valRepo = await runCli(['validate', repoOut]);
     assert.equal(valRepo.code, 0);
     assert.match(valRepo.stdout, /arcade-136/);
+    assert.match(valRepo.stdout, /Style:\s+neo-brutal/);
+
+    const quickOut = path.join(tmpDir, 'from-repo-quick.json');
+    const quickRes = await runCli(['from-repo', ROOT_DIR, '--template', 'quick-tip', '--style', 'retro-crt', '--out', quickOut]);
+    assert.equal(quickRes.code, 0, `from-repo quick-tip failed: ${quickRes.stderr}`);
+    const quickPlan = await loadStoryboardFile(quickOut);
+    assert.equal(quickPlan.meta.style, 'retro-crt');
+    assert.ok(quickPlan.scenes.length <= 4, `quick-tip expected <=4 scenes, got ${quickPlan.scenes.length}`);
+
+    // invalid --style / --template exit 1 on render & from-repo
+    const badRenderStyle = await runCli(['render', 'examples/codepop-showcase.json', '--style', 'not-a-style']);
+    assert.equal(badRenderStyle.code, 1);
+    const badRepoStyle = await runCli(['from-repo', ROOT_DIR, '--style', 'not-a-style', '--out', path.join(tmpDir, 'bad1.json')]);
+    assert.equal(badRepoStyle.code, 1);
+    const badRepoTpl = await runCli(['from-repo', ROOT_DIR, '--template', 'not-a-template', '--out', path.join(tmpDir, 'bad2.json')]);
+    assert.equal(badRepoTpl.code, 1);
+    assert.ok(VALID_TEMPLATES.includes('benchmark-battle'));
 
     // install-skill --dry-run and real copy to isolated temp target
     const skillDest = path.join(tmpDir, 'agent-skills', 'codepop');
@@ -322,6 +480,8 @@ test('Studio HTTP server serves UI, GET/POST /api/storyboard, live BGM audio reg
     const studioHtml = await rootRes.text();
     assert.match(studioHtml, /CodePop Studio/);
     assert.match(studioHtml, /sunset-arcade/);
+    assert.match(studioHtml, /swiss-editorial/);
+    assert.match(studioHtml, /keynote-aurora/);
 
     const playerRes = await fetch(`${studio.url}/player.html?fit=1`);
     assert.equal(playerRes.status, 200);
@@ -337,11 +497,12 @@ test('Studio HTTP server serves UI, GET/POST /api/storyboard, live BGM audio reg
     assert.equal(sbJson.meta.title, 'Studio Test');
     assert.equal(sbJson.totalDuration, 4);
 
-    const sbOverrideRes = await fetch(`${studio.url}/api/storyboard?aspect=16:9&theme=sunset-arcade`);
+    const sbOverrideRes = await fetch(`${studio.url}/api/storyboard?aspect=16:9&theme=sunset-arcade&style=keynote-aurora`);
     assert.equal(sbOverrideRes.status, 200);
     const sbOverride = await sbOverrideRes.json();
     assert.equal(sbOverride.meta.width, 1920);
     assert.equal(sbOverride.meta.theme, 'sunset-arcade');
+    assert.equal(sbOverride.meta.style, 'keynote-aurora');
 
     const metaRes = await fetch(`${studio.url}/api/audio-meta`);
     assert.equal(metaRes.status, 200);
@@ -500,6 +661,71 @@ test('real end-to-end CDP render captures PNG stills, MP4 video, SRT captions, a
       assert.deepEqual(dims, { width: 1080, height: 1920 });
       assert.ok(buf.length > 20_000, `PNG still ${filePath} looks suspiciously small/blank (${buf.length} bytes)`);
     }
+
+    // Verify CLI render accepts --style and new v1.1 scenes/transitions render cleanly via CDP
+    const v11SbPath = path.join(tmpDir, 'v11-still.json');
+    await fs.writeFile(
+      v11SbPath,
+      JSON.stringify({
+        meta: { title: 'v1.1 CDP Still', aspect: '16:9', fps: 10, theme: 'studio-light', style: 'keynote-aurora', bgm: 'none' },
+        scenes: [
+          {
+            id: 'cover',
+            type: 'chapter-cover',
+            layout: 'editorial',
+            duration: 1.0,
+            props: { chapter: '01', kicker: 'V1.1', title: 'Style Engine', subtitle: 'Orthogonal styles' },
+          },
+          {
+            id: 'cmp',
+            type: 'comparison-table',
+            layout: 'split-left',
+            duration: 1.0,
+            transition: 'iris-circle',
+            props: {
+              title: 'Comparison',
+              columns: [{ label: 'Old' }, { label: 'v1.1', winner: true }],
+              rows: [{ feature: '5 Styles', values: [false, true] }],
+            },
+          },
+        ],
+      }),
+      'utf8',
+    );
+    const cliStyleOut = path.join(tmpDir, 'cli-style-stills');
+    const cliStyleRes = await runCli([
+      'render',
+      v11SbPath,
+      '--style', 'swiss-editorial',
+      '--no-vo',
+      '--stills', '0.5,1.5',
+      '--out', cliStyleOut,
+    ]);
+    assert.equal(cliStyleRes.code, 0, `CLI render --style failed: ${cliStyleRes.stderr}\n${cliStyleRes.stdout}`);
+    const cliStills = (await fs.readdir(cliStyleOut)).filter((f) => f.endsWith('.png')).sort();
+    assert.equal(cliStills.length, 2, 'CLI render --style should produce 2 PNG stills');
+    const swissBufs = [];
+    for (const f of cliStills) {
+      const buf = await fs.readFile(path.join(cliStyleOut, f));
+      assert.deepEqual(parsePngDimensions(buf), { width: 1920, height: 1080 });
+      assert.ok(buf.length > 15_000, `v1.1 still ${f} looks blank (${buf.length} bytes)`);
+      swissBufs.push(buf);
+    }
+
+    const brutalOut = path.join(tmpDir, 'cli-brutal-stills');
+    const brutalRes = await runCli([
+      'render',
+      v11SbPath,
+      '--style', 'neo-brutal',
+      '--no-vo',
+      '--stills', '0.5,1.5',
+      '--out', brutalOut,
+    ]);
+    assert.equal(brutalRes.code, 0, `CLI render --style neo-brutal failed: ${brutalRes.stderr}`);
+    const brutalStills = (await fs.readdir(brutalOut)).filter((f) => f.endsWith('.png')).sort();
+    assert.equal(brutalStills.length, 2);
+    const brutalBuf = await fs.readFile(path.join(brutalOut, brutalStills[1]));
+    assert.equal(swissBufs[1].equals(brutalBuf), false, 'CLI --style override must visually change CDP rendered output');
 
     const tools = checkAudioTools();
     if (tools.ffmpeg) {

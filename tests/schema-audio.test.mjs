@@ -10,6 +10,13 @@ import {
   VALID_SCENE_TYPES,
   VALID_TRANSITIONS,
   VALID_THEMES,
+  VALID_STYLES,
+  VALID_BG_PATTERNS,
+  VALID_CAPTION_STYLES,
+  VALID_HUD_STYLES,
+  VALID_SCENE_LAYOUTS,
+  VALID_TEMPLATES,
+  DEFAULT_STYLE_BY_THEME,
   VALID_BGMS,
   VALID_SFX_TYPES,
   validateStoryboard,
@@ -27,7 +34,12 @@ import {
 } from '../src/audio/synth.mjs';
 import { checkAudioTools, collectSfxEvents, prepareAudioBundle } from '../src/audio/voiceover.mjs';
 import { formatSrt } from '../src/renderer.mjs';
-import { analyzeRepo, generateStoryboardFromRepo } from '../src/from-repo.mjs';
+import {
+  TEMPLATE_NAMES,
+  analyzeRepo,
+  pickTemplate,
+  generateStoryboardFromRepo,
+} from '../src/from-repo.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -63,54 +75,126 @@ function zeroCrossingRate(samples, startFrame, endFrame, channels = 2) {
   return n > 1 ? crossings / (n - 1) : 0;
 }
 
-test('schema constants match v1.0 presets, 12 scenes, 5 themes, 5 BGMs, and 9 SFX types', () => {
+test('schema constants match v1.1 presets, 18 scenes, 8 transitions, styles, layouts, templates, 5 themes, 5 BGMs, and 9 SFX types', () => {
   assert.deepEqual(ASPECT_PRESETS['9:16'], { width: 1080, height: 1920 });
   assert.deepEqual(ASPECT_PRESETS['16:9'], { width: 1920, height: 1080 });
   assert.deepEqual(ASPECT_PRESETS['1:1'], { width: 1080, height: 1080 });
-  assert.equal(VALID_SCENE_TYPES.length, 12);
-  assert.ok(VALID_SCENE_TYPES.includes('code-diff'));
-  assert.ok(VALID_SCENE_TYPES.includes('timeline-steps'));
+  assert.deepEqual(
+    [...VALID_SCENE_TYPES],
+    [
+      'hook-burst',
+      'chat-clash',
+      'terminal-pop',
+      'vector-flow',
+      'bento-cards',
+      'before-after',
+      'counter-surge',
+      'media-stage',
+      'kinetic-quote',
+      'cta-finale',
+      'code-diff',
+      'timeline-steps',
+      'comparison-table',
+      'file-tree-tour',
+      'device-mockup',
+      'code-spotlight',
+      'leaderboard-race',
+      'chapter-cover',
+    ],
+  );
+  assert.equal(VALID_SCENE_TYPES.length, 18);
   assert.deepEqual([...VALID_THEMES], ['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade']);
+  assert.deepEqual([...VALID_STYLES], ['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora']);
+  assert.deepEqual([...VALID_BG_PATTERNS], ['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);
+  assert.deepEqual([...VALID_CAPTION_STYLES], ['pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal']);
+  assert.deepEqual([...VALID_HUD_STYLES], ['pill', 'minimal', 'editorial', 'terminal']);
+  assert.deepEqual([...VALID_SCENE_LAYOUTS], ['center', 'split-left', 'split-right', 'editorial']);
+  assert.deepEqual([...VALID_TEMPLATES], ['auto', 'launch-reel', 'deep-dive', 'release-notes', 'benchmark-battle', 'quick-tip']);
+  for (const theme of VALID_THEMES) {
+    assert.ok(VALID_STYLES.includes(DEFAULT_STYLE_BY_THEME[theme]), `missing default style for ${theme}`);
+  }
   assert.deepEqual([...VALID_BGMS], ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'none']);
   assert.deepEqual([...VALID_BGMS], [...BGM_STYLES]);
   assert.deepEqual([...VALID_SFX_TYPES], [...SFX_TYPES]);
-  assert.deepEqual([...VALID_TRANSITIONS], ['pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none']);
+  assert.deepEqual(
+    [...VALID_TRANSITIONS],
+    ['pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle', 'curtain-split', 'blur-morph'],
+  );
 });
 
-test('validateStoryboard catches schema & SFX violations and accepts mixed timed SFX', () => {
+test('validateStoryboard catches schema, style, layout & SFX violations and accepts mixed timed SFX + v1.1 fields', () => {
   assert.equal(validateStoryboard(null).valid, false);
   assert.equal(validateStoryboard({}).valid, false);
   assert.equal(validateStoryboard({ scenes: [] }).valid, false);
 
   const invalidRes = validateStoryboard({
-    meta: { aspect: '4:3', fps: -10, theme: 'neon-unknown', bgm: 'dubstep', showCaptions: 'yes' },
+    meta: {
+      aspect: '4:3',
+      fps: -10,
+      theme: 'neon-unknown',
+      style: 'bad-style',
+      bgPattern: 'bad-pattern',
+      captionStyle: 'bad-caption',
+      hudStyle: 'bad-hud',
+      bgm: 'dubstep',
+      showCaptions: 'yes',
+    },
     scenes: [
-      { id: 'dup', type: 'unknown-type', duration: -1, transition: 'spin', sfx: ['invalid-sfx', { type: 'bogus', time: -2 }] },
+      { id: 'dup', type: 'unknown-type', duration: -1, transition: 'spin', layout: 'diagonal', sfx: ['invalid-sfx', { type: 'bogus', time: -2 }] },
       { id: 'dup', type: 'hook-burst', props: 'not-an-object', caption: 123 },
     ],
   });
   assert.equal(invalidRes.valid, false);
-  assert.ok(invalidRes.errors.length >= 10, `expected >= 10 errors, got ${invalidRes.errors.length}`);
+  assert.ok(invalidRes.errors.length >= 15, `expected >= 15 errors, got ${invalidRes.errors.length}`);
+
+  for (const [field, badMeta] of [
+    ['meta.style', { style: 'bogus-style' }],
+    ['meta.bgPattern', { bgPattern: 'bogus-bg' }],
+    ['meta.captionStyle', { captionStyle: 'bogus-caption' }],
+    ['meta.hudStyle', { hudStyle: 'bogus-hud' }],
+  ]) {
+    const res = validateStoryboard({ meta: badMeta, scenes: [{ type: 'hook-burst', duration: 2 }] });
+    assert.equal(res.valid, false, `expected invalid ${field}`);
+    assert.ok(res.errors.some((e) => e.includes(field)), `expected error naming ${field}, got: ${res.errors.join('; ')}`);
+  }
+
+  const badLayoutRes = validateStoryboard({
+    meta: { theme: 'candy-pop' },
+    scenes: [{ type: 'hook-burst', layout: 'diagonal', duration: 2 }],
+  });
+  assert.equal(badLayoutRes.valid, false);
+  assert.ok(badLayoutRes.errors.some((e) => e.includes('layout')));
 
   const validRes = validateStoryboard({
-    meta: { title: 'Test v1', aspect: '9:16', fps: 30, theme: 'sunset-arcade', bgm: 'arcade-136' },
+    meta: {
+      title: 'Test v1.1',
+      aspect: '9:16',
+      fps: 30,
+      theme: 'sunset-arcade',
+      style: 'neo-brutal',
+      bgPattern: 'dots',
+      captionStyle: 'sticker',
+      hudStyle: 'pill',
+      bgm: 'arcade-136',
+    },
     scenes: [
-      { id: 'intro', type: 'hook-burst', duration: 3, sfx: ['pop', { time: 1.2, type: 'sparkle', gain: 0.8 }] },
-      { id: 'diff', type: 'code-diff', duration: 4, sfx: [{ time: 1.8, type: 'ding', gain: 0.7 }] },
-      { id: 'steps', type: 'timeline-steps', duration: 4, caption: false },
+      { id: 'intro', type: 'hook-burst', layout: 'center', duration: 3, sfx: ['pop', { time: 1.2, type: 'sparkle', gain: 0.8 }] },
+      { id: 'diff', type: 'code-diff', layout: 'split-left', duration: 4, transition: 'iris-circle', sfx: [{ time: 1.8, type: 'ding', gain: 0.7 }] },
+      { id: 'table', type: 'comparison-table', layout: 'split-right', duration: 4, transition: 'curtain-split' },
+      { id: 'cover', type: 'chapter-cover', layout: 'editorial', duration: 2, transition: 'blur-morph', caption: false },
     ],
   });
-  assert.equal(validRes.valid, true);
+  assert.equal(validRes.valid, true, `unexpected errors: ${validRes.errors.join('; ')}`);
   assert.deepEqual(validRes.errors, []);
 });
 
-test('normalizeStoryboard applies defaults, CLI overrides, and contiguous timeline math', () => {
+test('normalizeStoryboard applies defaults, CLI overrides (incl. style), theme-based default styles, and contiguous timeline math', () => {
   const raw = {
     meta: { title: 'Demo Story' },
     scenes: [
       { type: 'hook-burst', duration: 3, voiceover: 'Hello CodePop!' },
-      { id: 'second', type: 'code-diff', duration: 4.5, voiceover: 'Running now', caption: false },
-      { type: 'timeline-steps' },
+      { id: 'second', type: 'code-diff', layout: 'split-left', duration: 4.5, voiceover: 'Running now', caption: false },
+      { type: 'timeline-steps', layout: 'editorial' },
     ],
   };
 
@@ -128,6 +212,7 @@ test('normalizeStoryboard applies defaults, CLI overrides, and contiguous timeli
   assert.equal(plan.meta.height, 1080);
   assert.equal(plan.meta.fps, 30);
   assert.equal(plan.meta.theme, 'sunset-arcade');
+  assert.equal(plan.meta.style, DEFAULT_STYLE_BY_THEME['sunset-arcade']);
   assert.equal(plan.meta.bgm, 'arcade-136');
   assert.equal(plan.meta.voice, 'zh-CN-YunxiNeural');
   assert.equal(plan.meta.voiceRate, '+16%');
@@ -137,22 +222,48 @@ test('normalizeStoryboard applies defaults, CLI overrides, and contiguous timeli
 
   assert.equal(plan.scenes.length, 3);
   assert.equal(plan.scenes[0].id, 'scene-01');
+  assert.equal(plan.scenes[0].layout, 'center');
   assert.equal(plan.scenes[0].caption, 'Hello CodePop!');
   assert.equal(plan.scenes[0].transition, 'none');
   assert.equal(plan.scenes[0].start, 0);
   assert.equal(plan.scenes[0].end, 3);
 
   assert.equal(plan.scenes[1].id, 'second');
+  assert.equal(plan.scenes[1].layout, 'split-left');
   assert.equal(plan.scenes[1].caption, '');
   assert.equal(plan.scenes[1].transition, 'pop-zoom');
   assert.equal(plan.scenes[1].start, 3);
   assert.equal(plan.scenes[1].end, 7.5);
 
+  assert.equal(plan.scenes[2].layout, 'editorial');
   assert.equal(plan.scenes[2].duration, 3.5);
   assert.equal(plan.scenes[2].start, 7.5);
   assert.equal(plan.scenes[2].end, 11);
   assert.equal(plan.totalDuration, 11);
   assert.deepEqual(plan.cuts, [3, 7.5]);
+
+  for (const theme of VALID_THEMES) {
+    const themed = normalizeStoryboard({ meta: { theme }, scenes: [{ type: 'hook-burst', duration: 2 }] });
+    assert.equal(themed.meta.style, DEFAULT_STYLE_BY_THEME[theme]);
+  }
+
+  const overridden = normalizeStoryboard(
+    {
+      meta: {
+        theme: 'chalk-3b1b',
+        style: 'swiss-editorial',
+        bgPattern: 'blueprint',
+        captionStyle: 'editorial',
+        hudStyle: 'minimal',
+      },
+      scenes: [{ type: 'chapter-cover', duration: 2 }],
+    },
+    { style: 'retro-crt' },
+  );
+  assert.equal(overridden.meta.style, 'retro-crt');
+  assert.equal(overridden.meta.bgPattern, 'blueprint');
+  assert.equal(overridden.meta.captionStyle, 'editorial');
+  assert.equal(overridden.meta.hudStyle, 'minimal');
 });
 
 test('reflowTimeline expands scenes cleanly to fit voiceover in 0.25s steps (object & Map)', () => {
@@ -444,12 +555,19 @@ test('formatSrt generates valid SRT subtitle cues aligned with scene timeline', 
   assert.match(srt, /3\n00:00:06,250 --> 00:01:07,375\nOver one minute/);
 });
 
-test('analyzeRepo and generateStoryboardFromRepo produce valid, leak-free storyboards (en/zh/auto)', () => {
+test('analyzeRepo and generateStoryboardFromRepo produce valid, leak-free storyboards across all 5 templates (en/zh/auto)', () => {
   const info = analyzeRepo(ROOT_DIR);
   assert.equal(info.name, 'codepop');
   assert.equal(info.zeroDeps, true);
   assert.equal(info.license, 'MIT');
   assert.ok(info.binCommands.includes('codepop'));
+
+  assert.deepEqual(
+    [...TEMPLATE_NAMES],
+    ['launch-reel', 'deep-dive', 'release-notes', 'benchmark-battle', 'quick-tip'],
+  );
+  const picked = pickTemplate(info);
+  assert.ok(TEMPLATE_NAMES.includes(picked), `pickTemplate returned invalid template: ${picked}`);
 
   for (const lang of ['en', 'zh', 'auto']) {
     const sb = generateStoryboardFromRepo(ROOT_DIR, {
@@ -460,13 +578,40 @@ test('analyzeRepo and generateStoryboardFromRepo produce valid, leak-free storyb
     });
     const validation = validateStoryboard(sb);
     assert.equal(validation.valid, true, `from-repo (${lang}) failed validation: ${validation.errors.join('; ')}`);
-    assert.equal(sb.scenes.length, 6);
+    assert.ok(sb.scenes.length >= 3 && sb.scenes.length <= 10, `unexpected scene count ${sb.scenes.length}`);
     assert.equal(sb.meta.theme, 'sunset-arcade');
     assert.equal(sb.meta.bgm, 'arcade-136');
 
     const serialized = JSON.stringify(sb);
     assert.ok(!/gho_|ghp_|github_pat_|C:\\Users\\/i.test(serialized), 'from-repo leaked private path or token');
   }
+
+  const templateSequences = new Set();
+  for (const template of TEMPLATE_NAMES) {
+    const sb = generateStoryboardFromRepo(ROOT_DIR, {
+      aspect: '16:9',
+      lang: 'en',
+      template,
+    });
+    const validation = validateStoryboard(sb);
+    assert.equal(validation.valid, true, `template "${template}" failed validation: ${validation.errors.join('; ')}`);
+    assert.ok(VALID_STYLES.includes(sb.meta.style), `template "${template}" missing valid meta.style (got ${sb.meta.style})`);
+
+    const seq = sb.scenes.map((s) => s.type).join('>');
+    templateSequences.add(seq);
+
+    const serialized = JSON.stringify(sb);
+    assert.ok(!/gho_|ghp_|github_pat_|C:\\Users\\/i.test(serialized), `template "${template}" leaked private path or token`);
+  }
+  assert.equal(templateSequences.size, 5, 'all 5 from-repo templates must produce distinct scene-type sequences');
+
+  const quickTip = generateStoryboardFromRepo(ROOT_DIR, { template: 'quick-tip' });
+  assert.equal(validateStoryboard(quickTip).valid, true);
+  assert.ok(quickTip.scenes.length >= 1 && quickTip.scenes.length <= 4, `quick-tip must have <= 4 scenes (got ${quickTip.scenes.length})`);
+
+  const styled = generateStoryboardFromRepo(ROOT_DIR, { template: 'launch-reel', style: 'retro-crt' });
+  assert.equal(validateStoryboard(styled).valid, true);
+  assert.equal(styled.meta.style, 'retro-crt');
 });
 
 test('prepareAudioBundle writes valid stereo WAV with arcade-136 BGM + SFX and returns metadata', async () => {

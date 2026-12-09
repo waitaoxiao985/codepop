@@ -197,7 +197,9 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
   }
 
   async function loadCurrentPlan(overrides = {}) {
-    const hasOverrides = Boolean(overrides.aspect || overrides.theme || overrides.bgm || overrides.fps);
+    const hasOverrides = Boolean(
+      overrides.aspect || overrides.theme || overrides.style || overrides.bgm || overrides.fps,
+    );
     const stamp = await getFileStamp();
     if (!hasOverrides && cachedPlan && cachedStamp === stamp) {
       return { plan: cachedAudio?.plan || cachedPlan, stamp };
@@ -413,10 +415,12 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
           const overrides = {};
           const aspect = urlObj.searchParams.get('aspect');
           const theme = urlObj.searchParams.get('theme');
+          const style = urlObj.searchParams.get('style');
           const bgm = urlObj.searchParams.get('bgm');
           const fps = urlObj.searchParams.get('fps');
           if (aspect) overrides.aspect = aspect;
           if (theme) overrides.theme = theme;
+          if (style) overrides.style = style;
           if (bgm) overrides.bgm = bgm;
           if (fps) overrides.fps = Number(fps);
           const { plan } = await loadCurrentPlan(overrides);

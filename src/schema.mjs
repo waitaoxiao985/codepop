@@ -21,6 +21,12 @@ export const VALID_SCENE_TYPES = Object.freeze([
   'cta-finale',
   'code-diff',
   'timeline-steps',
+  'comparison-table',
+  'file-tree-tour',
+  'device-mockup',
+  'code-spotlight',
+  'leaderboard-race',
+  'chapter-cover',
 ]);
 
 export const VALID_TRANSITIONS = Object.freeze([
@@ -29,6 +35,9 @@ export const VALID_TRANSITIONS = Object.freeze([
   'flash-drop',
   'wipe-slide',
   'none',
+  'iris-circle',
+  'curtain-split',
+  'blur-morph',
 ]);
 
 export const VALID_THEMES = Object.freeze([
@@ -38,6 +47,62 @@ export const VALID_THEMES = Object.freeze([
   'studio-light',
   'sunset-arcade',
 ]);
+
+export const VALID_STYLES = Object.freeze([
+  'kinetic-neon',
+  'swiss-editorial',
+  'neo-brutal',
+  'retro-crt',
+  'keynote-aurora',
+]);
+
+export const VALID_BG_PATTERNS = Object.freeze([
+  'grid',
+  'dots',
+  'aurora',
+  'scanlines',
+  'blueprint',
+  'clean',
+]);
+
+export const VALID_CAPTION_STYLES = Object.freeze([
+  'pill',
+  'subtitle-bar',
+  'editorial',
+  'sticker',
+  'terminal',
+]);
+
+export const VALID_HUD_STYLES = Object.freeze([
+  'pill',
+  'minimal',
+  'editorial',
+  'terminal',
+]);
+
+export const VALID_SCENE_LAYOUTS = Object.freeze([
+  'center',
+  'split-left',
+  'split-right',
+  'editorial',
+]);
+
+export const VALID_TEMPLATES = Object.freeze([
+  'auto',
+  'launch-reel',
+  'deep-dive',
+  'release-notes',
+  'benchmark-battle',
+  'quick-tip',
+]);
+
+export const DEFAULT_STYLE_BY_THEME = Object.freeze({
+  'candy-pop': 'kinetic-neon',
+  'cyber-neon': 'kinetic-neon',
+  'chalk-3b1b': 'swiss-editorial',
+  'studio-light': 'keynote-aurora',
+  'sunset-arcade': 'neo-brutal',
+});
 
 export const VALID_BGMS = Object.freeze([
   'pop-128',
@@ -119,11 +184,18 @@ export function validateStoryboard(raw) {
     if (meta.fps !== undefined && (typeof meta.fps !== 'number' || !Number.isFinite(meta.fps) || meta.fps <= 0 || meta.fps > 240)) {
       errors.push(`meta.fps must be a finite number between 1 and 240 (got ${meta.fps})`);
     }
-    if (meta.theme !== undefined && (typeof meta.theme !== 'string' || !VALID_THEMES.includes(meta.theme))) {
-      errors.push(`meta.theme "${meta.theme}" is invalid; expected one of: ${VALID_THEMES.join(', ')}`);
-    }
-    if (meta.bgm !== undefined && (typeof meta.bgm !== 'string' || !VALID_BGMS.includes(meta.bgm))) {
-      errors.push(`meta.bgm "${meta.bgm}" is invalid; expected one of: ${VALID_BGMS.join(', ')}`);
+    for (const [key, allowed] of [
+      ['theme', VALID_THEMES],
+      ['style', VALID_STYLES],
+      ['bgPattern', VALID_BG_PATTERNS],
+      ['captionStyle', VALID_CAPTION_STYLES],
+      ['hudStyle', VALID_HUD_STYLES],
+      ['bgm', VALID_BGMS],
+    ]) {
+      const value = meta[key];
+      if (value !== undefined && (typeof value !== 'string' || !allowed.includes(value))) {
+        errors.push(`meta.${key} "${value}" is invalid; expected one of: ${allowed.join(', ')}`);
+      }
     }
     if (meta.title !== undefined && typeof meta.title !== 'string') {
       errors.push('meta.title must be a string');
@@ -184,6 +256,12 @@ export function validateStoryboard(raw) {
       }
     }
 
+    if (scene.layout !== undefined) {
+      if (typeof scene.layout !== 'string' || !VALID_SCENE_LAYOUTS.includes(scene.layout)) {
+        errors.push(`${label}.layout "${scene.layout}" is invalid; expected one of: ${VALID_SCENE_LAYOUTS.join(', ')}`);
+      }
+    }
+
     if (scene.sfx !== undefined) {
       if (typeof scene.sfx === 'string') {
         if (!VALID_SFX_TYPES.includes(scene.sfx)) {
@@ -239,7 +317,7 @@ function normalizeSfxList(rawSfx) {
 
 export function normalizeStoryboard(
   raw,
-  { baseDir = process.cwd(), aspect, fps, theme, bgm } = {},
+  { baseDir = process.cwd(), aspect, fps, theme, bgm, style } = {},
 ) {
   if (!isPlainObject(raw)) {
     throw new Error('Invalid storyboard: root must be a plain object');
@@ -254,6 +332,7 @@ export function normalizeStoryboard(
       ...(fps !== undefined && fps !== null && fps !== '' ? { fps: Number(fps) } : {}),
       ...(theme !== undefined && theme !== null && theme !== '' ? { theme } : {}),
       ...(bgm !== undefined && bgm !== null && bgm !== '' ? { bgm } : {}),
+      ...(style !== undefined && style !== null && style !== '' ? { style } : {}),
     },
   };
 
@@ -266,6 +345,8 @@ export function normalizeStoryboard(
 
   const resolvedAspect = mergedRaw.meta.aspect ?? DEFAULT_META.aspect;
   const preset = ASPECT_PRESETS[resolvedAspect];
+  const resolvedTheme = mergedRaw.meta.theme ?? DEFAULT_META.theme;
+  const resolvedStyle = mergedRaw.meta.style ?? DEFAULT_STYLE_BY_THEME[resolvedTheme] ?? 'kinetic-neon';
 
   const meta = {
     title: mergedRaw.meta.title ?? (typeof raw.title === 'string' ? raw.title : DEFAULT_META.title),
@@ -273,7 +354,8 @@ export function normalizeStoryboard(
     width: preset.width,
     height: preset.height,
     fps: mergedRaw.meta.fps ?? DEFAULT_META.fps,
-    theme: mergedRaw.meta.theme ?? DEFAULT_META.theme,
+    theme: resolvedTheme,
+    style: resolvedStyle,
     bgm: mergedRaw.meta.bgm ?? DEFAULT_META.bgm,
     voice: mergedRaw.meta.voice ?? DEFAULT_META.voice,
     voiceRate: mergedRaw.meta.voiceRate ?? DEFAULT_META.voiceRate,
@@ -282,6 +364,11 @@ export function normalizeStoryboard(
     showProgress: mergedRaw.meta.showProgress ?? DEFAULT_META.showProgress,
     brand: mergedRaw.meta.brand ?? DEFAULT_META.brand,
   };
+  for (const optionalKey of ['bgPattern', 'captionStyle', 'hudStyle']) {
+    if (mergedRaw.meta[optionalKey] !== undefined) {
+      meta[optionalKey] = mergedRaw.meta[optionalKey];
+    }
+  }
 
   const usedIds = new Set();
   const normalizedScenes = raw.scenes.map((scene, index) => {
@@ -308,12 +395,14 @@ export function normalizeStoryboard(
     }
 
     const transition = scene.transition ?? (index === 0 ? 'none' : 'pop-zoom');
+    const layout = scene.layout ?? 'center';
     const sfx = normalizeSfxList(scene.sfx);
     const props = isPlainObject(scene.props) ? structuredClone(scene.props) : {};
 
     return {
       id,
       type: scene.type,
+      layout,
       duration,
       start: 0,
       end: 0,

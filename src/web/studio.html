@@ -665,6 +665,14 @@
           <option value="sunset-arcade">Theme: Sunset Arcade</option>
         </select>
 
+        <select id="style-select" class="theme-select" title="Live Style Switcher (Key Y)">
+          <option value="kinetic-neon">Style: Kinetic Neon</option>
+          <option value="swiss-editorial">Style: Swiss Editorial</option>
+          <option value="neo-brutal">Style: Neo Brutal</option>
+          <option value="retro-crt">Style: Retro CRT</option>
+          <option value="keynote-aurora">Style: Keynote Aurora</option>
+        </select>
+
         <button id="safe-toggle" class="tool-btn" title="Toggle Douyin 9:16 Safe-Zone Guide (Key S)">
           📐 Safe Zone
         </button>
@@ -765,6 +773,7 @@
           <span class="shortcut-item"><kbd>Home</kbd>/<kbd>End</kbd> Jump</span>
           <span class="shortcut-item"><kbd>S</kbd> Safe Zone</span>
           <span class="shortcut-item"><kbd>T</kbd> Theme</span>
+          <span class="shortcut-item"><kbd>Y</kbd> Style</span>
           <span class="shortcut-item"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Aspect</span>
           <span class="shortcut-item"><kbd>Ctrl</kbd>+<kbd>S</kbd> Save JSON</span>
         </div>
@@ -783,6 +792,14 @@
     };
 
     const THEME_LIST = ['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade'];
+    const STYLE_LIST = ['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora'];
+    const DEFAULT_STYLE_BY_THEME = {
+      'candy-pop': 'kinetic-neon',
+      'cyber-neon': 'kinetic-neon',
+      'chalk-3b1b': 'swiss-editorial',
+      'studio-light': 'keynote-aurora',
+      'sunset-arcade': 'neo-brutal',
+    };
 
     const BLOCK_COLORS = [
       '#FF3B9A',
@@ -806,6 +823,7 @@
     const toastEl = document.getElementById('toast');
     const storyTitleEl = document.getElementById('story-title');
     const themeSelect = document.getElementById('theme-select');
+    const styleSelect = document.getElementById('style-select');
     const safeToggle = document.getElementById('safe-toggle');
     const editJsonBtn = document.getElementById('edit-json-btn');
     const snapshotBtn = document.getElementById('snapshot-btn');
@@ -849,6 +867,7 @@
       audioEnabled: true,
       audioReady: false,
       overrideTheme: null,
+      overrideStyle: null,
       overrideAspect: null,
       showSafeGuide: false,
       jsonDrawerOpen: false,
@@ -882,6 +901,13 @@
 
     function getActiveTheme() {
       return studio.overrideTheme || (studio.plan && studio.plan.meta && studio.plan.meta.theme) || 'candy-pop';
+    }
+
+    function getActiveStyle() {
+      if (studio.overrideStyle) return studio.overrideStyle;
+      const metaStyle = studio.plan && studio.plan.meta && studio.plan.meta.style;
+      if (metaStyle && STYLE_LIST.includes(metaStyle)) return metaStyle;
+      return DEFAULT_STYLE_BY_THEME[getActiveTheme()] || 'kinetic-neon';
     }
 
     function toEditableStoryboard(plan) {
@@ -987,6 +1013,17 @@
       showToast(`Theme -> ${themeName}`);
     }
 
+    function setStyle(styleName) {
+      if (!STYLE_LIST.includes(styleName)) return;
+      studio.overrideStyle = styleName;
+      styleSelect.value = styleName;
+      const win = playerFrame.contentWindow;
+      if (win && typeof win.__CODEPOP_UPDATE_OPTIONS__ === 'function') {
+        win.__CODEPOP_UPDATE_OPTIONS__({ style: studio.overrideStyle });
+      }
+      showToast(`Style -> ${styleName}`);
+    }
+
     function toggleSafeZone() {
       studio.showSafeGuide = !studio.showSafeGuide;
       safeToggle.classList.toggle('active', studio.showSafeGuide);
@@ -998,7 +1035,7 @@
       const stamp = studio.currentTime.toFixed(2);
       const filename = `codepop-snapshot-${stamp}s.png`;
       try {
-        const res = await fetch(`/api/snapshot?t=${encodeURIComponent(stamp)}&aspect=${encodeURIComponent(getActiveAspect())}&theme=${encodeURIComponent(getActiveTheme())}`);
+        const res = await fetch(`/api/snapshot?t=${encodeURIComponent(stamp)}&aspect=${encodeURIComponent(getActiveAspect())}&theme=${encodeURIComponent(getActiveTheme())}&style=${encodeURIComponent(getActiveStyle())}`);
         if (res.ok && (res.headers.get('content-type') || '').includes('image/png')) {
           const blob = await res.blob();
           triggerBlobDownload(blob, filename);
@@ -1333,6 +1370,8 @@
 
       const activeTheme = getActiveTheme();
       themeSelect.value = THEME_LIST.includes(activeTheme) ? activeTheme : 'candy-pop';
+      const activeStyle = getActiveStyle();
+      styleSelect.value = STYLE_LIST.includes(activeStyle) ? activeStyle : 'kinetic-neon';
 
       if (studio.jsonDrawerOpen && !studio.jsonDirty) {
         jsonEditor.value = JSON.stringify(toEditableStoryboard(plan), null, 2);
@@ -1360,6 +1399,7 @@
         bpm: audioMeta.bpm || 124,
         assetBaseUrl: '/assets/',
         overrideTheme: studio.overrideTheme,
+        overrideStyle: studio.overrideStyle,
         overrideAspect: studio.overrideAspect,
       });
 
@@ -1403,6 +1443,7 @@
     });
 
     themeSelect.addEventListener('change', () => setTheme(themeSelect.value));
+    styleSelect.addEventListener('change', () => setStyle(styleSelect.value));
     safeToggle.addEventListener('click', toggleSafeZone);
     editJsonBtn.addEventListener('click', () => setJsonDrawer(!studio.jsonDrawerOpen));
     closeJsonBtn.addEventListener('click', () => setJsonDrawer(false));
@@ -1489,6 +1530,12 @@
         const idx = THEME_LIST.indexOf(cur);
         const next = THEME_LIST[(idx + 1) % THEME_LIST.length];
         setTheme(next);
+      } else if (e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        const cur = getActiveStyle();
+        const idx = STYLE_LIST.indexOf(cur);
+        const next = STYLE_LIST[(idx + 1) % STYLE_LIST.length];
+        setStyle(next);
       } else if (e.key === '1') {
         e.preventDefault();
         setAspect('9:16');
@@ -1510,6 +1557,7 @@
     window.__CODEPOP_STUDIO__ = {
       seek: (t) => seekTo(t, false),
       setTheme,
+      setStyle,
       setAspect,
       toggleSafeZone,
       setJsonDrawer,

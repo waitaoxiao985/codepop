@@ -4,7 +4,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { loadStoryboardFile, validateStoryboard } from '../src/schema.mjs';
+import {
+  DEFAULT_STYLE_BY_THEME,
+  VALID_BGMS,
+  VALID_STYLES,
+  VALID_TEMPLATES,
+  VALID_THEMES,
+  loadStoryboardFile,
+  validateStoryboard,
+} from '../src/schema.mjs';
 import { renderVideo } from '../src/renderer.mjs';
 import { startStudio } from '../src/studio.mjs';
 import { findBrowserExecutable } from '../src/browser.mjs';
@@ -16,10 +24,8 @@ const __dirname = path.dirname(__filename);
 const PKG_PATH = path.resolve(__dirname, '../package.json');
 const BUNDLED_SKILL_DIR = path.resolve(__dirname, '../skills/codepop');
 
-const VALID_ASPECTS = new Set(['9:16', '16:9', '1:1']);
-const VALID_THEMES = new Set(['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade']);
-const VALID_BGMS = new Set(['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'none']);
-const VALID_LANGS = new Set(['en', 'zh', 'auto']);
+const VALID_ASPECTS = Object.freeze(['9:16', '16:9', '1:1']);
+const VALID_LANGS = Object.freeze(['en', 'zh', 'auto']);
 
 const useColor = Boolean(process.stdout.isTTY && !process.env.NO_COLOR);
 const c = {
@@ -58,8 +64,9 @@ ${c.bold}COMMANDS${c.reset}
     --out <path>                       Output .mp4 path (or directory for --stills)
     --aspect <9:16|16:9|1:1>           Override aspect ratio
     --fps <30|60>                      Override frame rate
-    --theme <name>                     candy-pop | cyber-neon | chalk-3b1b | studio-light | sunset-arcade
-    --bgm <style>                      pop-128 | cyber-120 | lofi-88 | arcade-136 | none
+    --theme <name>                     ${VALID_THEMES.join(' | ')}
+    --style <name>                     ${VALID_STYLES.join(' | ')}
+    --bgm <style>                      ${VALID_BGMS.join(' | ')}
     --no-vo                            Disable edge-tts voiceover synthesis
     --concurrency <number>             Parallel headless pages (default: 4)
     --srt <path.srt>                   Export frame-accurate .srt subtitles
@@ -73,6 +80,8 @@ ${c.bold}COMMANDS${c.reset}
     --out <storyboard.json>            Destination storyboard JSON path
     --aspect <9:16|16:9|1:1>           Target aspect ratio (default: 9:16)
     --theme <name>                     Visual theme override
+    --style <name>                     Visual style preset override
+    --template <name>                  ${VALID_TEMPLATES.join(' | ')} (default: auto)
     --bgm <style>                      Procedural BGM style override
     --lang <en|zh|auto>                Narration/caption language (default: auto)
     --render <out.mp4>                 Immediately render MP4 after generating storyboard
@@ -82,6 +91,7 @@ ${c.bold}COMMANDS${c.reset}
 
   ${c.cyan}init${c.reset} [target.json] [options]       Scaffold a lively starter storyboard
     --theme <name>                     Starter theme (default: candy-pop)
+    --style <name>                     Starter style preset (default: derived from theme)
     --aspect <9:16|16:9|1:1>           Starter aspect ratio (default: 9:16)
     --force                            Overwrite target file if it already exists
 
@@ -222,7 +232,19 @@ async function readRawStoryboard(filePath) {
   }
 }
 
-function createStarterStoryboard({ theme = 'candy-pop', aspect = '9:16' }) {
+function getFlagString(flags, name) {
+  const val = flags[name];
+  if (val === undefined) return undefined;
+  return typeof val === 'string' ? val : String(val);
+}
+
+function validateChoice(value, validValues, flagName, verb = 'Invalid') {
+  if (value === undefined || validValues.includes(value)) return true;
+  console.error(`${c.red}Error:${c.reset} ${verb} --${flagName} "${value}". Expected: ${validValues.join(', ')}`);
+  return false;
+}
+
+function createStarterStoryboard({ theme = 'candy-pop', style, aspect = '9:16' }) {
   const bgm =
     theme === 'cyber-neon'
       ? 'cyber-120'
@@ -231,6 +253,7 @@ function createStarterStoryboard({ theme = 'candy-pop', aspect = '9:16' }) {
         : theme === 'sunset-arcade'
           ? 'arcade-136'
           : 'pop-128';
+  const resolvedStyle = style || DEFAULT_STYLE_BY_THEME[theme] || 'kinetic-neon';
 
   return {
     meta: {
@@ -238,6 +261,7 @@ function createStarterStoryboard({ theme = 'candy-pop', aspect = '9:16' }) {
       aspect,
       fps: 30,
       theme,
+      style: resolvedStyle,
       bgm,
       voice: 'en-US-AndrewNeural',
       voiceRate: '+10%',
@@ -361,6 +385,7 @@ async function cmdValidate(positionals) {
       `${c.dim}|${c.reset} ${c.bold}Aspect:${c.reset} ${meta.aspect} (${meta.width}x${meta.height})  ` +
       `${c.dim}|${c.reset} ${c.bold}FPS:${c.reset} ${meta.fps}  ` +
       `${c.dim}|${c.reset} ${c.bold}Theme:${c.reset} ${meta.theme}  ` +
+      `${c.dim}|${c.reset} ${c.bold}Style:${c.reset} ${meta.style}  ` +
       `${c.dim}|${c.reset} ${c.bold}BGM:${c.reset} ${meta.bgm}`
   );
   console.log(
@@ -385,29 +410,27 @@ async function cmdValidate(positionals) {
 async function cmdInit(positionals, flags) {
   const target = positionals[0] || 'storyboard.json';
   const resolved = path.resolve(target);
-  const theme = typeof flags.theme === 'string' ? flags.theme : 'candy-pop';
-  const aspect = typeof flags.aspect === 'string' ? flags.aspect : '9:16';
+  const theme = getFlagString(flags, 'theme') ?? 'candy-pop';
+  const style = getFlagString(flags, 'style');
+  const aspect = getFlagString(flags, 'aspect') ?? '9:16';
 
-  if (!VALID_THEMES.has(theme)) {
-    console.error(`${c.red}Error:${c.reset} Unknown --theme "${theme}". Expected one of: ${[...VALID_THEMES].join(', ')}`);
-    return 1;
-  }
-  if (!VALID_ASPECTS.has(aspect)) {
-    console.error(`${c.red}Error:${c.reset} Unknown --aspect "${aspect}". Expected one of: ${[...VALID_ASPECTS].join(', ')}`);
-    return 1;
-  }
+  if (!validateChoice(theme, VALID_THEMES, 'theme', 'Unknown')) return 1;
+  if (!validateChoice(style, VALID_STYLES, 'style', 'Unknown')) return 1;
+  if (!validateChoice(aspect, VALID_ASPECTS, 'aspect', 'Unknown')) return 1;
 
   if (fs.existsSync(resolved) && !flags.force) {
     console.error(`${c.red}Error:${c.reset} File already exists: ${resolved}\nPass --force to overwrite.`);
     return 1;
   }
 
-  const storyboard = createStarterStoryboard({ theme, aspect });
+  const storyboard = createStarterStoryboard({ theme, style, aspect });
   fs.mkdirSync(path.dirname(resolved), { recursive: true });
   fs.writeFileSync(resolved, `${JSON.stringify(storyboard, null, 2)}\n`, 'utf8');
 
   console.log(`${c.green}✔ Created starter storyboard:${c.reset} ${resolved}`);
-  console.log(`  Theme: ${c.cyan}${theme}${c.reset} | Aspect: ${c.cyan}${aspect}${c.reset} | Scenes: ${storyboard.scenes.length}`);
+  console.log(
+    `  Theme: ${c.cyan}${theme}${c.reset} | Style: ${c.cyan}${storyboard.meta.style}${c.reset} | Aspect: ${c.cyan}${aspect}${c.reset} | Scenes: ${storyboard.scenes.length}`
+  );
   console.log(`\n${c.bold}Next steps:${c.reset}`);
   console.log(`  codepop validate "${target}"`);
   console.log(`  codepop preview "${target}" --audio`);
@@ -422,30 +445,23 @@ async function cmdFromRepo(positionals, flags) {
     return 1;
   }
 
-  const aspect = typeof flags.aspect === 'string' ? flags.aspect : '9:16';
-  const theme = typeof flags.theme === 'string' ? flags.theme : undefined;
-  const bgm = typeof flags.bgm === 'string' ? flags.bgm : undefined;
-  const lang = typeof flags.lang === 'string' ? flags.lang : 'auto';
+  const aspect = getFlagString(flags, 'aspect') ?? '9:16';
+  const theme = getFlagString(flags, 'theme');
+  const style = getFlagString(flags, 'style');
+  const template = getFlagString(flags, 'template') ?? 'auto';
+  const bgm = getFlagString(flags, 'bgm');
+  const lang = getFlagString(flags, 'lang') ?? 'auto';
 
-  if (!VALID_ASPECTS.has(aspect)) {
-    console.error(`${c.red}Error:${c.reset} Invalid --aspect "${aspect}". Expected: 9:16, 16:9, or 1:1`);
-    return 1;
-  }
-  if (theme && !VALID_THEMES.has(theme)) {
-    console.error(`${c.red}Error:${c.reset} Invalid --theme "${theme}". Expected: ${[...VALID_THEMES].join(', ')}`);
-    return 1;
-  }
-  if (bgm && !VALID_BGMS.has(bgm)) {
-    console.error(`${c.red}Error:${c.reset} Invalid --bgm "${bgm}". Expected: ${[...VALID_BGMS].join(', ')}`);
-    return 1;
-  }
-  if (!VALID_LANGS.has(lang)) {
-    console.error(`${c.red}Error:${c.reset} Invalid --lang "${lang}". Expected: en, zh, or auto`);
-    return 1;
-  }
+  if (!validateChoice(aspect, VALID_ASPECTS, 'aspect')) return 1;
+  if (!validateChoice(theme, VALID_THEMES, 'theme')) return 1;
+  if (!validateChoice(style, VALID_STYLES, 'style')) return 1;
+  if (!validateChoice(template, VALID_TEMPLATES, 'template')) return 1;
+  if (!validateChoice(bgm, VALID_BGMS, 'bgm')) return 1;
+  if (!validateChoice(lang, VALID_LANGS, 'lang')) return 1;
 
-  const opts = { aspect, lang };
+  const opts = { aspect, lang, template };
   if (theme !== undefined) opts.theme = theme;
+  if (style !== undefined) opts.style = style;
   if (bgm !== undefined) opts.bgm = bgm;
 
   const generated = await generateStoryboardFromRepo(repoDir, opts);
@@ -482,7 +498,7 @@ async function cmdFromRepo(positionals, flags) {
   console.log(`  ${c.bold}Output:${c.reset}  ${outPath}`);
   console.log(
     `  ${c.bold}Specs:${c.reset}   ${meta.title || safeSlug} | ${meta.aspect} | ` +
-      `theme=${meta.theme} | bgm=${meta.bgm} | ${scenes.length} scenes (~${totalSec.toFixed(1)}s)`
+      `theme=${meta.theme} | style=${meta.style || 'auto'} | bgm=${meta.bgm} | ${scenes.length} scenes (~${totalSec.toFixed(1)}s)`
   );
 
   if (flags.render) {
@@ -718,23 +734,17 @@ async function cmdRender(positionals, flags) {
     return 1;
   }
 
-  const aspect = typeof flags.aspect === 'string' ? flags.aspect : undefined;
-  if (aspect && !VALID_ASPECTS.has(aspect)) {
-    console.error(`${c.red}Error:${c.reset} Invalid --aspect "${aspect}". Expected: 9:16, 16:9, or 1:1`);
-    return 1;
-  }
+  const aspect = getFlagString(flags, 'aspect');
+  if (!validateChoice(aspect, VALID_ASPECTS, 'aspect')) return 1;
 
-  const theme = typeof flags.theme === 'string' ? flags.theme : undefined;
-  if (theme && !VALID_THEMES.has(theme)) {
-    console.error(`${c.red}Error:${c.reset} Invalid --theme "${theme}". Expected: ${[...VALID_THEMES].join(', ')}`);
-    return 1;
-  }
+  const theme = getFlagString(flags, 'theme');
+  if (!validateChoice(theme, VALID_THEMES, 'theme')) return 1;
 
-  const bgm = typeof flags.bgm === 'string' ? flags.bgm : undefined;
-  if (bgm && !VALID_BGMS.has(bgm)) {
-    console.error(`${c.red}Error:${c.reset} Invalid --bgm "${bgm}". Expected: ${[...VALID_BGMS].join(', ')}`);
-    return 1;
-  }
+  const style = getFlagString(flags, 'style');
+  if (!validateChoice(style, VALID_STYLES, 'style')) return 1;
+
+  const bgm = getFlagString(flags, 'bgm');
+  if (!validateChoice(bgm, VALID_BGMS, 'bgm')) return 1;
 
   const fps = flags.fps !== undefined ? parsePositiveInt(flags.fps, 'fps') : undefined;
   const concurrency = flags.concurrency !== undefined ? parsePositiveInt(flags.concurrency, 'concurrency') : 4;
@@ -767,7 +777,7 @@ async function cmdRender(positionals, flags) {
   console.log(
     `  ${c.dim}Options:${c.reset}     ` +
       `aspect=${aspect || 'storyboard'} fps=${fps || 'storyboard'} theme=${theme || 'storyboard'} ` +
-      `bgm=${bgm || 'storyboard'} vo=${enableVo ? 'on' : 'off'} concurrency=${concurrency}`
+      `style=${style || 'storyboard'} bgm=${bgm || 'storyboard'} vo=${enableVo ? 'on' : 'off'} concurrency=${concurrency}`
   );
   console.log('');
 
@@ -831,6 +841,7 @@ async function cmdRender(positionals, flags) {
   if (aspect !== undefined) options.aspect = aspect;
   if (fps !== undefined) options.fps = fps;
   if (theme !== undefined) options.theme = theme;
+  if (style !== undefined) options.style = style;
   if (bgm !== undefined) options.bgm = bgm;
   if (gifFps !== undefined) options.gifFps = gifFps;
   if (gifWidth !== undefined) options.gifWidth = gifWidth;

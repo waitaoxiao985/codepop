@@ -351,6 +351,7 @@ export async function renderVideo({
   aspect,
   fps,
   theme,
+  style,
   bgm,
   enableVo = true,
   concurrency = 4,
@@ -373,6 +374,7 @@ export async function renderVideo({
       aspect,
       fps,
       theme,
+      style,
       bgm,
     });
   } else if (storyboardPath) {
@@ -381,6 +383,7 @@ export async function renderVideo({
       aspect,
       fps,
       theme,
+      style,
       bgm,
     });
   } else {
@@ -443,6 +446,7 @@ export async function renderVideo({
       beatEnergy,
       bpm,
       assetBaseUrl: '/assets/',
+      overrideStyle: style || null,
     });
 
     const initExpr = `(async () => {
