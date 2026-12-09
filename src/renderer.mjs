@@ -62,6 +62,98 @@ function runCommandProcess(exe, args) {
   });
 }
 
+function captureCommandOutput(exe, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.on('data', (chunk) => { stdout += chunk.toString('utf8'); });
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+    child.once('error', (err) => reject(new Error(`Failed to run ${exe}: ${err.message}`)));
+    child.once('close', (code) => {
+      if (code === 0) resolve(`${stdout}\n${stderr}`);
+      else reject(new Error(`${exe} exited with code ${code}${stderr.trim() ? `:\n${stderr.trim()}` : ''}`));
+    });
+  });
+}
+
+export const QUALITY_PRESETS = Object.freeze({
+  draft: Object.freeze({ preset: 'ultrafast', crf: 28, audioBitrate: '128k' }),
+  standard: Object.freeze({ preset: 'medium', crf: 16, audioBitrate: '192k' }),
+  delivery: Object.freeze({ preset: 'slow', crf: 14, audioBitrate: '256k' }),
+});
+
+export const HARDWARE_ENCODERS = Object.freeze({
+  win32: Object.freeze(['h264_nvenc', 'h264_qsv', 'h264_amf']),
+  darwin: Object.freeze(['h264_videotoolbox']),
+  linux: Object.freeze(['h264_nvenc', 'h264_qsv', 'h264_vaapi']),
+});
+
+const HW_QUALITY_KNOBS = Object.freeze({
+  h264_nvenc: Object.freeze({ draft: Object.freeze(['p1', '24']), standard: Object.freeze(['p4', '19']), delivery: Object.freeze(['p7', '16']) }),
+  h264_qsv: Object.freeze({ draft: '26', standard: '20', delivery: '16' }),
+  h264_amf: Object.freeze({ draft: '26', standard: '20', delivery: '16' }),
+  h264_videotoolbox: Object.freeze({ draft: '50', standard: '65', delivery: '80' }),
+});
+
+function resolveQualityName(name) {
+  return typeof name === 'string' && Object.hasOwn(QUALITY_PRESETS, name) ? name : 'standard';
+}
+
+export function resolveQualityPreset(name) {
+  return QUALITY_PRESETS[resolveQualityName(name)];
+}
+
+export function parseAvailableEncoders(text) {
+  const names = new Set();
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const match = line.match(/^\s*[VAS][.A-Z]{5}\s+(\S+)/);
+    if (match) names.add(match[1]);
+  }
+  return names;
+}
+
+export function pickHardwareEncoder(available, platform = process.platform) {
+  if (!available) return null;
+  const names = available instanceof Set ? available : new Set(
+    Array.isArray(available) ? available : parseAvailableEncoders(String(available)),
+  );
+  return (HARDWARE_ENCODERS[platform] || []).find((name) => names.has(name)) || null;
+}
+
+export function resolveConcurrency(value, cpuCount = os.availableParallelism?.() || os.cpus().length) {
+  if (typeof value === 'string' && value.trim().toLowerCase() === 'auto') {
+    const cores = Number.isFinite(Number(cpuCount)) && Number(cpuCount) > 0 ? Number(cpuCount) : 4;
+    return Math.max(2, Math.min(6, Math.floor(cores / 2)));
+  }
+  if (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return Math.min(24, Math.max(1, Math.round(parsed)));
+  }
+  return 4;
+}
+
+export function buildVideoEncoderArgs({ encoder = 'libx264', qualityPreset = 'standard' } = {}) {
+  const preset = resolveQualityPreset(qualityPreset);
+  const qualityName = resolveQualityName(qualityPreset);
+  switch (encoder) {
+    case 'h264_nvenc': {
+      const [nvPreset, cq] = HW_QUALITY_KNOBS.h264_nvenc[qualityName];
+      return ['-c:v', 'h264_nvenc', '-preset', nvPreset, '-tune', 'hq', '-rc', 'vbr', '-cq', cq, '-b:v', '0'];
+    }
+    case 'h264_qsv':
+      return ['-c:v', 'h264_qsv', '-preset', 'veryfast', '-global_quality', HW_QUALITY_KNOBS.h264_qsv[qualityName]];
+    case 'h264_amf': {
+      const qp = HW_QUALITY_KNOBS.h264_amf[qualityName];
+      return ['-c:v', 'h264_amf', '-quality', 'balanced', '-rc', 'cqp', '-qp_i', qp, '-qp_p', qp];
+    }
+    case 'h264_videotoolbox':
+      return ['-c:v', 'h264_videotoolbox', '-q:v', HW_QUALITY_KNOBS.h264_videotoolbox[qualityName]];
+    default:
+      return ['-c:v', 'libx264', '-preset', preset.preset, '-crf', String(preset.crf), '-tune', 'animation'];
+  }
+}
+
 function measureLoudness(ffmpegBin, wavPath) {
   return new Promise((resolve) => {
     const child = spawn(ffmpegBin, [
@@ -214,8 +306,9 @@ async function renderStills({ createdPages, stills, outPath, totalDuration, onPr
   return { stillsDir, writtenFiles, totalBytes };
 }
 
-async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, totalDuration, wavPath, format, quality, workerCount, onProgress, width, height, captureWidth, captureHeight }) {
+async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, totalDuration, wavPath, format, quality, workerCount, onProgress, width, height, captureWidth, captureHeight, encoder = 'libx264', qualityPreset = 'standard' }) {
   const ffmpegBin = (await checkAudioTools())?.ffmpeg || 'ffmpeg';
+  const qualitySetting = resolveQualityPreset(qualityPreset);
   const imgFormat = format === 'png' ? 'png' : 'jpeg';
   const hasAudio = Boolean(wavPath && fs.existsSync(wavPath));
   const audioFilter = hasAudio && totalDuration >= 3 ? loudnormFilter(await measureLoudness(ffmpegBin, wavPath)) : null;
@@ -225,10 +318,11 @@ async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, tota
     '-framerate', String(finalFps), '-i', '-', ...(hasAudio ? ['-i', wavPath] : []),
     ...scaleFilter,
     ...(hasAudio ? ['-map', '0:v:0', '-map', '1:a:0'] : []),
-    '-c:v', 'libx264', '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709',
-    '-tune', 'animation', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p',
+    ...buildVideoEncoderArgs({ encoder, qualityPreset }),
+    ...(encoder === 'libx264' ? ['-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709'] : []),
+    '-pix_fmt', 'yuv420p',
     '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    ...(hasAudio ? ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000', ...(audioFilter ? ['-af', audioFilter] : []), '-shortest'] : []),
+    ...(hasAudio ? ['-c:a', 'aac', '-b:a', qualitySetting.audioBitrate, '-ar', '48000', ...(audioFilter ? ['-af', audioFilter] : []), '-shortest'] : []),
     '-movflags', '+faststart', absOutPath,
   ];
   const ffmpeg = spawn(ffmpegBin, ffmpegArgs, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
@@ -328,6 +422,7 @@ export async function renderVideo({
   enableVo = true, concurrency = 4, format = 'jpeg', quality = 100,
   gifPath = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
   srtPath = null, stills = [], onProgress, supersample = 1.25,
+  qualityPreset = 'standard', gpuEncoder = false, browserGpu = 'auto',
 } = {}) {
   if (!rawStoryboard && !storyboardPath) throw new Error('renderVideo requires either storyboardPath or rawStoryboard');
   const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
@@ -339,6 +434,7 @@ export async function renderVideo({
   let staticServer = null;
   let browser = null;
   const pages = [];
+  let videoEncoder = 'libx264';
 
   try {
     onProgress?.({ phase: 'audio', message: enableVo ? 'Synthesizing voiceover, BGM & beat energy...' : 'Synthesizing BGM & beat energy...' });
@@ -348,6 +444,14 @@ export async function renderVideo({
     const beatEnergy = Array.isArray(audioBundle?.beatEnergy) ? audioBundle.beatEnergy : [];
     const bpm = audioBundle?.bpm ?? 128;
     const voSummary = audioBundle?.voSummary ?? null;
+    if (gpuEncoder) {
+      const ffmpegBin = checkAudioTools()?.ffmpeg;
+      const available = ffmpegBin
+        ? parseAvailableEncoders(await captureCommandOutput(ffmpegBin, ['-hide_banner', '-encoders']))
+        : new Set();
+      videoEncoder = pickHardwareEncoder(available) || 'libx264';
+      if (videoEncoder === 'libx264') console.warn('No hardware H.264 encoder available, falling back to libx264');
+    }
 
     let finalSrtPath = null;
     if (srtPath) {
@@ -362,11 +466,12 @@ export async function renderVideo({
     const ss = isStillsMode ? 1 : Math.min(2, Math.max(1, Number(supersample) || 1));
     const captureWidth = Math.round(width * ss);
     const captureHeight = Math.round(height * ss);
-    const workerCount = Math.min(Math.max(1, Number.parseInt(String(concurrency || 1), 10) || 1), isStillsMode ? stills.length : totalFrames);
+    const requestedWorkers = resolveConcurrency(concurrency);
+    const workerCount = Math.min(requestedWorkers, isStillsMode ? stills.length : totalFrames);
 
     staticServer = await startStaticServer({ webDir: WEB_DIR, baseDir: finalPlan.baseDir });
     onProgress?.({ phase: 'browser', message: `Launching headless browser (${workerCount} page${workerCount > 1 ? 's' : ''})...` });
-    browser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width, height });
+    browser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width, height, browserGpu });
 
     const initPayloadJson = JSON.stringify({ plan: finalPlan, beatEnergy, bpm, assetBaseUrl: '/assets/', overrideStyle: style || null });
     const initExpr = `(async () => {
@@ -396,7 +501,7 @@ export async function renderVideo({
     const ffmpegBin = await renderMp4({
       createdPages, absOutPath, finalFps, totalFrames,
       totalDuration: finalPlan.totalDuration, wavPath, format, quality, workerCount, onProgress,
-      width, height, captureWidth, captureHeight,
+      width, height, captureWidth, captureHeight, encoder: videoEncoder, qualityPreset,
     });
 
     let finalGifPath = null;
