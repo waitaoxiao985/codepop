@@ -62,6 +62,40 @@ function runCommandProcess(exe, args) {
   });
 }
 
+function measureLoudness(ffmpegBin, wavPath) {
+  return new Promise((resolve) => {
+    const child = spawn(ffmpegBin, [
+      '-hide_banner', '-nostats', '-i', wavPath,
+      '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-',
+    ], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+    child.once('error', () => resolve(null));
+    child.once('close', (code) => {
+      if (code !== 0) return resolve(null);
+      const start = stderr.lastIndexOf('{');
+      const end = stderr.lastIndexOf('}');
+      if (start < 0 || end <= start) return resolve(null);
+      try {
+        const raw = JSON.parse(stderr.slice(start, end + 1));
+        const measured = {};
+        for (const key of ['input_i', 'input_tp', 'input_lra', 'input_thresh', 'target_offset']) {
+          if (!Number.isFinite(Number(raw?.[key]))) return resolve(null);
+          measured[key] = raw[key];
+        }
+        resolve(measured);
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+}
+
+function loudnormFilter(measured) {
+  if (!measured) return 'loudnorm=I=-14:TP=-1.5:LRA=11';
+  return `loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=${measured.input_i}:measured_TP=${measured.input_tp}:measured_LRA=${measured.input_lra}:measured_thresh=${measured.input_thresh}:offset=${measured.target_offset}:linear=false:print_format=summary`;
+}
+
 function formatSrtTimestamp(seconds) {
   const totalMs = Math.max(0, Math.round((Number.isFinite(seconds) ? seconds : 0) * 1000));
   const pad = (n, w = 2) => String(n).padStart(w, '0');
@@ -184,13 +218,15 @@ async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, tota
   const ffmpegBin = (await checkAudioTools())?.ffmpeg || 'ffmpeg';
   const imgFormat = format === 'png' ? 'png' : 'jpeg';
   const hasAudio = Boolean(wavPath && fs.existsSync(wavPath));
+  const audioFilter = hasAudio ? loudnormFilter(await measureLoudness(ffmpegBin, wavPath)) : null;
   const ffmpegArgs = [
     '-y', '-loglevel', 'error', '-f', 'image2pipe', '-vcodec', imgFormat === 'png' ? 'png' : 'mjpeg',
     '-framerate', String(finalFps), '-i', '-', ...(hasAudio ? ['-i', wavPath] : []),
     ...(hasAudio ? ['-map', '0:v:0', '-map', '1:a:0'] : []),
-    '-c:v', 'libx264', '-tune', 'animation', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709',
+    '-tune', 'animation', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p',
     '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-    ...(hasAudio ? ['-c:a', 'aac', '-b:a', '256k', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-shortest'] : []),
+    ...(hasAudio ? ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-af', audioFilter, '-shortest'] : []),
     '-movflags', '+faststart', absOutPath,
   ];
   const ffmpeg = spawn(ffmpegBin, ffmpegArgs, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });

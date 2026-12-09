@@ -5,6 +5,8 @@
 - [ ] 新增多流派示例分镜并同步文档与 `package.json` 版本号
 
 ## done
+- [x] 渲染质量优化：JPEG q100 + optimizeForSpeed、crf16/tune animation/bt709 VUI、两遍 loudnorm -14 LUFS + AAC 256k/48kHz（提交 `682fb77`）
+- [x] 精简中英 README（162→130 行）：保留视觉展示、竞品对比、JSON 示例与目录树，验证示例与本地链接均通过
 - [x] 完成 CodePop v1.0.0 初始发布（提交 `317eef8`）
 - [x] 验证运行环境与测试健康度：`codepop doctor`、`npm test`（18/18）、`npm run validate:examples`（3/3）均通过
 - [x] 初始化跨 Agent 记忆文件（`AGENTS.md`、`CLAUDE.md`、`CONTEXT.md`、`TASKS.md`、`HANDOFF.md`、`HOW-TO-USE.md`）
