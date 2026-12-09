@@ -385,14 +385,10 @@
           `padding:${px(12, u)}px ${px(18, u)}px;border-radius:${px(6, u)}px;border:${Math.max(1.5, px(2, u))}px solid ${pal.captionBorder};box-shadow:${pal.cardShadow};font-size:${termSize}px;font-weight:700;line-height:1.42;color:${pal.captionText};text-align:left;${spec.useGlow ? `text-shadow:0 0 8px ${pal.glowColor};` : ''}`, body, true);
       },
       pill(ctx) {
-        const { lt, speakStart, speakEnd, beat, u, pal, spec, theme, fontSize, posWrap, enterP, tokens } = ctx;
-        const spans = renderTokens(ctx, (i, spk, cur) => {
-          if (!cur) return spk ? `color:${pal.captionText};opacity:0.96;` : `color:${theme.muted};opacity:0.78;`;
-          const pop = 1 + Math.max(0, popScale(lt, lerp(speakStart, speakEnd, i / tokens.length)) - 0.85) * 0.42 + beat * 0.04;
-          return `background:${pal.captionHighlightBg};color:${pal.captionHighlightText};padding:${px(3, u)}px ${px(10, u)}px;border-radius:${px(12, u)}px;${spec.useGlow ? `box-shadow:0 6px 20px ${pal.glowColor};` : ''}transform:scale(${pop.toFixed(3)}) translateY(${px(-3, u)}px);`;
-        });
+        const { u, pal, spec, theme, fontSize, posWrap, enterP } = ctx;
+        const spans = renderTokens(ctx, () => `color:${pal.captionHighlightText};opacity:1;`);
         return capWrap(posWrap, pal, 'center', `transform:translate3d(0,${lerp(24 * u, 0, enterP).toFixed(1)}px,0) scale(${lerp(0.92, 1, enterP).toFixed(3)});opacity:${clamp(enterP * 1.5).toFixed(3)};font-family:${spec.fontDisplay};`,
-          `justify-content:center;padding:${px(14, u)}px ${px(24, u)}px;border-radius:${px(22, u)}px;border:1.5px solid ${pal.captionBorder};box-shadow:0 16px 40px ${theme.shadow};font-size:${fontSize}px;font-weight:900;line-height:1.38;text-align:center;`, spans);
+          `justify-content:center;padding:${px(14, u)}px ${px(24, u)}px;border-radius:${px(22, u)}px;border:1.5px solid ${pal.captionBorder};background:${pal.captionHighlightBg};box-shadow:0 16px 40px ${theme.shadow};font-size:${fontSize}px;font-weight:900;line-height:1.38;text-align:center;`, spans);
       },
     };
 
