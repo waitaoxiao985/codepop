@@ -20,8 +20,8 @@
 
 <table>
   <tr>
-    <td align="center" width="66%"><a href="https://github.com/waitaoxiao985/codepop/releases/download/v1.1.0/codepop-showcase-16x9.mp4"><img src="./assets/codepop-16x9-preview.gif" alt="CodePop 16:9 showcase" width="100%" /></a><br /><strong>16:9 Widescreen</strong> · <code>candy-pop</code> + <code>pop-128</code><br /><a href="https://github.com/waitaoxiao985/codepop/releases/download/v1.1.0/codepop-showcase-16x9.mp4">Download 1080p MP4</a></td>
-    <td align="center" width="34%"><a href="https://github.com/waitaoxiao985/codepop/releases/download/v1.1.0/agent-continue-codepop-9x16.mp4"><img src="./assets/agent-continue-9x16-preview.gif" alt="CodePop 9:16 Douyin showcase" width="230" /></a><br /><strong>9:16 Douyin / Reels</strong> · <code>cyber-neon</code><br /><a href="https://github.com/waitaoxiao985/codepop/releases/download/v1.1.0/agent-continue-codepop-9x16.mp4">Download 1080×1920 MP4</a></td>
+    <td align="center" width="66%"><a href="https://github.com/waitaoxiao985/codepop/releases/latest/download/codepop-showcase-16x9.mp4"><img src="./assets/codepop-16x9-preview.gif" alt="CodePop 16:9 showcase" width="100%" /></a><br /><strong>16:9 Widescreen</strong> · <code>candy-pop</code> + <code>pop-128</code><br /><a href="https://github.com/waitaoxiao985/codepop/releases/latest/download/codepop-showcase-16x9.mp4">Download 1080p MP4</a></td>
+    <td align="center" width="34%"><a href="https://github.com/waitaoxiao985/codepop/releases/latest/download/agent-continue-codepop-9x16.mp4"><img src="./assets/agent-continue-9x16-preview.gif" alt="CodePop 9:16 Douyin showcase" width="230" /></a><br /><strong>9:16 Douyin / Reels</strong> · <code>cyber-neon</code><br /><a href="https://github.com/waitaoxiao985/codepop/releases/latest/download/agent-continue-codepop-9x16.mp4">Download 1080×1920 MP4</a></td>
   </tr>
 </table>
 
