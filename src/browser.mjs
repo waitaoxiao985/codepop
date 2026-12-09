@@ -255,9 +255,9 @@ export class CdpBrowser {
         if (document.fonts?.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
       }, { timeoutMs });
     };
-    const screenshot = async ({ format = 'jpeg', quality = 94, timeoutMs = 30000 } = {}) => {
+    const screenshot = async ({ format = 'jpeg', quality = 94, optimizeForSpeed = true, timeoutMs = 30000 } = {}) => {
       const fmt = format === 'jpg' ? 'jpeg' : format;
-      const params = { format: fmt, fromSurface: true, ...(fmt === 'jpeg' || fmt === 'webp' ? { quality } : {}) };
+      const params = { format: fmt, fromSurface: true, ...(optimizeForSpeed ? { optimizeForSpeed: true } : {}), ...(fmt === 'jpeg' || fmt === 'webp' ? { quality } : {}) };
       return Buffer.from((await sendPage('Page.captureScreenshot', params, { timeoutMs })).data, 'base64');
     };
     const close = async () => {

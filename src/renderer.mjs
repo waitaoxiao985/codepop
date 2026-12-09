@@ -187,8 +187,11 @@ async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, tota
   const ffmpegArgs = [
     '-y', '-loglevel', 'error', '-f', 'image2pipe', '-vcodec', imgFormat === 'png' ? 'png' : 'mjpeg',
     '-framerate', String(finalFps), '-i', '-', ...(hasAudio ? ['-i', wavPath] : []),
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
-    ...(hasAudio ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : []), '-movflags', '+faststart', absOutPath,
+    ...(hasAudio ? ['-map', '0:v:0', '-map', '1:a:0'] : []),
+    '-c:v', 'libx264', '-tune', 'animation', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p',
+    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+    ...(hasAudio ? ['-c:a', 'aac', '-b:a', '256k', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-shortest'] : []),
+    '-movflags', '+faststart', absOutPath,
   ];
   const ffmpeg = spawn(ffmpegBin, ffmpegArgs, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
   let ffmpegStderr = '';
@@ -259,7 +262,7 @@ async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, tota
       const frameIndex = nextAssign++;
       if (frameIndex >= totalFrames) break;
       try {
-        const buf = await captureFrameAt(page, Math.min(frameIndex / finalFps, maxSeekTime), { format: imgFormat, quality });
+        const buf = await captureFrameAt(page, Math.min(frameIndex / finalFps, maxSeekTime), { format: imgFormat, quality, optimizeForSpeed: true });
         readyFrames.set(frameIndex, buf);
         wake(writerWaiters);
       } catch (err) {
@@ -284,7 +287,7 @@ async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, tota
 
 export async function renderVideo({
   storyboardPath, rawStoryboard, baseDir, outPath, aspect, fps, theme, style, bgm,
-  enableVo = true, concurrency = 4, format = 'jpeg', quality = 94,
+  enableVo = true, concurrency = 4, format = 'jpeg', quality = 100,
   gifPath = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
   srtPath = null, stills = [], onProgress,
 } = {}) {
