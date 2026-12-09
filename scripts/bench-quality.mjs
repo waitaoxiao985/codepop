@@ -119,6 +119,7 @@ const VARIANTS = [
   { name: 'concurrency-8', format: 'jpeg', quality: 100, concurrency: 8 },
   { name: 'supersample-1.5', format: 'jpeg', quality: 100, concurrency: 4, supersample: 1.5 },
   { name: 'supersample-1.25', format: 'jpeg', quality: 100, concurrency: 4, supersample: 1.25 },
+  { name: 'supersample-1.25-q90', format: 'jpeg', quality: 90, concurrency: 4, supersample: 1.25 },
 ];
 
 function parseSelectedVariants(argv) {
