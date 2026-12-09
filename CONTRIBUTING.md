@@ -35,6 +35,17 @@ Thanks for helping make **CodePop** faster, livelier, and easier for developers 
 2. Register the style name in `src/schema.mjs` (`VALID_BGMS`) and `bin/codepop.mjs` (`VALID_BGMS`).
 3. Verify stereo levels, 30 Hz `beatEnergy` envelope, and synthesis speed in `tests/schema-audio.test.mjs`.
 
+## Performance & Encoding
+
+`codepop render` exposes four performance switches. Keep the defaults unless you have a reason:
+
+- `--quality draft|standard|delivery` — `standard` is the default and must keep the current picture quality (`medium` / CRF 16). `draft` (`ultrafast` / CRF 28) is for iteration only; `delivery` (`slow` / CRF 14) is for final exports.
+- `--gpu` — encodes with NVENC / QSV / AMF / VideoToolbox and silently falls back to `libx264` when no hardware encoder is available, so the flag is always safe to pass.
+- `--browser-gpu auto|hardware|software` — `auto` (default) picks hardware on Windows/macOS and software on Linux/CI; a failed `hardware` launch falls back to `software`.
+- `--concurrency auto|1-24` — parallel frame capture; `auto` uses about half the CPU cores, clamped to 2–6. Use `codepop bench <storyboard> --frames 30 --concurrency 1,2,4,6` to measure per-frame capture time before raising it.
+
+If you touch encoding or capture parameters, run at least `npm test` (plus the full local verification list below when renderer code changes).
+
 ---
 
 ## Local Verification Before Opening a PR
