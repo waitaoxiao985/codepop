@@ -1,0 +1,200 @@
+{
+  "meta": {
+    "title": "How Deterministic Frame Rendering Works — 3B1B Chalk Explainer",
+    "aspect": "16:9",
+    "fps": 30,
+    "theme": "chalk-3b1b",
+    "bgm": "lofi-88",
+    "voice": "en-US-AndrewNeural",
+    "voiceRate": "+10%",
+    "showCaptions": true,
+    "showWaveform": true,
+    "showProgress": true,
+    "brand": "codepop · 3b1b"
+  },
+  "scenes": [
+    {
+      "id": "explainer-hook",
+      "type": "hook-burst",
+      "duration": 3.75,
+      "transition": "none",
+      "sfx": ["whoosh", { "time": 0.4, "type": "ding", "gain": 0.75 }],
+      "voiceover": "Why do screen recorders stutter and drop frames, while pure math renders silky sixty-FPS video every time?",
+      "caption": "Why screen recorders stutter — and how pure math fixes it",
+      "props": {
+        "badge": "CHALKBOARD EXPLAINER",
+        "headline": "DETERMINISTIC MOTION BY MATH",
+        "subheadline": "Frame(i) = PureFunction(i / fps) — zero wall-clock drift",
+        "stickers": ["📐", "⚡", "🎯", "✨"]
+      }
+    },
+    {
+      "id": "pure-function-flow",
+      "type": "vector-flow",
+      "duration": 5.0,
+      "transition": "wipe-slide",
+      "sfx": ["pop", { "time": 2.0, "type": "sparkle", "gain": 0.75 }],
+      "voiceover": "Instead of racing the system clock, every frame index maps cleanly to a timestamp, springs evaluate analytically, and headless Chrome captures each pixel.",
+      "caption": "Frame index -> timeSec -> Spring x(t) -> CDP -> ffmpeg pipe",
+      "props": {
+        "badge": "PURE PIPELINE",
+        "title": "THE DETERMINISTIC RENDER GRAPH",
+        "subtitle": "Every frame is independent, repeatable, and parallelizable",
+        "nodes": [
+          {
+            "id": "clock",
+            "label": "t = frame / fps",
+            "sub": "Exact rational time",
+            "icon": "bolt",
+            "color": "#58C4DD"
+          },
+          {
+            "id": "spring",
+            "label": "Spring Physics",
+            "sub": "Closed-form x(t)",
+            "icon": "sparkle",
+            "color": "#F4D03F"
+          },
+          {
+            "id": "scene",
+            "label": "DOM + SVG + FX",
+            "sub": "Seeded PRNG only",
+            "icon": "code",
+            "color": "#83C167"
+          },
+          {
+            "id": "cdp",
+            "label": "CDP Capture",
+            "sub": "Isolated windows",
+            "icon": "video",
+            "color": "#C78DFF"
+          },
+          {
+            "id": "mux",
+            "label": "ffmpeg Pipe",
+            "sub": "Ordered H.264 stream",
+            "icon": "rocket",
+            "color": "#FC6255"
+          }
+        ],
+        "edges": [
+          { "from": "clock", "to": "spring", "label": "seek(t)" },
+          { "from": "spring", "to": "scene", "label": "state" },
+          { "from": "scene", "to": "cdp", "label": "paint" },
+          { "from": "cdp", "to": "mux", "label": "buffer" }
+        ]
+      }
+    },
+    {
+      "id": "clock-vs-pure-diff",
+      "type": "code-diff",
+      "duration": 5.25,
+      "transition": "pop-zoom",
+      "sfx": ["click", { "time": 2.3, "type": "sparkle", "gain": 0.8 }],
+      "voiceover": "Replace stateful timers and random jitter with a closed-form damped spring and a seeded generator. Now frame one hundred looks identical on every machine.",
+      "caption": "Swap stateful timers for pure closed-form spring(t) math",
+      "props": {
+        "badge": "CODE REFACTOR",
+        "title": "FLAKY TIMERS VS PURE FUNCTION",
+        "filename": "motion.mjs",
+        "lang": "JS",
+        "beforeLines": [
+          "let x = 0;",
+          "setInterval(() => { x += 4 * Math.random(); }, 16);",
+          "// Jitters under CPU load & breaks parallel capture!"
+        ],
+        "afterLines": [
+          "export function frameState(timeSec, seed) {",
+          "  const x = spring(timeSec, { stiffness: 240, damping: 16 });",
+          "  return { x, drift: seededRandom(seed) * 12 };",
+          "}"
+        ],
+        "summary": "Identical Frame On Every CPU · Zero Drift"
+      }
+    },
+    {
+      "id": "perf-metrics",
+      "type": "counter-surge",
+      "duration": 4.5,
+      "transition": "wipe-slide",
+      "sfx": ["boing", { "time": 1.6, "type": "ding", "gain": 0.8 }],
+      "voiceover": "Because frames share zero mutable state, four isolated browser windows render in parallel with zero dropped frames and thirty-hertz beat sync.",
+      "caption": "0 dropped frames · 4x parallel CDP · locked 60fps · 30Hz sync",
+      "props": {
+        "badge": "PARALLEL SCALING",
+        "title": "MEASURED RENDER CHARACTERISTICS",
+        "metrics": [
+          { "value": 0, "suffix": "", "label": "Dropped Frames" },
+          { "value": 4, "suffix": "x", "label": "Parallel Windows" },
+          { "value": 60, "suffix": "fps", "label": "Locked Output" },
+          { "value": 30, "suffix": "Hz", "label": "Beat Envelope" }
+        ],
+        "bars": [25, 48, 70, 86, 95, 100],
+        "tags": ["Closed-Form Springs", "Ordered Frame Queue", "Offline CDP"]
+      }
+    },
+    {
+      "id": "pipeline-steps",
+      "type": "timeline-steps",
+      "duration": 4.75,
+      "transition": "pop-zoom",
+      "sfx": ["pop", { "time": 2.4, "type": "sparkle", "gain": 0.8 }],
+      "voiceover": "First synthesize audio and reflow durations, next seek each frame deterministically, then capture lossless buffers, and finally mux crisp video with subtitles.",
+      "caption": "Audio Reflow -> Seek(t) -> Parallel Capture -> Mux MP4 + SRT",
+      "props": {
+        "badge": "EXECUTION ORDER",
+        "title": "FOUR STAGES TO PERFECT SYNC",
+        "subtitle": "Audio leads, visuals lock tightly to the final timeline",
+        "steps": [
+          {
+            "step": "01",
+            "title": "Audio First",
+            "desc": "Reflow scenes to trimmed VO & extract beats",
+            "icon": "music",
+            "accent": "#58C4DD"
+          },
+          {
+            "step": "02",
+            "title": "Seek(t)",
+            "desc": "Evaluate springs, SVG strokes & canvas FX",
+            "icon": "sparkle",
+            "accent": "#F4D03F"
+          },
+          {
+            "step": "03",
+            "title": "Capture",
+            "desc": "Dedicated CDP windows avoid tab throttling",
+            "icon": "bolt",
+            "accent": "#83C167"
+          },
+          {
+            "step": "04",
+            "title": "Mux Stream",
+            "desc": "Pipe ordered frames into H.264 + AAC + SRT",
+            "icon": "video",
+            "accent": "#FC6255"
+          }
+        ]
+      }
+    },
+    {
+      "id": "explainer-outro",
+      "type": "cta-finale",
+      "duration": 3.75,
+      "transition": "flash-drop",
+      "sfx": ["sparkle", { "time": 0.9, "type": "ding", "gain": 0.8 }],
+      "voiceover": "Write math, architecture diagrams, and code diffs in plain JSON — and render 3B1B-style explainers with CodePop!",
+      "caption": "Render 3B1B-style technical explainers with CodePop!",
+      "props": {
+        "badge": "TRY THIS TEMPLATE",
+        "logo": "sparkle",
+        "title": "CodePop · Chalk 3B1B",
+        "subtitle": "Turn algorithms & architecture into living chalkboards",
+        "command": "codepop render examples/code-explainer-3b1b.json --theme chalk-3b1b",
+        "badges": ["chalk-3b1b Theme", "lofi-88 Beats", "100% Deterministic"],
+        "repo": "github.com/waitaoxiao985/codepop",
+        "cta": "Preview in Studio · Build Your Explainer"
+      }
+    }
+  ]
+}

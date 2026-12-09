@@ -1,0 +1,62 @@
+{
+  "name": "codepop",
+  "version": "1.0.0",
+  "description": "Zero-dependency kinetic motion-graphics video engine for turning any code repository or JSON storyboard into lively 9:16 & 16:9 videos with procedural beats, voiceover-first auto-timing, and a live browser Studio.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "codepop": "./bin/codepop.mjs"
+  },
+  "exports": {
+    "./schema": "./src/schema.mjs",
+    "./renderer": "./src/renderer.mjs",
+    "./studio": "./src/studio.mjs",
+    "./browser": "./src/browser.mjs",
+    "./from-repo": "./src/from-repo.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "skills/",
+    "examples/",
+    "assets/",
+    "README.md",
+    "README.zh-CN.md",
+    "CONTRIBUTING.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "doctor": "node bin/codepop.mjs doctor",
+    "demo:doctor": "node bin/codepop.mjs doctor",
+    "preview:demo": "node bin/codepop.mjs preview examples/agent-continue-douyin.json --audio",
+    "validate:examples": "node bin/codepop.mjs validate examples/agent-continue-douyin.json && node bin/codepop.mjs validate examples/codepop-showcase.json && node bin/codepop.mjs validate examples/code-explainer-3b1b.json"
+  },
+  "keywords": [
+    "video-generator",
+    "motion-graphics",
+    "programmatic-video",
+    "cdp",
+    "remotion-alternative",
+    "manim",
+    "motion-canvas",
+    "douyin",
+    "reels",
+    "shorts",
+    "agent-skills",
+    "zero-dependencies",
+    "storyboard"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/waitaoxiao985/codepop.git"
+  },
+  "homepage": "https://github.com/waitaoxiao985/codepop#readme",
+  "bugs": {
+    "url": "https://github.com/waitaoxiao985/codepop/issues"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {}
+}

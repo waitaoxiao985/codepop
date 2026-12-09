@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodePop Player</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090B0F;
+      font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+      user-select: none;
+    }
+    body.fit-mode {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #07090E;
+    }
+    #stage-wrap {
+      position: relative;
+      flex: 0 0 auto;
+      flex-shrink: 0;
+      transform-origin: center center;
+      overflow: hidden;
+    }
+    body.fit-mode #stage-wrap {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+    }
+    #stage {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #120C28;
+    }
+    #bg-layer,
+    #scene-layer,
+    #fx-canvas,
+    #hud-layer,
+    #caption-layer,
+    #transition-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #bg-layer { z-index: 1; pointer-events: none; }
+    #scene-layer { z-index: 2; }
+    #fx-canvas { z-index: 3; pointer-events: none; display: block; }
+    #caption-layer { z-index: 4; pointer-events: none; }
+    #hud-layer { z-index: 5; pointer-events: none; }
+    #transition-layer { z-index: 6; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <div id="stage">
+      <div id="bg-layer"></div>
+      <div id="scene-layer"></div>
+      <canvas id="fx-canvas"></canvas>
+      <div id="caption-layer"></div>
+      <div id="hud-layer"></div>
+      <div id="transition-layer"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { getTheme } from './themes.mjs';
+    import {
+      clamp,
+      lerp,
+      remap,
+      easeOutCubic,
+      easeInOutCubic,
+      spring,
+      popScale,
+      floatWave,
+      wiggle,
+      seededRandom,
+    } from './spring.mjs';
+    import { renderScene, getSafeFrame, escapeHtml } from './scenes.mjs';
+
+    const ASPECT_PRESETS = {
+      '9:16': { width: 1080, height: 1920 },
+      '16:9': { width: 1920, height: 1080 },
+      '1:1': { width: 1080, height: 1080 },
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const isFitMode = params.get('fit') === '1';
+    if (isFitMode) {
+      document.body.classList.add('fit-mode');
+    }
+
+    const stageWrap = document.getElementById('stage-wrap');
+    const stageEl = document.getElementById('stage');
+    const bgLayer = document.getElementById('bg-layer');
+    const sceneLayer = document.getElementById('scene-layer');
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    const captionLayer = document.getElementById('caption-layer');
+    const hudLayer = document.getElementById('hud-layer');
+    const transitionLayer = document.getElementById('transition-layer');
+
+    const state = {
+      plan: null,
+      beatEnergy: [],
+      bpm: 124,
+      assetBaseUrl: '/assets/',
+      assets: {},
+      overrideTheme: null,
+      overrideAspect: null,
+      lastTime: 0,
+      width: 1080,
+      height: 1920,
+      fps: 60,
+      totalDuration: 0,
+    };
+
+    function updateStageDimensions() {
+      const meta = (state.plan && state.plan.meta) || {};
+      let w = Number(meta.width) || 1080;
+      let h = Number(meta.height) || 1920;
+      if (state.overrideAspect && ASPECT_PRESETS[state.overrideAspect]) {
+        w = ASPECT_PRESETS[state.overrideAspect].width;
+        h = ASPECT_PRESETS[state.overrideAspect].height;
+      }
+      state.width = w;
+      state.height = h;
+      state.fps = Number(meta.fps) || 60;
+
+      stageEl.style.width = `${w}px`;
+      stageEl.style.height = `${h}px`;
+      stageWrap.style.width = `${w}px`;
+      stageWrap.style.height = `${h}px`;
+      if (fxCanvas.width !== w || fxCanvas.height !== h) {
+        fxCanvas.width = w;
+        fxCanvas.height = h;
+      }
+      applyFitScale();
+    }
+
+    function applyFitScale() {
+      if (!isFitMode) {
+        stageWrap.style.transform = '';
+        return;
+      }
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      const scale = Math.min(vw / state.width, vh / state.height);
+      stageWrap.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(5)})`;
+    }
+
+    window.addEventListener('resize', applyFitScale);
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(applyFitScale).observe(document.documentElement);
+    }
+
+    function collectImagePaths(obj, out = new Set()) {
+      if (!obj || typeof obj !== 'object') return out;
+      if (Array.isArray(obj)) {
+        for (const item of obj) collectImagePaths(item, out);
+        return out;
+      }
+      for (const [k, v] of Object.entries(obj)) {
+        if (typeof v === 'string') {
+          const isImgKey = /^(image|src|media|avatarImage|logoImage|poster|thumb)$/i.test(k);
+          const isImgExt = /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(v);
+          if ((isImgKey || isImgExt) && v.trim()) {
+            out.add(v.trim());
+          }
+        } else if (v && typeof v === 'object') {
+          collectImagePaths(v, out);
+        }
+      }
+      return out;
+    }
+
+    function buildAssetCandidates(rawPath, assetBaseUrl) {
+      if (/^(https?:|data:|blob:|\/)/i.test(rawPath)) {
+        return [rawPath];
+      }
+      const base = (assetBaseUrl || '/assets/').replace(/\/+$/, '');
+      const clean = rawPath.replace(/^\.?\//, '');
+      const candidates = [`${base}/${clean}`];
+      if (base.endsWith('/assets') && clean.startsWith('assets/')) {
+        candidates.push(`${base}/${clean.slice(7)}`);
+      } else if (!clean.startsWith('assets/')) {
+        candidates.push(`${base}/assets/${clean}`);
+      }
+      return [...new Set(candidates)];
+    }
+
+    function loadSingleImage(url, timeoutMs = 4500) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        let settled = false;
+        let decodeTimer = 0;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (decodeTimer) clearTimeout(decodeTimer);
+          resolve(ok ? url : null);
+        };
+        const timer = setTimeout(() => finish(false), timeoutMs);
+        img.onload = () => {
+          if (typeof img.decode === 'function') {
+            Promise.race([
+              img.decode().catch(() => {}),
+              new Promise((r) => {
+                decodeTimer = setTimeout(r, 600);
+              }),
+            ]).then(() => finish(true));
+          } else {
+            finish(true);
+          }
+        };
+        img.onerror = () => finish(false);
+        img.src = url;
+      });
+    }
+
+    async function preloadAllAssets(plan, assetBaseUrl) {
+      const map = { __baseUrl: assetBaseUrl || '/assets/' };
+      const paths = new Set();
+      for (const sc of (plan && plan.scenes) || []) {
+        collectImagePaths(sc.props, paths);
+      }
+      await Promise.all(
+        [...paths].map(async (rawPath) => {
+          const candidates = buildAssetCandidates(rawPath, assetBaseUrl);
+          for (const url of candidates) {
+            const loaded = await loadSingleImage(url);
+            if (loaded) {
+              map[rawPath] = loaded;
+              return;
+            }
+          }
+          map[rawPath] = candidates[0];
+        })
+      );
+      return map;
+    }
+
+    function sampleBeatEnergy(timeSec) {
+      const arr = state.beatEnergy;
+      if (Array.isArray(arr) && arr.length > 0) {
+        const pos = clamp(timeSec * 30, 0, arr.length - 1);
+        const i0 = Math.floor(pos);
+        const i1 = Math.min(arr.length - 1, i0 + 1);
+        const frac = pos - i0;
+        const val = lerp(Number(arr[i0]) || 0, Number(arr[i1]) || 0, frac);
+        return clamp(val, 0, 1);
+      }
+      // Deterministic musical pulse fallback when no beatEnergy array is provided
+      const bps = (state.bpm || 124) / 60;
+      const beatPhase = (timeSec * bps) % 1;
+      const kick = Math.pow(Math.max(0, 1 - beatPhase * 2.6), 2.2);
+      const sub = 0.22 * (0.5 + 0.5 * Math.sin(timeSec * bps * Math.PI * 2));
+      return clamp(kick * 0.85 + sub, 0, 1);
+    }
+
+    function findActiveScene(timeSec) {
+      const scenes = (state.plan && state.plan.scenes) || [];
+      if (!scenes.length) {
+        return {
+          scene: { id: 'empty', type: 'hook-burst', start: 0, end: 3, duration: 3, props: {} },
+          index: 0,
+          lt: 0,
+          duration: 3,
+          progress: 0,
+        };
+      }
+      let idx = scenes.length - 1;
+      for (let i = 0; i < scenes.length; i += 1) {
+        const s = scenes[i];
+        const end = s.end !== undefined ? s.end : (s.start || 0) + (s.duration || 3);
+        if (timeSec < end || i === scenes.length - 1) {
+          idx = i;
+          break;
+        }
+      }
+      const scene = scenes[idx];
+      const start = Number(scene.start) || 0;
+      const duration = Math.max(0.1, Number(scene.duration) || ((Number(scene.end) || start + 3) - start));
+      const lt = clamp(timeSec - start, 0, duration);
+      return {
+        scene,
+        index: idx,
+        lt,
+        duration,
+        progress: clamp(lt / duration, 0, 1),
+      };
+    }
+
+    function renderAmbientBackground(timeSec, beat, theme, width, height) {
+      const gridShiftX = (timeSec * 22) % 72;
+      const gridShiftY = (timeSec * 16) % 72;
+
+      const orb1X = 18 + Math.sin(timeSec * 0.45) * 14;
+      const orb1Y = 20 + Math.cos(timeSec * 0.38) * 12;
+      const orb2X = 82 + Math.cos(timeSec * 0.42 + 1.2) * 14;
+      const orb2Y = 72 + Math.sin(timeSec * 0.36 + 0.8) * 14;
+      const orb3X = 50 + Math.sin(timeSec * 0.52 + 2.4) * 20;
+      const orb3Y = 48 + Math.cos(timeSec * 0.48 + 1.9) * 16;
+
+      const orbScale = (1 + beat * 0.16).toFixed(3);
+      const orbOpacity = theme.isLight ? 0.24 : 0.36 + beat * 0.14;
+      const rMain = Math.round(Math.max(width, height) * 0.44);
+
+      bgLayer.innerHTML = `
+        <div style="position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0%, ${theme.bgAlt} 0%, ${theme.bg} 74%);"></div>
+        <div style="position:absolute;left:${orb1X.toFixed(1)}%;top:${orb1Y.toFixed(1)}%;width:${rMain}px;height:${rMain}px;border-radius:50%;transform:translate(-50%,-50%) scale(${orbScale});background:radial-gradient(circle, ${theme.accent} 0%, transparent 68%);opacity:${orbOpacity.toFixed(3)};filter:blur(36px);"></div>
+        <div style="position:absolute;left:${orb2X.toFixed(1)}%;top:${orb2Y.toFixed(1)}%;width:${Math.round(rMain * 0.92)}px;height:${Math.round(rMain * 0.92)}px;border-radius:50%;transform:translate(-50%,-50%) scale(${orbScale});background:radial-gradient(circle, ${theme.accent2} 0%, transparent 68%);opacity:${(orbOpacity * 0.88).toFixed(3)};filter:blur(42px);"></div>
+        <div style="position:absolute;left:${orb3X.toFixed(1)}%;top:${orb3Y.toFixed(1)}%;width:${Math.round(rMain * 0.78)}px;height:${Math.round(rMain * 0.78)}px;border-radius:50%;transform:translate(-50%,-50%) scale(${(1 + beat * 0.12).toFixed(3)});background:radial-gradient(circle, ${theme.accent3} 0%, transparent 70%);opacity:${(orbOpacity * 0.65).toFixed(3)};filter:blur(46px);"></div>
+        <div style="position:absolute;inset:-72px;background-image:linear-gradient(${theme.grid} 1.5px, transparent 1.5px), linear-gradient(90deg, ${theme.grid} 1.5px, transparent 1.5px);background-size:72px 72px;transform:translate3d(${gridShiftX.toFixed(1)}px,${gridShiftY.toFixed(1)}px,0);opacity:${theme.isLight ? 0.85 : 0.78};"></div>
+        <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 48%, transparent 52%, ${theme.isLight ? 'rgba(15,23,42,0.08)' : 'rgba(0,0,0,0.44)'} 100%);"></div>
+      `;
+    }
+
+    function applySceneTransition(scene, index, lt, duration, theme) {
+      const tr = index === 0 ? 'pop-zoom' : String(scene.transition || 'pop-zoom').toLowerCase();
+      const enterDur = tr === 'none' ? 0 : 0.28;
+      const exitDur = 0.1;
+
+      let transform = '';
+      let filter = '';
+      let opacity = 1;
+      let overlayHtml = '';
+
+      if (tr !== 'none' && lt < enterDur) {
+        const u = clamp(lt / enterDur, 0, 1);
+        if (tr === 'pop-zoom') {
+          const sp = spring(lt, { stiffness: 360, damping: 18 });
+          const sc = lerp(index === 0 ? 0.9 : 1.15, 1, sp);
+          transform = `scale(${sc.toFixed(4)})`;
+          opacity = clamp(u * 2.4, 0.2, 1);
+          if (index > 0 && u < 0.65) {
+            const flashOp = (1 - u / 0.65) * 0.24;
+            overlayHtml = `<div style="position:absolute;inset:0;background:radial-gradient(circle, ${theme.accent2}, transparent 72%);opacity:${flashOp.toFixed(3)};"></div>`;
+          }
+        } else if (tr === 'glitch') {
+          const jitterX = (seededRandom(Math.floor(lt * 60) + index * 31) - 0.5) * 34 * (1 - u);
+          const jitterY = (seededRandom(Math.floor(lt * 60) + index * 97 + 7) - 0.5) * 14 * (1 - u);
+          const split = (1 - u) * 12;
+          transform = `translate3d(${jitterX.toFixed(1)}px,${jitterY.toFixed(1)}px,0) skewX(${((1 - u) * (Math.floor(lt * 45) % 2 === 0 ? 4 : -4)).toFixed(1)}deg)`;
+          filter = `drop-shadow(${split.toFixed(1)}px 0 0 rgba(255,40,120,0.75)) drop-shadow(${(-split).toFixed(1)}px 0 0 rgba(45,235,255,0.75))`;
+          overlayHtml = `
+            <div style="position:absolute;inset:0;background:repeating-linear-gradient(180deg, rgba(255,255,255,${((1 - u) * 0.12).toFixed(3)}) 0 4px, transparent 4px 12px);"></div>
+          `;
+        } else if (tr === 'flash-drop') {
+          const sp = spring(lt, { stiffness: 420, damping: 16 });
+          const dropY = lerp(-70, 0, sp);
+          const shakeX = Math.sin(lt * 85) * 10 * Math.exp(-lt * 14);
+          const sc = lerp(1.12, 1, sp);
+          transform = `translate3d(${shakeX.toFixed(1)}px,${dropY.toFixed(1)}px,0) scale(${sc.toFixed(4)})`;
+          const flashOp = Math.pow(1 - u, 1.8) * 0.72;
+          overlayHtml = `<div style="position:absolute;inset:0;background:linear-gradient(135deg, #FFFFFF, ${theme.accent2});opacity:${flashOp.toFixed(3)};"></div>`;
+        } else if (tr === 'wipe-slide') {
+          const ease = easeOutCubic(u);
+          const slideX = lerp(state.width * 0.24, 0, ease);
+          const edgeX = lerp(0, 108, ease);
+          transform = `translate3d(${slideX.toFixed(1)}px,0,0)`;
+          opacity = clamp(u * 1.9, 0.15, 1);
+          overlayHtml = `<div style="position:absolute;top:0;bottom:0;left:${edgeX.toFixed(1)}%;width:14px;background:linear-gradient(180deg,${theme.accent},${theme.accent2},${theme.accent3});box-shadow:0 0 36px ${theme.accent2};opacity:${(1 - u).toFixed(3)};"></div>`;
+        }
+      } else if (tr !== 'none' && duration - lt < exitDur && index < ((state.plan.scenes || []).length - 1)) {
+        const outU = clamp((duration - lt) / exitDur, 0, 1);
+        transform = `scale(${lerp(0.975, 1, outU).toFixed(4)})`;
+        opacity = lerp(0.86, 1, outU);
+      }
+
+      sceneLayer.style.transform = transform;
+      sceneLayer.style.filter = filter;
+      sceneLayer.style.opacity = opacity.toFixed(3);
+      transitionLayer.innerHTML = overlayHtml;
+    }
+
+    function tokenizeCaption(text) {
+      const clean = String(text || '').trim();
+      if (!clean) return [];
+      const hasCjk = /[\u3400-\u9FFF\uF900-\uFAFF]/.test(clean);
+      if (!hasCjk) {
+        return clean.split(/\s+/).filter(Boolean);
+      }
+      // Group CJK into natural 2-4 char karaoke beats while keeping English words & numbers whole
+      return (
+        clean.match(
+          /[A-Za-z0-9_/+%#.-]+|[\u3400-\u9FFF\uF900-\uFAFF]{1,3}[，。！？、：；,.!?]?|[，。！？、：；,.!?]+|[^\s]/g
+        ) || [clean]
+      );
+    }
+
+    function renderKaraokeCaption(scene, lt, duration, beat, theme, safe) {
+      const meta = (state.plan && state.plan.meta) || {};
+      if (meta.showCaptions === false || !scene.caption || !String(scene.caption).trim()) {
+        captionLayer.innerHTML = '';
+        return;
+      }
+      const tokens = tokenizeCaption(scene.caption);
+      if (!tokens.length) {
+        captionLayer.innerHTML = '';
+        return;
+      }
+
+      const u = safe.u;
+      const enterP = spring(lt, { stiffness: 300, damping: 18, delay: 0.04 });
+      const speakStart = 0.1;
+      const speakEnd = Math.max(speakStart + 0.3, duration - 0.18);
+      const speakProg = clamp((lt - speakStart) / (speakEnd - speakStart), 0, 1);
+      const activeIdx = Math.min(tokens.length - 1, Math.floor(speakProg * tokens.length));
+
+      const isCjk = /[\u3400-\u9FFF\uF900-\uFAFF]/.test(scene.caption);
+      const fontSize = Math.round((safe.isPortrait ? 33 : 30) * u);
+
+      const spans = tokens
+        .map((tok, i) => {
+          const isCurrent = i === activeIdx && lt >= speakStart;
+          const isSpoken = i < activeIdx && lt >= speakStart;
+          const wordStart = lerp(speakStart, speakEnd, i / tokens.length);
+          const pop = isCurrent ? 1 + Math.max(0, popScale(lt, wordStart) - 0.85) * 0.42 + beat * 0.04 : 1;
+          const style = isCurrent
+            ? `background:linear-gradient(135deg,${theme.accent},${theme.accent2});color:#090B12;padding:${Math.round(3 * u)}px ${Math.round(10 * u)}px;border-radius:${Math.round(12 * u)}px;box-shadow:0 6px 20px ${theme.glow};transform:scale(${pop.toFixed(3)}) translateY(${Math.round(-3 * u)}px);`
+            : isSpoken
+              ? `color:${theme.text};opacity:0.96;`
+              : `color:${theme.muted};opacity:0.78;`;
+          return `<span style="display:inline-block;${style}margin:${isCjk ? `0 ${Math.round(2 * u)}px` : `0 ${Math.round(5 * u)}px`};">${escapeHtml(tok)}</span>`;
+        })
+        .join('');
+
+      const bgCard = theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(9,12,20,0.82)';
+      const borderCol = theme.isLight ? 'rgba(17,24,39,0.12)' : 'rgba(255,255,255,0.18)';
+
+      captionLayer.innerHTML = `
+        <div style="position:absolute;top:${safe.captionTop}px;left:${safe.captionLeft}px;right:${safe.captionRight}px;display:flex;justify-content:center;transform:translate3d(0,${lerp(24 * u, 0, enterP).toFixed(1)}px,0) scale(${lerp(0.92, 1, enterP).toFixed(3)});opacity:${clamp(enterP * 1.5).toFixed(3)};">
+          <div style="display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;padding:${Math.round(14 * u)}px ${Math.round(24 * u)}px;border-radius:${Math.round(22 * u)}px;background:${bgCard};border:1.5px solid ${borderCol};box-shadow:0 16px 40px ${theme.shadow};font-size:${fontSize}px;font-weight:900;line-height:1.38;text-align:center;max-width:100%;">
+            ${spans}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHud(timeSec, activeInfo, beat, theme, safe) {
+      const meta = (state.plan && state.plan.meta) || {};
+      if (meta.showProgress === false) {
+        hudLayer.innerHTML = '';
+        return;
+      }
+
+      const u = safe.u;
+      const total = Math.max(0.1, state.totalDuration || 1);
+      const pct = clamp((timeSec / total) * 100, 0, 100);
+      const scenes = (state.plan && state.plan.scenes) || [];
+      const brand = meta.brand || meta.title || 'CodePop';
+
+      const ticks = scenes
+        .slice(1)
+        .map((sc) => {
+          const leftPct = clamp(((Number(sc.start) || 0) / total) * 100, 1, 99);
+          return `<span style="position:absolute;left:${leftPct.toFixed(2)}%;top:-2px;bottom:-2px;width:3px;border-radius:2px;background:${theme.isLight ? 'rgba(17,24,39,0.28)' : 'rgba(255,255,255,0.38)'};"></span>`;
+        })
+        .join('');
+
+      const barTop = Math.round((safe.isPortrait ? 20 : 18) * u);
+      const sidePad = Math.round((safe.isPortrait ? 40 : 48) * u);
+
+      hudLayer.innerHTML = `
+        <div style="position:absolute;top:${barTop}px;left:${sidePad}px;right:${sidePad}px;height:${Math.round(8 * u)}px;border-radius:999px;background:${theme.isLight ? 'rgba(17,24,39,0.12)' : 'rgba(255,255,255,0.14)'};overflow:visible;">
+          <div style="height:100%;width:${pct.toFixed(2)}%;border-radius:999px;background:linear-gradient(90deg,${theme.accent},${theme.accent2},${theme.accent3});box-shadow:0 0 16px ${theme.accent2};"></div>
+          ${ticks}
+        </div>
+        <div style="position:absolute;top:${Math.round(barTop + 20 * u)}px;left:${sidePad}px;display:inline-flex;align-items:center;gap:${Math.round(8 * u)}px;padding:${Math.round(6 * u)}px ${Math.round(14 * u)}px;border-radius:999px;background:${theme.isLight ? 'rgba(255,255,255,0.75)' : 'rgba(10,14,24,0.58)'};border:1px solid ${theme.border};font-size:${Math.round(18 * u)}px;font-weight:800;color:${theme.muted};letter-spacing:0.04em;">
+          <span style="width:${Math.round(9 * u)}px;height:${Math.round(9 * u)}px;border-radius:50%;background:${theme.accent};transform:scale(${(1 + beat * 0.35).toFixed(2)});box-shadow:0 0 10px ${theme.accent};"></span>
+          <span>${escapeHtml(brand)}</span>
+        </div>
+      `;
+    }
+
+    // -----------------------------------------------------------------------
+    // Deterministic Canvas FX: Particles + Beat Spectrum + Shockwaves + Confetti
+    // -----------------------------------------------------------------------
+    function drawConfettiBurst(ctx2d, dt, originX, originY, count, seedBase, colors, width, height) {
+      if (dt < 0 || dt > 3.2) return;
+      const g = height * 0.42;
+      for (let i = 0; i < count; i += 1) {
+        const r1 = seededRandom(seedBase + i * 13.7);
+        const r2 = seededRandom(seedBase + i * 29.3 + 5);
+        const r3 = seededRandom(seedBase + i * 47.1 + 11);
+        const r4 = seededRandom(seedBase + i * 71.9 + 19);
+
+        const angle = lerp(-Math.PI * 0.92, -Math.PI * 0.08, r1);
+        const speed = lerp(width * 0.24, width * 0.82, r2);
+        const vx = Math.cos(angle) * speed * (0.85 + r3 * 0.4);
+        const vy = Math.sin(angle) * speed * 1.15;
+
+        const drag = 1 - Math.exp(-dt * 1.55);
+        const x = originX + vx * (drag / 1.55) + Math.sin(dt * 4.5 + r4 * 12) * 18 * dt;
+        const y = originY + vy * (drag / 1.55) + 0.5 * g * dt * dt;
+        const alpha = clamp(1 - remap(dt, 2.0, 3.1, 0, 1), 0, 1);
+        if (alpha <= 0.01 || y > height + 40) continue;
+
+        const size = lerp(9, 19, r3) * (Math.min(width, height) / 1080);
+        const rot = r4 * Math.PI * 2 + dt * lerp(-9, 9, r1);
+        const flutter = 0.35 + 0.65 * Math.abs(Math.cos(dt * 8 + r2 * 10));
+
+        ctx2d.save();
+        ctx2d.translate(x, y);
+        ctx2d.rotate(rot);
+        ctx2d.scale(1, flutter);
+        ctx2d.globalAlpha = alpha;
+        ctx2d.fillStyle = colors[i % colors.length];
+        if (i % 3 === 0) {
+          ctx2d.fillRect(-size * 0.65, -size * 0.32, size * 1.3, size * 0.64);
+        } else if (i % 3 === 1) {
+          ctx2d.beginPath();
+          ctx2d.arc(0, 0, size * 0.42, 0, Math.PI * 2);
+          ctx2d.fill();
+        } else {
+          ctx2d.beginPath();
+          ctx2d.moveTo(0, -size * 0.55);
+          ctx2d.lineTo(size * 0.55, size * 0.45);
+          ctx2d.lineTo(-size * 0.55, size * 0.45);
+          ctx2d.closePath();
+          ctx2d.fill();
+        }
+        ctx2d.restore();
+      }
+    }
+
+    function drawSparklePop(ctx2d, dt, originX, originY, count, seedBase, colors, width, height) {
+      if (dt < 0 || dt > 1.8) return;
+      const u = Math.min(width, height) / 1080;
+      const ease = easeOutCubic(clamp(dt / 0.95, 0, 1));
+      const fade = clamp(1 - remap(dt, 0.75, 1.75, 0, 1), 0, 1);
+      if (fade <= 0.01) return;
+
+      for (let i = 0; i < count; i += 1) {
+        const r1 = seededRandom(seedBase + i * 17.3);
+        const r2 = seededRandom(seedBase + i * 31.7 + 4);
+        const r3 = seededRandom(seedBase + i * 59.1 + 9);
+        const ang = (i / count) * Math.PI * 2 + (r1 - 0.5) * 0.55;
+        const dist = lerp(34, 210, r2) * u * ease;
+        const x = originX + Math.cos(ang) * dist;
+        const y = originY + Math.sin(ang) * dist - dt * 24 * u;
+        const sz = lerp(6, 15, r3) * u * (0.55 + 0.45 * Math.sin(dt * 12 + i));
+        const rot = dt * lerp(-4, 4, r1) + r2 * Math.PI;
+
+        ctx2d.save();
+        ctx2d.translate(x, y);
+        ctx2d.rotate(rot);
+        ctx2d.globalAlpha = fade * (0.65 + 0.35 * Math.cos(dt * 10 + i));
+        ctx2d.fillStyle = colors[i % colors.length];
+        ctx2d.beginPath();
+        for (let k = 0; k < 8; k += 1) {
+          const rad = k % 2 === 0 ? sz : sz * 0.34;
+          const a = (k * Math.PI) / 4;
+          if (k === 0) ctx2d.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx2d.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx2d.closePath();
+        ctx2d.fill();
+        ctx2d.restore();
+      }
+    }
+
+    function drawFxCanvas(timeSec, activeInfo, beat, theme, safe) {
+      const { width, height } = state;
+      const { scene, index, lt, duration } = activeInfo;
+      const meta = (state.plan && state.plan.meta) || {};
+      const u = safe.u;
+
+      fxCtx.clearRect(0, 0, width, height);
+
+      // 1. Depth-parallax floating geometric ambient shapes (100% deterministic)
+      const colors = theme.confetti || [theme.accent, theme.accent2, theme.accent3];
+      const particleCount = 46;
+      for (let i = 0; i < particleCount; i += 1) {
+        const depth = i < 16 ? 0.45 : 1.0; // far parallax layer vs near crisp layer
+        const sx = seededRandom(i * 19.1 + 3);
+        const sy = seededRandom(i * 37.7 + 9);
+        const sp = seededRandom(i * 53.3 + 17);
+        const sz = lerp(4.0, 12.5, seededRandom(i * 83.1 + 23)) * u * (depth < 0.6 ? 1.45 : 0.92);
+
+        const driftX = timeSec * lerp(-10, 10, sp) * depth * u + Math.sin(timeSec * (0.55 + sp) + i) * 34 * depth * u;
+        const driftY = -timeSec * lerp(14, 48, sp) * depth * u;
+        const x = ((sx * width + driftX) % width + width) % width;
+        const y = ((sy * height + driftY) % height + height) % height;
+        const twinkle = 0.2 + 0.36 * (0.5 + 0.5 * Math.sin(timeSec * (2.0 + sp * 2) + i * 1.7)) + beat * 0.15;
+        const layerAlpha = depth < 0.6 ? 0.42 : 0.8;
+
+        fxCtx.save();
+        fxCtx.globalAlpha = clamp(twinkle * layerAlpha * (theme.isLight ? 0.52 : 0.9), 0.06, 0.85);
+        fxCtx.fillStyle = colors[i % colors.length];
+        fxCtx.strokeStyle = colors[i % colors.length];
+        fxCtx.translate(x, y);
+
+        const shape = i % 5;
+        if (shape === 0) {
+          // 4-point star
+          fxCtx.rotate(timeSec * (0.7 * depth) + i);
+          fxCtx.beginPath();
+          for (let k = 0; k < 8; k += 1) {
+            const rad = k % 2 === 0 ? sz * 1.3 : sz * 0.4;
+            const ang = (k * Math.PI) / 4;
+            if (k === 0) fxCtx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+            else fxCtx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+          }
+          fxCtx.closePath();
+          fxCtx.fill();
+        } else if (shape === 1) {
+          // Rotating hollow ring with subtle arc gap
+          fxCtx.rotate(timeSec * (0.9 * depth) + i * 1.3);
+          fxCtx.lineWidth = (depth < 0.6 ? 2.4 : 1.8) * u;
+          fxCtx.beginPath();
+          fxCtx.arc(0, 0, sz * 1.2, 0.2, Math.PI * 1.82);
+          fxCtx.stroke();
+        } else if (shape === 2) {
+          // Crisp drifting '+' cross
+          fxCtx.rotate(timeSec * (0.65 * depth) + i);
+          fxCtx.lineWidth = 2.1 * u;
+          fxCtx.lineCap = 'round';
+          fxCtx.beginPath();
+          fxCtx.moveTo(-sz * 0.9, 0);
+          fxCtx.lineTo(sz * 0.9, 0);
+          fxCtx.moveTo(0, -sz * 0.9);
+          fxCtx.lineTo(0, sz * 0.9);
+          fxCtx.stroke();
+        } else if (shape === 3) {
+          // Rotating tilted hollow diamond
+          fxCtx.rotate(timeSec * (-0.55 * depth) + Math.PI / 4 + i);
+          fxCtx.lineWidth = 1.9 * u;
+          fxCtx.strokeRect(-sz * 0.72, -sz * 0.72, sz * 1.44, sz * 1.44);
+        } else {
+          // Soft glowing bokeh dot
+          fxCtx.beginPath();
+          fxCtx.arc(0, 0, sz * 0.68, 0, Math.PI * 2);
+          fxCtx.fill();
+        }
+        fxCtx.restore();
+      }
+
+      // 2. Cut shockwave ring on scene transitions
+      if (lt < 0.58 && (index > 0 || scene.type === 'hook-burst')) {
+        const ringT = easeOutCubic(lt / 0.58);
+        const maxR = Math.min(width, height) * 0.52;
+        const r = lerp(40 * u, maxR, ringT);
+        fxCtx.save();
+        fxCtx.beginPath();
+        fxCtx.arc(width * 0.5, height * 0.45, r, 0, Math.PI * 2);
+        fxCtx.strokeStyle = scene.transition === 'flash-drop' ? theme.accent2 : theme.accent;
+        fxCtx.lineWidth = Math.max(1, (1 - ringT) * 7 * u);
+        fxCtx.globalAlpha = (1 - ringT) * 0.46;
+        fxCtx.stroke();
+        fxCtx.restore();
+      }
+
+      // 3. Beat-reactive audio spectrum visualizer bars (inside safe zone, right above captions)
+      if (meta.showWaveform !== false) {
+        const barCount = safe.isPortrait ? 24 : 34;
+        const zoneLeft = safe.captionLeft + 24 * u;
+        const zoneRight = width - safe.captionRight - 24 * u;
+        const zoneW = Math.max(120, zoneRight - zoneLeft);
+        const maxH = Math.round((safe.isPortrait ? 30 : 28) * u);
+        const baseY = safe.captionTop - Math.round(14 * u);
+        const step = zoneW / barCount;
+        const barW = Math.max(4, step * 0.54);
+
+        for (let b = 0; b < barCount; b += 1) {
+          const norm = b / (barCount - 1);
+          const centerWeight = 1 - Math.abs(norm - 0.5) * 1.25;
+          const wave =
+            0.35 +
+            0.35 * Math.sin(timeSec * 9.5 + b * 0.65) +
+            0.3 * Math.cos(timeSec * 14.2 - b * 0.48);
+          const energy = clamp((0.18 + beat * 0.92) * clamp(wave, 0.15, 1) * clamp(centerWeight + 0.25, 0.25, 1), 0.12, 1);
+          const bh = Math.max(4 * u, energy * maxH);
+          const bx = zoneLeft + b * step + (step - barW) / 2;
+          const by = baseY - bh;
+
+          fxCtx.save();
+          fxCtx.fillStyle = colors[b % colors.length];
+          fxCtx.globalAlpha = theme.isLight ? 0.62 : 0.78;
+          fxCtx.beginPath();
+          const rad = Math.min(barW / 2, bh / 2);
+          if (typeof fxCtx.roundRect === 'function') {
+            fxCtx.roundRect(bx, by, barW, bh, rad);
+          } else {
+            fxCtx.rect(bx, by, barW, bh);
+          }
+          fxCtx.fill();
+          fxCtx.restore();
+        }
+      }
+
+      // 4. Festive deterministic confetti & celebratory micro-sparkles!
+      const props = scene.props || {};
+      if (scene.type === 'terminal-pop' && props.confetti !== false) {
+        const burstStart = Math.max(0.5, duration * 0.65);
+        const dt = lt - burstStart;
+        if (dt >= 0) {
+          drawConfettiBurst(fxCtx, dt, width * 0.22, height * 0.56, 48, index * 101 + 11, colors, width, height);
+          drawConfettiBurst(fxCtx, dt, width * 0.78, height * 0.56, 48, index * 101 + 59, colors, width, height);
+        }
+      } else if (scene.type === 'cta-finale') {
+        // Repeating joyful celebration waves throughout the finale
+        for (let waveIdx = 0; waveIdx < 5; waveIdx += 1) {
+          const waveStart = 0.08 + waveIdx * 1.15;
+          const dt = lt - waveStart;
+          if (dt >= 0 && dt <= 3.1) {
+            const ox = waveIdx % 2 === 0 ? width * 0.24 : width * 0.76;
+            const oy = height * 0.34;
+            drawConfettiBurst(fxCtx, dt, ox, oy, 44, 700 + waveIdx * 83, colors, width, height);
+          }
+        }
+      } else if (scene.type === 'before-after') {
+        const dt = lt - duration * 0.62;
+        if (dt >= 0) {
+          drawConfettiBurst(fxCtx, dt, width * 0.68, height * 0.44, 40, index * 137 + 19, colors, width, height);
+        }
+      } else if (scene.type === 'code-diff') {
+        const dt = lt - duration * 0.7;
+        if (dt >= 0) {
+          drawSparklePop(fxCtx, dt, width * 0.5, height * 0.66, 20, index * 149 + 23, colors, width, height);
+          drawConfettiBurst(fxCtx, dt, width * 0.5, height * 0.66, 26, index * 149 + 61, colors, width, height);
+        }
+      } else if (scene.type === 'timeline-steps') {
+        const dt = lt - duration * 0.74;
+        if (dt >= 0) {
+          const ox = safe.isPortrait ? width * 0.52 : width * 0.82;
+          const oy = safe.isPortrait ? height * 0.64 : height * 0.46;
+          drawSparklePop(fxCtx, dt, ox, oy, 22, index * 163 + 31, colors, width, height);
+          drawConfettiBurst(fxCtx, dt, ox, oy, 28, index * 163 + 77, colors, width, height);
+        }
+      } else if (scene.transition === 'flash-drop' || props.confetti === true) {
+        if (lt >= 0 && lt <= 2.4) {
+          drawConfettiBurst(fxCtx, lt, width * 0.5, height * 0.36, 42, index * 173 + 7, colors, width, height);
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Public Deterministic CDP & Studio API
+    // -----------------------------------------------------------------------
+    window.__CODEPOP_INIT__ = async function initCodePop(payload = {}) {
+      state.plan = payload.plan || {
+        meta: { width: 1080, height: 1920, fps: 60, theme: 'candy-pop', aspect: '9:16' },
+        scenes: [],
+        totalDuration: 3,
+      };
+      state.beatEnergy = Array.isArray(payload.beatEnergy) ? payload.beatEnergy : [];
+      state.bpm = Number(payload.bpm) || 124;
+      state.assetBaseUrl = payload.assetBaseUrl || '/assets/';
+
+      if (payload.overrideTheme) state.overrideTheme = payload.overrideTheme;
+      if (payload.overrideAspect) state.overrideAspect = payload.overrideAspect;
+
+      const scenes = state.plan.scenes || [];
+      const computedTotal = scenes.reduce((acc, s) => {
+        const end = s.end !== undefined ? Number(s.end) : (Number(s.start) || 0) + (Number(s.duration) || 3);
+        return Math.max(acc, end);
+      }, 0);
+      state.totalDuration = Math.max(0.1, Number(state.plan.totalDuration) || computedTotal || 3);
+
+      updateStageDimensions();
+      state.assets = await preloadAllAssets(state.plan, state.assetBaseUrl);
+
+      window.__CODEPOP_SEEK__(state.lastTime || 0);
+
+      return {
+        ok: true,
+        totalDuration: state.totalDuration,
+        width: state.width,
+        height: state.height,
+        fps: state.fps,
+      };
+    };
+
+    window.__CODEPOP_UPDATE_OPTIONS__ = function updateOptions({ theme, aspect } = {}) {
+      if (theme !== undefined) state.overrideTheme = theme || null;
+      if (aspect !== undefined) state.overrideAspect = aspect || null;
+      updateStageDimensions();
+      if (state.plan) {
+        window.__CODEPOP_SEEK__(state.lastTime);
+      }
+      return { width: state.width, height: state.height };
+    };
+
+    window.__CODEPOP_SEEK__ = function seekCodePop(timeSec = 0) {
+      if (!state.plan) return { ok: false };
+      const t = clamp(Number(timeSec) || 0, 0, state.totalDuration);
+      state.lastTime = t;
+
+      const meta = state.plan.meta || {};
+      const themeName = state.overrideTheme || meta.theme || 'candy-pop';
+      const theme = getTheme(themeName);
+      const safe = getSafeFrame(state.width, state.height);
+      const beat = sampleBeatEnergy(t);
+      const active = findActiveScene(t);
+
+      // 1. Ambient animated background
+      renderAmbientBackground(t, beat, theme, state.width, state.height);
+
+      // 2. Active scene markup + cut transition
+      sceneLayer.innerHTML = renderScene({
+        scene: active.scene,
+        lt: active.lt,
+        duration: active.duration,
+        progress: active.progress,
+        width: state.width,
+        height: state.height,
+        aspect: state.overrideAspect || meta.aspect || (safe.isPortrait ? '9:16' : '16:9'),
+        theme,
+        beat,
+        assets: state.assets,
+        isPortrait: safe.isPortrait,
+      });
+      applySceneTransition(active.scene, active.index, active.lt, active.duration, theme);
+
+      // 3. Canvas particles, beat spectrum, shockwaves, confetti
+      drawFxCanvas(t, active, beat, theme, safe);
+
+      // 4. Bouncy karaoke captions
+      renderKaraokeCaption(active.scene, active.lt, active.duration, beat, theme, safe);
+
+      // 5. Sleek top progress rail + watermark
+      renderHud(t, active, beat, theme, safe);
+
+      return {
+        ok: true,
+        time: t,
+        sceneId: active.scene.id,
+        sceneIndex: active.index,
+      };
+    };
+  </script>
+</body>
+</html>

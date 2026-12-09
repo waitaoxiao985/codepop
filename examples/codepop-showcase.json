@@ -1,0 +1,245 @@
+{
+  "meta": {
+    "title": "CodePop v1.0 — Zero-Dependency Kinetic Video Engine",
+    "aspect": "16:9",
+    "fps": 30,
+    "theme": "candy-pop",
+    "bgm": "pop-128",
+    "voice": "en-US-AndrewNeural",
+    "voiceRate": "+14%",
+    "showCaptions": true,
+    "showWaveform": true,
+    "showProgress": true,
+    "brand": "codepop"
+  },
+  "scenes": [
+    {
+      "id": "opening-hook",
+      "type": "hook-burst",
+      "duration": 3.5,
+      "transition": "none",
+      "sfx": ["drop", { "time": 0.45, "type": "pop", "gain": 0.8 }],
+      "voiceover": "Stop shipping static README slides. Meet CodePop, the zero-dependency kinetic video engine!",
+      "caption": "Meet CodePop: zero-dependency kinetic motion videos!",
+      "props": {
+        "badge": "CODEPOP v1.0 · ZERO NPM DEPS",
+        "headline": "TURN CODE INTO POPPING VIDEOS",
+        "subheadline": "12 Kinetic Scenes · 5 Themes · Live Studio · Procedural Beats",
+        "stickers": ["🎬", "⚡", "✨", "🎵"]
+      }
+    },
+    {
+      "id": "zero-dep-diff",
+      "type": "code-diff",
+      "duration": 4.75,
+      "transition": "pop-zoom",
+      "sfx": ["whoosh", { "time": 2.1, "type": "sparkle", "gain": 0.85 }],
+      "voiceover": "Ditch four hundred megabytes of bundler and Puppeteer bloat. CodePop renders pure ESM straight through native Chrome CDP.",
+      "caption": "Ditch 400 MB bundler bloat — pure zero-dep Node ESM!",
+      "props": {
+        "badge": "ZERO BLOAT",
+        "title": "REPLACE HEAVY VIDEO STACKS",
+        "filename": "promo.mjs",
+        "lang": "ESM",
+        "beforeLines": [
+          "npm install remotion webpack puppeteer  // 420 MB+",
+          "await bundleReactProject({ entry: 'src/index.tsx' });",
+          "await renderWithHeadlessBundle({ concurrency: 2 });"
+        ],
+        "afterLines": [
+          "import { renderVideo } from 'codepop/renderer';",
+          "await renderVideo({ storyboardPath: 'demo.json',",
+          "  gifPath: 'preview.gif', srtPath: 'demo.srt' });"
+        ],
+        "summary": "0 npm deps · Instant Chrome/Edge CDP"
+      }
+    },
+    {
+      "id": "render-pipeline",
+      "type": "vector-flow",
+      "duration": 4.75,
+      "transition": "wipe-slide",
+      "sfx": ["whoosh", { "time": 1.6, "type": "ding", "gain": 0.75 }],
+      "voiceover": "One storyboard flows through voiceover auto-timing, procedural beat synthesis, and parallel CDP capture straight to MP4, GIF, and SRT.",
+      "caption": "JSON -> VO Reflow -> Beat Synth -> Parallel CDP -> MP4/GIF/SRT",
+      "props": {
+        "badge": "MANIM-STYLE FLOW",
+        "title": "DETERMINISTIC RENDER PIPELINE",
+        "subtitle": "Pure timeSec math — zero dropped frames, zero flicker",
+        "nodes": [
+          {
+            "id": "json",
+            "label": "Storyboard JSON",
+            "sub": "12 kinetic scenes",
+            "icon": "code",
+            "color": "#FFD23F"
+          },
+          {
+            "id": "vo",
+            "label": "VO Auto-Reflow",
+            "sub": "edge-tts + ducking",
+            "icon": "sparkle",
+            "color": "#FF3B9A"
+          },
+          {
+            "id": "synth",
+            "label": "Beat Synth",
+            "sub": "5 BGMs + 30Hz energy",
+            "icon": "music",
+            "color": "#2CF6B3"
+          },
+          {
+            "id": "cdp",
+            "label": "Parallel CDP",
+            "sub": "Native WS windows",
+            "icon": "bolt",
+            "color": "#60A5FA"
+          },
+          {
+            "id": "out",
+            "label": "MP4 / GIF / SRT",
+            "sub": "ffmpeg image2pipe",
+            "icon": "video",
+            "color": "#C084FC"
+          }
+        ],
+        "edges": [
+          { "from": "json", "to": "vo", "label": "parse" },
+          { "from": "vo", "to": "synth", "label": "reflow" },
+          { "from": "synth", "to": "cdp", "label": "beatEnergy" },
+          { "from": "cdp", "to": "out", "label": "pipe" }
+        ]
+      }
+    },
+    {
+      "id": "workflow-roadmap",
+      "type": "timeline-steps",
+      "duration": 4.75,
+      "transition": "pop-zoom",
+      "sfx": ["pop", { "time": 2.4, "type": "sparkle", "gain": 0.8 }],
+      "voiceover": "Generate a storyboard from any repo, tweak live in Studio with hot reload, and export crisp 9 by 16 and 16 by 9 deliverables.",
+      "caption": "Repo -> Live Studio -> Beat Sync -> Ship Everywhere!",
+      "props": {
+        "badge": "4-STEP WORKFLOW",
+        "title": "FROM REPO TO VIDEO IN 60 SECONDS",
+        "subtitle": "Built for solo devs and AI coding agents",
+        "steps": [
+          {
+            "step": "01",
+            "title": "from-repo",
+            "desc": "Inspect README & code into JSON",
+            "icon": "code",
+            "accent": "#FF3B9A"
+          },
+          {
+            "step": "02",
+            "title": "Live Studio",
+            "desc": "Scrub beats, edit JSON & safe zones",
+            "icon": "sparkle",
+            "accent": "#FFD23F"
+          },
+          {
+            "step": "03",
+            "title": "Audio Sync",
+            "desc": "Copyright-free beats + auto-timed VO",
+            "icon": "music",
+            "accent": "#2CF6B3"
+          },
+          {
+            "step": "04",
+            "title": "Ship All",
+            "desc": "1080p MP4, compact GIF & .srt",
+            "icon": "rocket",
+            "accent": "#60A5FA"
+          }
+        ]
+      }
+    },
+    {
+      "id": "superpowers",
+      "type": "bento-cards",
+      "duration": 4.5,
+      "transition": "wipe-slide",
+      "sfx": ["boing", { "time": 1.8, "type": "ding", "gain": 0.8 }],
+      "voiceover": "Twelve animated scenes, five vibrant themes, five procedural beat styles, and a universal AI Agent skill built right in.",
+      "caption": "12 scenes · 5 themes · 5 procedural beats · AI Agent Skill",
+      "props": {
+        "badge": "ALL-IN-ONE TOOLKIT",
+        "title": "EVERYTHING BUILT RIGHT IN",
+        "subtitle": "100% offline · MIT open source",
+        "cards": [
+          {
+            "title": "12 Kinetic Scenes",
+            "desc": "Springs, SVG flows, code diffs, roadmaps & confetti",
+            "tag": "MOTION",
+            "icon": "✨",
+            "accent": "#2CF6B3"
+          },
+          {
+            "title": "5 Themes & 5 Beats",
+            "desc": "Candy Pop, Cyber Neon, 3B1B Chalk, Studio & Sunset Arcade",
+            "tag": "STYLE",
+            "icon": "🎨",
+            "accent": "#FF3B9A"
+          },
+          {
+            "title": "Interactive Studio",
+            "desc": "Keyboard scrub, beat waveform, JSON editor & PNG snapshot",
+            "tag": "STUDIO",
+            "icon": "🎛️",
+            "accent": "#FFD23F"
+          },
+          {
+            "title": "Universal Agent Skill",
+            "desc": "One-command install for Claude Code, Codex & Antigravity",
+            "tag": "SKILL",
+            "icon": "🤖",
+            "accent": "#60A5FA"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cli-magic",
+      "type": "terminal-pop",
+      "duration": 4.5,
+      "transition": "flash-drop",
+      "sfx": ["click", { "time": 2.2, "type": "sparkle", "gain": 0.85 }, { "time": 3.1, "type": "ding", "gain": 0.8 }],
+      "voiceover": "Run one command to analyze any project and render video, highlight GIF, and subtitles automatically!",
+      "caption": "One CLI command for MP4, highlight GIF & .srt captions!",
+      "props": {
+        "badge": "ONE-LINE CLI",
+        "title": "ONE COMMAND TO FILM ANY REPO",
+        "windowTitle": "codepop — zsh",
+        "command": "codepop from-repo . --aspect 16:9 --render demo.mp4 --gif demo.gif --srt demo.srt",
+        "lines": [
+          "✔ Analyzed repo -> generated 6 kinetic scenes (1920x1080)",
+          "⚡ Synthesized pop-128 beats + neural VO auto-reflow",
+          "✔ Captured deterministic frames across 4 parallel CDP windows",
+          "⚡ Wrote demo.mp4 + 3.2 MB highlight demo.gif + demo.srt!"
+        ],
+        "success": "MP4 + GIF + SRT READY TO SHIP!",
+        "confetti": true
+      }
+    },
+    {
+      "id": "outro-cta",
+      "type": "cta-finale",
+      "duration": 3.75,
+      "transition": "pop-zoom",
+      "sfx": ["drop", { "time": 0.6, "type": "sparkle", "gain": 0.9 }, { "time": 1.6, "type": "ding", "gain": 0.8 }],
+      "voiceover": "CodePop is MIT open source and runs with zero installs. Clone it, star it, and make your next repo pop!",
+      "caption": "MIT Open Source — Clone CodePop & make your repo pop!",
+      "props": {
+        "badge": "MIT OPEN SOURCE · v1.0",
+        "logo": "video",
+        "title": "CodePop",
+        "subtitle": "Zero-Dependency Kinetic Motion-Graphics Video Engine",
+        "command": "npx skills add waitaoxiao985/codepop",
+        "badges": ["MIT License", "0 Dependencies", "12 Scenes · 5 Themes", "9:16 + 16:9 + 1:1"],
+        "repo": "github.com/waitaoxiao985/codepop",
+        "cta": "Star on GitHub · Film Your Repo in 60s"
+      }
+    }
+  ]
+}

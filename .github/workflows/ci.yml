@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node-version: [22, 24]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Syntax check CLI and source modules
+        shell: bash
+        run: |
+          node --check bin/codepop.mjs
+          for f in src/*.mjs src/*/*.mjs; do
+            if [ -f "$f" ]; then
+              node --check "$f"
+            fi
+          done
+
+      - name: Validate bundled showcase storyboards
+        run: |
+          node bin/codepop.mjs validate examples/agent-continue-douyin.json
+          node bin/codepop.mjs validate examples/codepop-showcase.json
+          node bin/codepop.mjs validate examples/code-explainer-3b1b.json
+
+      - name: Run CodePop doctor
+        run: node bin/codepop.mjs doctor
+
+      - name: Run test suite
+        run: npm test

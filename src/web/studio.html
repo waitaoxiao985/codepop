@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodePop Studio</title>
+  <style>
+    :root {
+      --bg: #080B12;
+      --panel: #101522;
+      --panel-alt: #161D2F;
+      --panel-elev: #1B243B;
+      --border: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(255, 255, 255, 0.2);
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --accent: #FF3B9A;
+      --accent2: #FFD23F;
+      --accent3: #2CF6B3;
+      --danger: #F56565;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+    }
+    .studio-app {
+      display: grid;
+      grid-template-rows: 56px 1fr 158px;
+      width: 100%;
+      height: 100%;
+    }
+    /* Top Toolbar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 16px;
+      background: linear-gradient(180deg, #131A2B 0%, var(--panel) 100%);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+    }
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #090B12;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      flex-shrink: 0;
+      box-shadow: 0 4px 18px rgba(255, 59, 154, 0.28);
+    }
+    .version-chip {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(44, 246, 179, 0.14);
+      border: 1px solid rgba(44, 246, 179, 0.35);
+      color: var(--accent3);
+      font-family: 'Cascadia Mono', 'Consolas', monospace;
+      font-size: 10px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .story-title {
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 260px;
+    }
+    .toolbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .seg-group {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn, .tool-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .seg-btn:hover, .tool-btn:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.07);
+    }
+    .seg-btn.active {
+      background: rgba(255, 59, 154, 0.22);
+      border-color: rgba(255, 59, 154, 0.7);
+      color: #FFFFFF;
+    }
+    .tool-btn {
+      background: var(--panel-alt);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .tool-btn.active {
+      background: rgba(44, 246, 179, 0.16);
+      border-color: var(--accent3);
+      color: var(--accent3);
+    }
+    .tool-btn.primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-color: transparent;
+      color: #090B12;
+      font-weight: 900;
+    }
+    .theme-select {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .sse-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(44, 246, 179, 0.12);
+      border: 1px solid rgba(44, 246, 179, 0.35);
+      color: var(--accent3);
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .sse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent3);
+      box-shadow: 0 0 8px var(--accent3);
+    }
+    .sse-pill.offline {
+      background: rgba(245, 101, 101, 0.12);
+      border-color: rgba(245, 101, 101, 0.4);
+      color: var(--danger);
+    }
+    .sse-pill.offline .sse-dot {
+      background: var(--danger);
+      box-shadow: none;
+    }
+
+    /* Center Workspace */
+    .workspace {
+      position: relative;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .viewport-area {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background-color: #060910;
+      background-image:
+        radial-gradient(circle at 50% 35%, rgba(255, 59, 154, 0.11), transparent 54%),
+        radial-gradient(circle at 78% 78%, rgba(44, 246, 179, 0.08), transparent 48%),
+        radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 22px 22px;
+      overflow: hidden;
+    }
+    .stage-shell {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #000;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 24px 68px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 59, 154, 0.12);
+    }
+    #player-frame {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #090B0F;
+    }
+    .toast-banner {
+      position: absolute;
+      bottom: 14px;
+      right: 16px;
+      transform: translateY(8px);
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(16, 21, 34, 0.94);
+      border: 1px solid rgba(44, 246, 179, 0.55);
+      color: var(--accent3);
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 30;
+    }
+    .toast-banner.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .toast-banner.error {
+      border-color: rgba(245, 101, 101, 0.7);
+      color: var(--danger);
+    }
+
+    /* Douyin Safe-Zone Guide Overlay */
+    .safe-guide {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      z-index: 4;
+    }
+    .safe-guide.visible { display: block; }
+    .safe-guide .zone-top {
+      position: absolute;
+      left: 0; right: 0; top: 0;
+      height: 7.8125%;
+      background: rgba(245, 101, 101, 0.22);
+      border-bottom: 1.5px dashed rgba(255, 210, 63, 0.9);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 5px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #FFD23F;
+      text-shadow: 0 1px 4px #000;
+    }
+    .safe-guide .zone-right {
+      position: absolute;
+      top: 7.8125%;
+      bottom: 14%;
+      right: 0;
+      width: 8.8%;
+      background: rgba(245, 101, 101, 0.22);
+      border-left: 1.5px dashed rgba(255, 210, 63, 0.9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.85);
+    }
+    .safe-guide .zone-bottom {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 14%;
+      background: rgba(245, 101, 101, 0.26);
+      border-top: 1.5px dashed rgba(255, 210, 63, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #FFD23F;
+      text-shadow: 0 1px 4px #000;
+    }
+    .safe-guide .zone-caption {
+      position: absolute;
+      left: 4.5%;
+      right: 9.5%;
+      top: 76.5%;
+      height: 9%;
+      border: 1.5px dashed rgba(44, 246, 179, 0.9);
+      background: rgba(44, 246, 179, 0.1);
+      border-radius: 6px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-end;
+      padding: 2px 6px;
+      font-size: 10px;
+      font-weight: 800;
+      color: #2CF6B3;
+    }
+
+    /* Collapsible Live Storyboard JSON Editor Drawer */
+    .json-drawer {
+      width: 440px;
+      flex-shrink: 0;
+      background: #0D121F;
+      border-left: 1px solid var(--border-strong);
+      display: none;
+      flex-direction: column;
+      min-height: 0;
+      z-index: 12;
+    }
+    .json-drawer.open { display: flex; }
+    .drawer-head {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel);
+    }
+    .drawer-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'Cascadia Mono', 'Consolas', monospace;
+      font-weight: 800;
+      font-size: 12px;
+      color: var(--text);
+    }
+    .drawer-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .json-status {
+      padding: 7px 14px;
+      font-family: 'Cascadia Mono', 'Consolas', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      background: rgba(44, 246, 179, 0.08);
+      color: var(--accent3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .json-status.invalid {
+      background: rgba(245, 101, 101, 0.14);
+      color: var(--danger);
+    }
+    #json-editor {
+      flex: 1;
+      width: 100%;
+      resize: none;
+      border: 0;
+      outline: none;
+      padding: 14px;
+      background: #0A0E18;
+      color: #E2E8F0;
+      font-family: 'Cascadia Mono', 'Consolas', 'SF Mono', monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      tab-size: 2;
+    }
+
+    /* Right Scene Navigator Sidebar */
+    .sidebar {
+      width: 304px;
+      flex-shrink: 0;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .sidebar-head {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .scene-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .scene-item {
+      width: 100%;
+      text-align: left;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 11px;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-family: inherit;
+    }
+    .scene-item:hover {
+      border-color: rgba(255, 255, 255, 0.25);
+      background: var(--panel-elev);
+    }
+    .scene-item.active {
+      border-color: var(--accent);
+      background: rgba(255, 59, 154, 0.15);
+      box-shadow: 0 0 0 1px rgba(255, 59, 154, 0.35), 0 6px 18px rgba(255, 59, 154, 0.12);
+    }
+    .scene-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .scene-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 800;
+      font-size: 12px;
+    }
+    .scene-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .scene-dur {
+      font-family: 'Cascadia Mono', 'Consolas', monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .scene-cap {
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Bottom Timeline Dock */
+    .timeline-dock {
+      background: linear-gradient(180deg, var(--panel) 0%, #0C101B 100%);
+      border-top: 1px solid var(--border);
+      padding: 9px 16px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .transport-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .transport-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .play-btn {
+      appearance: none;
+      border: 0;
+      border-radius: 9px;
+      padding: 6px 18px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #090B12;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 900;
+      cursor: pointer;
+      min-width: 92px;
+      box-shadow: 0 4px 16px rgba(255, 59, 154, 0.25);
+    }
+    .timecode {
+      font-family: 'Cascadia Mono', 'Consolas', monospace;
+      font-size: 13.5px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      padding: 5px 12px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .meta-badges {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: 'Cascadia Mono', 'Consolas', monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .meta-chip {
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .meta-chip.accent {
+      color: var(--accent2);
+      border-color: rgba(255, 210, 63, 0.35);
+    }
+    .timeline-track-wrap {
+      position: relative;
+      height: 76px;
+      border-radius: 10px;
+      background: #070A12;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+    }
+    #beat-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .timeline-blocks {
+      position: absolute;
+      left: 0; right: 0; top: 0;
+      height: 40px;
+      display: flex;
+      z-index: 2;
+    }
+    .tl-block {
+      height: 100%;
+      border-right: 1px solid rgba(0, 0, 0, 0.55);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 4px 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1px;
+      min-width: 0;
+      backdrop-filter: blur(2px);
+    }
+    .tl-block-type {
+      font-size: 11px;
+      font-weight: 900;
+      color: #FFFFFF;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.75);
+    }
+    .tl-block-id {
+      font-family: 'Cascadia Mono', 'Consolas', monospace;
+      font-size: 9.5px;
+      color: rgba(255, 255, 255, 0.82);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .playhead {
+      position: absolute;
+      top: 0; bottom: 0;
+      left: 0%;
+      width: 2px;
+      background: #FFFFFF;
+      box-shadow: 0 0 12px var(--accent2);
+      pointer-events: none;
+      z-index: 6;
+    }
+    .playhead::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -5px;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 8px solid var(--accent2);
+    }
+    .shortcut-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .shortcut-items {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .shortcut-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border-strong);
+      font-family: 'Cascadia Mono', 'Consolas', monospace;
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--text);
+    }
+    @media (max-width: 980px) {
+      .sidebar { display: none; }
+      .json-drawer { width: 340px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-app">
+    <!-- Top Toolbar -->
+    <header class="topbar">
+      <div class="brand-group">
+        <span class="brand-logo">⚡ CodePop Studio</span>
+        <span class="version-chip">v1.0</span>
+        <span id="story-title" class="story-title">Loading storyboard...</span>
+      </div>
+      <div class="toolbar-controls">
+        <div class="seg-group" id="aspect-switcher" title="Preview Aspect Ratio (Keys 1/2/3)">
+          <button class="seg-btn" data-aspect="9:16">9:16</button>
+          <button class="seg-btn" data-aspect="16:9">16:9</button>
+          <button class="seg-btn" data-aspect="1:1">1:1</button>
+        </div>
+
+        <select id="theme-select" class="theme-select" title="Live Theme Switcher (Key T)">
+          <option value="candy-pop">Theme: Candy Pop</option>
+          <option value="cyber-neon">Theme: Cyber Neon</option>
+          <option value="chalk-3b1b">Theme: Chalk 3B1B</option>
+          <option value="studio-light">Theme: Studio Light</option>
+          <option value="sunset-arcade">Theme: Sunset Arcade</option>
+        </select>
+
+        <button id="safe-toggle" class="tool-btn" title="Toggle Douyin 9:16 Safe-Zone Guide (Key S)">
+          📐 Safe Zone
+        </button>
+
+        <button id="edit-json-btn" class="tool-btn" title="Open Live Storyboard JSON Editor">
+          { } Edit JSON
+        </button>
+
+        <button id="snapshot-btn" class="tool-btn" title="Download Current Frame Snapshot PNG">
+          📷 Snapshot PNG
+        </button>
+
+        <button id="reload-btn" class="tool-btn" title="Reload Storyboard">↻</button>
+
+        <span id="sse-pill" class="sse-pill">
+          <span class="sse-dot"></span>
+          <span id="sse-text">Live Sync</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Stage + Collapsible JSON Editor Drawer + Scene Jump Sidebar -->
+    <main class="workspace">
+      <section class="viewport-area" id="viewport-area">
+        <div id="toast" class="toast-banner">Ready</div>
+        <div class="stage-shell" id="stage-shell">
+          <iframe id="player-frame" src="/player.html?fit=1" title="CodePop Player"></iframe>
+          <div id="safe-guide" class="safe-guide">
+            <div class="zone-top">TOP 150px — Douyin Tabs / Search</div>
+            <div class="zone-right">
+              <span>❤️</span>
+              <span>💬</span>
+              <span>⭐</span>
+              <span>↗️</span>
+            </div>
+            <div class="zone-caption">Caption Safe Band (~78%)</div>
+            <div class="zone-bottom">BOTTOM 14% — Author / Description Clear Zone</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collapsible Live JSON Editor Drawer -->
+      <section id="json-drawer" class="json-drawer" aria-label="Storyboard JSON Editor">
+        <div class="drawer-head">
+          <div class="drawer-title">
+            <span>{ } storyboard.json</span>
+          </div>
+          <div class="drawer-actions">
+            <button id="format-json-btn" class="tool-btn" title="Pretty-print JSON">Format</button>
+            <button id="save-json-btn" class="tool-btn primary" title="Save & Reload (Ctrl+S)">Save &amp; Reload</button>
+            <button id="close-json-btn" class="tool-btn" title="Close Editor">✕</button>
+          </div>
+        </div>
+        <div id="json-status" class="json-status">✓ Valid JSON</div>
+        <textarea id="json-editor" spellcheck="false" autocomplete="off"></textarea>
+      </section>
+
+      <!-- Right Scene Navigator -->
+      <aside class="sidebar">
+        <div class="sidebar-head">
+          <span>Scenes</span>
+          <span id="scene-count">0</span>
+        </div>
+        <div class="scene-list" id="scene-list"></div>
+      </aside>
+    </main>
+
+    <!-- Bottom Timeline Dock -->
+    <footer class="timeline-dock">
+      <div class="transport-row">
+        <div class="transport-left">
+          <button id="play-btn" class="play-btn">▶ Play</button>
+          <button id="restart-btn" class="tool-btn" title="Jump to Start (Home)">⏮</button>
+          <button id="step-back-btn" class="tool-btn" title="Previous Frame (←)">◀ 1f</button>
+          <button id="step-fwd-btn" class="tool-btn" title="Next Frame (→)">1f ▶</button>
+          <button id="audio-toggle" class="tool-btn active" title="Toggle Preview Audio">🔊 Audio</button>
+          <span id="timecode" class="timecode">00:00.00 / 00:00.00</span>
+        </div>
+        <div class="meta-badges">
+          <span id="meta-scene" class="meta-chip accent">Scene 1</span>
+          <span id="meta-fps" class="meta-chip">60 fps</span>
+          <span id="meta-bpm" class="meta-chip">124 BPM</span>
+          <span id="meta-res" class="meta-chip">1080×1920</span>
+        </div>
+      </div>
+
+      <div class="timeline-track-wrap" id="timeline-track">
+        <canvas id="beat-canvas"></canvas>
+        <div class="timeline-blocks" id="timeline-blocks"></div>
+        <div class="playhead" id="playhead"></div>
+      </div>
+
+      <div class="shortcut-bar">
+        <div class="shortcut-items">
+          <span class="shortcut-item"><kbd>Space</kbd> Play</span>
+          <span class="shortcut-item"><kbd>←</kbd><kbd>→</kbd> ±1f</span>
+          <span class="shortcut-item"><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> ±1s</span>
+          <span class="shortcut-item"><kbd>Home</kbd>/<kbd>End</kbd> Jump</span>
+          <span class="shortcut-item"><kbd>S</kbd> Safe Zone</span>
+          <span class="shortcut-item"><kbd>T</kbd> Theme</span>
+          <span class="shortcut-item"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Aspect</span>
+          <span class="shortcut-item"><kbd>Ctrl</kbd>+<kbd>S</kbd> Save JSON</span>
+        </div>
+        <span id="audio-state-hint" style="font-family:'Cascadia Mono','Consolas',monospace;font-size:10.5px;">Beat Waveform Synced</span>
+      </div>
+    </footer>
+  </div>
+
+  <audio id="studio-audio" preload="auto"></audio>
+
+  <script type="module">
+    const ASPECT_DIMENSIONS = {
+      '9:16': { width: 1080, height: 1920 },
+      '16:9': { width: 1920, height: 1080 },
+      '1:1': { width: 1080, height: 1080 },
+    };
+
+    const THEME_LIST = ['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade'];
+
+    const BLOCK_COLORS = [
+      '#FF3B9A',
+      '#6366F1',
+      '#0EA5E9',
+      '#10B981',
+      '#F59E0B',
+      '#A855F7',
+      '#EC4899',
+      '#14B8A6',
+      '#F97316',
+      '#3B82F6',
+      '#2CEAA3',
+      '#FF5E7E',
+    ];
+
+    const playerFrame = document.getElementById('player-frame');
+    const viewportArea = document.getElementById('viewport-area');
+    const stageShell = document.getElementById('stage-shell');
+    const safeGuide = document.getElementById('safe-guide');
+    const toastEl = document.getElementById('toast');
+    const storyTitleEl = document.getElementById('story-title');
+    const themeSelect = document.getElementById('theme-select');
+    const safeToggle = document.getElementById('safe-toggle');
+    const editJsonBtn = document.getElementById('edit-json-btn');
+    const snapshotBtn = document.getElementById('snapshot-btn');
+    const reloadBtn = document.getElementById('reload-btn');
+    const ssePill = document.getElementById('sse-pill');
+    const sseText = document.getElementById('sse-text');
+    const jsonDrawer = document.getElementById('json-drawer');
+    const jsonEditor = document.getElementById('json-editor');
+    const jsonStatus = document.getElementById('json-status');
+    const formatJsonBtn = document.getElementById('format-json-btn');
+    const saveJsonBtn = document.getElementById('save-json-btn');
+    const closeJsonBtn = document.getElementById('close-json-btn');
+    const sceneListEl = document.getElementById('scene-list');
+    const sceneCountEl = document.getElementById('scene-count');
+    const playBtn = document.getElementById('play-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const stepBackBtn = document.getElementById('step-back-btn');
+    const stepFwdBtn = document.getElementById('step-fwd-btn');
+    const audioToggle = document.getElementById('audio-toggle');
+    const timecodeEl = document.getElementById('timecode');
+    const metaSceneEl = document.getElementById('meta-scene');
+    const metaFpsEl = document.getElementById('meta-fps');
+    const metaBpmEl = document.getElementById('meta-bpm');
+    const metaResEl = document.getElementById('meta-res');
+    const timelineTrack = document.getElementById('timeline-track');
+    const timelineBlocks = document.getElementById('timeline-blocks');
+    const beatCanvas = document.getElementById('beat-canvas');
+    const playheadEl = document.getElementById('playhead');
+    const audioEl = document.getElementById('studio-audio');
+
+    const studio = {
+      plan: null,
+      audioMeta: { bpm: 124, beatEnergy: [], hasAudio: false },
+      currentTime: 0,
+      totalDuration: 1,
+      fps: 60,
+      playing: false,
+      rafId: 0,
+      playStartPerf: 0,
+      playStartOffset: 0,
+      audioEnabled: true,
+      audioReady: false,
+      overrideTheme: null,
+      overrideAspect: null,
+      showSafeGuide: false,
+      jsonDrawerOpen: false,
+      jsonDirty: false,
+      activeSceneIdx: -1,
+      playerLoaded: false,
+      toastTimer: 0,
+    };
+
+    function showToast(message, isError = false) {
+      toastEl.textContent = message;
+      toastEl.classList.toggle('error', Boolean(isError));
+      toastEl.classList.add('visible');
+      clearTimeout(studio.toastTimer);
+      studio.toastTimer = setTimeout(() => {
+        toastEl.classList.remove('visible');
+      }, 2400);
+    }
+
+    function formatTimecode(sec, fps = 60) {
+      const s = Math.max(0, Number(sec) || 0);
+      const mins = Math.floor(s / 60);
+      const rem = Math.floor(s % 60);
+      const frames = Math.floor((s - Math.floor(s)) * fps);
+      return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}.${String(frames).padStart(2, '0')}`;
+    }
+
+    function getActiveAspect() {
+      return studio.overrideAspect || (studio.plan && studio.plan.meta && studio.plan.meta.aspect) || '9:16';
+    }
+
+    function getActiveTheme() {
+      return studio.overrideTheme || (studio.plan && studio.plan.meta && studio.plan.meta.theme) || 'candy-pop';
+    }
+
+    function toEditableStoryboard(plan) {
+      if (!plan) return { meta: {}, scenes: [] };
+      const rawMeta = { ...(plan.meta || {}) };
+      delete rawMeta.width;
+      delete rawMeta.height;
+      const cleanScenes = (plan.scenes || []).map((sc) => {
+        const copy = { ...sc };
+        delete copy.start;
+        delete copy.end;
+        return copy;
+      });
+      return { meta: rawMeta, scenes: cleanScenes };
+    }
+
+    function validateEditorJson() {
+      try {
+        const parsed = JSON.parse(jsonEditor.value);
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.scenes)) {
+          jsonStatus.textContent = '✕ Storyboard must be an object with a "scenes" array';
+          jsonStatus.classList.add('invalid');
+          return null;
+        }
+        jsonStatus.textContent = `✓ Valid JSON · ${parsed.scenes.length} scene${parsed.scenes.length === 1 ? '' : 's'} · Ctrl+S to save`;
+        jsonStatus.classList.remove('invalid');
+        return parsed;
+      } catch (err) {
+        jsonStatus.textContent = `✕ Syntax Error: ${err.message}`;
+        jsonStatus.classList.add('invalid');
+        return null;
+      }
+    }
+
+    async function saveEditorJson() {
+      const parsed = validateEditorJson();
+      if (!parsed) {
+        showToast('Fix JSON syntax errors before saving', true);
+        return;
+      }
+      saveJsonBtn.disabled = true;
+      try {
+        const res = await fetch('/api/storyboard', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(parsed, null, 2),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) {
+          const msg = Array.isArray(data.errors) && data.errors.length
+            ? data.errors.join('; ')
+            : data.error || `HTTP ${res.status}`;
+          jsonStatus.textContent = `✕ Validation failed: ${msg}`;
+          jsonStatus.classList.add('invalid');
+          showToast(`Save rejected: ${msg}`, true);
+          return;
+        }
+        studio.jsonDirty = false;
+        showToast('Storyboard saved & reloaded ✓');
+        await loadStudioData(true);
+      } catch (err) {
+        showToast(`Save failed: ${err.message}`, true);
+      } finally {
+        saveJsonBtn.disabled = false;
+      }
+    }
+
+    function setJsonDrawer(open) {
+      studio.jsonDrawerOpen = Boolean(open);
+      jsonDrawer.classList.toggle('open', studio.jsonDrawerOpen);
+      editJsonBtn.classList.toggle('active', studio.jsonDrawerOpen);
+      if (studio.jsonDrawerOpen && studio.plan && !studio.jsonDirty) {
+        jsonEditor.value = JSON.stringify(toEditableStoryboard(studio.plan), null, 2);
+        validateEditorJson();
+      }
+      layoutStageShell();
+      drawBeatTimeline();
+      requestAnimationFrame(() => {
+        layoutStageShell();
+        drawBeatTimeline();
+      });
+    }
+
+    function setAspect(aspect) {
+      if (!ASPECT_DIMENSIONS[aspect]) return;
+      studio.overrideAspect = aspect;
+      layoutStageShell();
+      const win = playerFrame.contentWindow;
+      if (win && typeof win.__CODEPOP_UPDATE_OPTIONS__ === 'function') {
+        win.__CODEPOP_UPDATE_OPTIONS__({ aspect: studio.overrideAspect });
+      }
+      showToast(`Aspect -> ${aspect}`);
+    }
+
+    function setTheme(themeName) {
+      if (!THEME_LIST.includes(themeName)) return;
+      studio.overrideTheme = themeName;
+      themeSelect.value = themeName;
+      const win = playerFrame.contentWindow;
+      if (win && typeof win.__CODEPOP_UPDATE_OPTIONS__ === 'function') {
+        win.__CODEPOP_UPDATE_OPTIONS__({ theme: studio.overrideTheme });
+      }
+      showToast(`Theme -> ${themeName}`);
+    }
+
+    function toggleSafeZone() {
+      studio.showSafeGuide = !studio.showSafeGuide;
+      safeToggle.classList.toggle('active', studio.showSafeGuide);
+      safeGuide.classList.toggle('visible', studio.showSafeGuide);
+      showToast(studio.showSafeGuide ? 'Douyin Safe Zone: ON' : 'Douyin Safe Zone: OFF');
+    }
+
+    async function captureSnapshotPng() {
+      const stamp = studio.currentTime.toFixed(2);
+      const filename = `codepop-snapshot-${stamp}s.png`;
+      try {
+        const res = await fetch(`/api/snapshot?t=${encodeURIComponent(stamp)}&aspect=${encodeURIComponent(getActiveAspect())}&theme=${encodeURIComponent(getActiveTheme())}`);
+        if (res.ok && (res.headers.get('content-type') || '').includes('image/png')) {
+          const blob = await res.blob();
+          triggerBlobDownload(blob, filename);
+          showToast(`Saved ${filename}`);
+          return;
+        }
+      } catch {
+        // Fallback to browser-native frame capture below
+      }
+
+      try {
+        const doc = playerFrame.contentDocument;
+        const stageNode = doc && doc.getElementById('stage');
+        const fxNode = doc && doc.getElementById('fx-canvas');
+        if (!stageNode) throw new Error('Player stage not ready');
+
+        const aspect = getActiveAspect();
+        const dims = ASPECT_DIMENSIONS[aspect] || ASPECT_DIMENSIONS['9:16'];
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = dims.width;
+        outCanvas.height = dims.height;
+        const ctx = outCanvas.getContext('2d');
+
+        // Serialize DOM stage into SVG foreignObject + composite FX canvas on top
+        const clone = stageNode.cloneNode(true);
+        const cloneCanvas = clone.querySelector('#fx-canvas');
+        if (cloneCanvas) cloneCanvas.remove();
+
+        const serialized = new XMLSerializer().serializeToString(clone);
+        const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${dims.width}" height="${dims.height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${dims.width}px;height:${dims.height}px;font-family:'Microsoft YaHei','PingFang SC','Segoe UI',system-ui,sans-serif;">${serialized}</div></foreignObject></svg>`;
+        const svgBlob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+        const svgUrl = URL.createObjectURL(svgBlob);
+
+        try {
+          const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = reject;
+            el.src = svgUrl;
+          });
+          ctx.drawImage(img, 0, 0, dims.width, dims.height);
+        } catch {
+          ctx.fillStyle = '#090B0F';
+          ctx.fillRect(0, 0, dims.width, dims.height);
+        } finally {
+          URL.revokeObjectURL(svgUrl);
+        }
+
+        if (fxNode && fxNode.width > 0) {
+          ctx.drawImage(fxNode, 0, 0, dims.width, dims.height);
+        }
+
+        const pngBlob = await new Promise((resolve) => outCanvas.toBlob(resolve, 'image/png'));
+        if (!pngBlob) throw new Error('PNG encoding failed');
+        triggerBlobDownload(pngBlob, filename);
+        showToast(`Snapshot saved (${filename})`);
+      } catch (err) {
+        showToast(`Snapshot failed: ${err.message}`, true);
+      }
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    function layoutStageShell() {
+      const aspect = getActiveAspect();
+      const dims = ASPECT_DIMENSIONS[aspect] || ASPECT_DIMENSIONS['9:16'];
+      const availW = Math.max(180, viewportArea.clientWidth - 36);
+      const availH = Math.max(180, viewportArea.clientHeight - 36);
+      const ratio = dims.width / dims.height;
+
+      let w = availW;
+      let h = w / ratio;
+      if (h > availH) {
+        h = availH;
+        w = h * ratio;
+      }
+      stageShell.style.width = `${Math.round(w)}px`;
+      stageShell.style.height = `${Math.round(h)}px`;
+      metaResEl.textContent = `${dims.width}×${dims.height}`;
+      try {
+        playerFrame.contentWindow?.dispatchEvent(new Event('resize'));
+      } catch {}
+
+      document.querySelectorAll('#aspect-switcher .seg-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.aspect === aspect);
+      });
+    }
+
+    function drawBeatTimeline() {
+      const rect = timelineTrack.getBoundingClientRect();
+      const w = Math.max(120, Math.round(rect.width));
+      const h = Math.max(40, Math.round(rect.height));
+      beatCanvas.width = w;
+      beatCanvas.height = h;
+      const ctx = beatCanvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+
+      const beatArr = studio.audioMeta.beatEnergy || [];
+      const bpm = studio.audioMeta.bpm || 124;
+      const dur = Math.max(0.1, studio.totalDuration);
+
+      // Subtle dark baseline band under scene blocks
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+      ctx.fillRect(0, 40, w, h - 40);
+
+      // BPM beat grid ticks across full track height
+      const beatSec = 60 / bpm;
+      ctx.strokeStyle = 'rgba(255, 210, 63, 0.18)';
+      ctx.lineWidth = 1;
+      for (let t = 0; t <= dur; t += beatSec) {
+        const x = Math.round((t / dur) * w) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+
+      // Real beat-energy waveform bars rising cleanly through the track
+      const bars = Math.min(260, Math.max(60, Math.floor(w / 4)));
+      const step = w / bars;
+      const maxBarH = h - 8;
+
+      const grad = ctx.createLinearGradient(0, h, 0, 12);
+      grad.addColorStop(0, 'rgba(44, 246, 179, 0.85)');
+      grad.addColorStop(0.55, 'rgba(255, 210, 63, 0.72)');
+      grad.addColorStop(1, 'rgba(255, 59, 154, 0.82)');
+
+      for (let i = 0; i < bars; i += 1) {
+        const t = (i / bars) * dur;
+        let e = 0.25;
+        if (beatArr.length > 0) {
+          const idx = Math.min(beatArr.length - 1, Math.floor(t * 30));
+          e = Math.max(0.06, Math.min(1, Number(beatArr[idx]) || 0.08));
+        } else {
+          const phase = (t * (bpm / 60)) % 1;
+          e = 0.18 + 0.68 * Math.pow(Math.max(0, 1 - phase * 2.5), 2);
+        }
+        const bh = Math.max(3, e * (maxBarH * 0.56));
+        const bx = i * step + 0.8;
+        const bw = Math.max(1.8, step - 1.6);
+        ctx.fillStyle = grad;
+        ctx.fillRect(bx, h - bh - 2, bw, bh);
+      }
+    }
+
+    function renderSceneUI() {
+      const scenes = (studio.plan && studio.plan.scenes) || [];
+      const total = Math.max(0.1, studio.totalDuration);
+      sceneCountEl.textContent = `${scenes.length} · ${total.toFixed(1)}s`;
+
+      sceneListEl.innerHTML = scenes
+        .map((sc, i) => {
+          const col = BLOCK_COLORS[i % BLOCK_COLORS.length];
+          const dur = (Number(sc.duration) || 3).toFixed(2);
+          const cap = sc.caption || (sc.props && (sc.props.headline || sc.props.title)) || sc.id || sc.type;
+          return `
+            <button class="scene-item" data-index="${i}" data-start="${Number(sc.start) || 0}">
+              <div class="scene-row">
+                <span class="scene-badge">
+                  <span class="scene-dot" style="background:${col};box-shadow:0 0 8px ${col};"></span>
+                  <span>#${i + 1} ${sc.type}</span>
+                </span>
+                <span class="scene-dur">${dur}s</span>
+              </div>
+              <div class="scene-cap">${String(cap).replace(/</g, '&lt;')}</div>
+            </button>
+          `;
+        })
+        .join('');
+
+      sceneListEl.querySelectorAll('.scene-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const start = Number(btn.dataset.start) || 0;
+          seekTo(start + 0.01, true);
+        });
+      });
+
+      timelineBlocks.innerHTML = scenes
+        .map((sc, i) => {
+          const col = BLOCK_COLORS[i % BLOCK_COLORS.length];
+          const pct = ((Number(sc.duration) || 3) / total) * 100;
+          return `
+            <div class="tl-block" style="width:${pct.toFixed(3)}%;background:linear-gradient(180deg, ${col}B8, ${col}55);" title="#${i + 1} ${sc.type} (${(Number(sc.duration) || 0).toFixed(2)}s)">
+              <span class="tl-block-type">#${i + 1} ${sc.type}</span>
+              <span class="tl-block-id">${sc.id || ''}</span>
+            </div>
+          `;
+        })
+        .join('');
+
+      drawBeatTimeline();
+    }
+
+    function updateActiveSceneHighlight(t) {
+      const scenes = (studio.plan && studio.plan.scenes) || [];
+      let active = 0;
+      for (let i = 0; i < scenes.length; i += 1) {
+        const end = scenes[i].end !== undefined ? scenes[i].end : (scenes[i].start || 0) + (scenes[i].duration || 3);
+        if (t < end || i === scenes.length - 1) {
+          active = i;
+          break;
+        }
+      }
+      if (active !== studio.activeSceneIdx) {
+        studio.activeSceneIdx = active;
+        const sc = scenes[active];
+        metaSceneEl.textContent = sc ? `#${active + 1} ${sc.type}` : 'Scene 1';
+        sceneListEl.querySelectorAll('.scene-item').forEach((el, idx) => {
+          el.classList.toggle('active', idx === active);
+        });
+      }
+    }
+
+    function seekTo(timeSec, syncAudio = false) {
+      const t = Math.max(0, Math.min(studio.totalDuration, Number(timeSec) || 0));
+      studio.currentTime = t;
+      timecodeEl.textContent = `${formatTimecode(t, studio.fps)} / ${formatTimecode(studio.totalDuration, studio.fps)}`;
+      const pct = studio.totalDuration > 0 ? (t / studio.totalDuration) * 100 : 0;
+      playheadEl.style.left = `${pct.toFixed(3)}%`;
+      updateActiveSceneHighlight(t);
+
+      const win = playerFrame.contentWindow;
+      if (win && typeof win.__CODEPOP_SEEK__ === 'function') {
+        win.__CODEPOP_SEEK__(t);
+      }
+
+      if (syncAudio && studio.audioReady && studio.audioEnabled) {
+        try {
+          if (Math.abs((audioEl.currentTime || 0) - t) > 0.08) {
+            audioEl.currentTime = t;
+          }
+        } catch {}
+      }
+    }
+
+    function stopPlayback() {
+      studio.playing = false;
+      playBtn.textContent = '▶ Play';
+      if (studio.rafId) {
+        cancelAnimationFrame(studio.rafId);
+        studio.rafId = 0;
+      }
+      try {
+        audioEl.pause();
+      } catch {}
+    }
+
+    function tickPlayback() {
+      if (!studio.playing) return;
+      let nextTime;
+      if (studio.audioEnabled && studio.audioReady && !audioEl.paused && !audioEl.ended) {
+        nextTime = audioEl.currentTime;
+      } else {
+        nextTime = studio.playStartOffset + (performance.now() - studio.playStartPerf) / 1000;
+      }
+
+      if (nextTime >= studio.totalDuration) {
+        seekTo(studio.totalDuration, false);
+        stopPlayback();
+        return;
+      }
+
+      seekTo(nextTime, false);
+      studio.rafId = requestAnimationFrame(tickPlayback);
+    }
+
+    async function startPlayback() {
+      if (studio.currentTime >= studio.totalDuration - 0.04) {
+        studio.currentTime = 0;
+      }
+      studio.playing = true;
+      playBtn.textContent = '⏸ Pause';
+      studio.playStartPerf = performance.now();
+      studio.playStartOffset = studio.currentTime;
+
+      if (studio.audioEnabled && studio.audioReady) {
+        try {
+          audioEl.currentTime = studio.currentTime;
+          await audioEl.play();
+        } catch {}
+      }
+      studio.rafId = requestAnimationFrame(tickPlayback);
+    }
+
+    async function waitForPlayerReady() {
+      if (studio.playerLoaded && playerFrame.contentWindow && typeof playerFrame.contentWindow.__CODEPOP_INIT__ === 'function') {
+        return;
+      }
+      await new Promise((resolve) => {
+        const check = () => {
+          if (playerFrame.contentWindow && typeof playerFrame.contentWindow.__CODEPOP_INIT__ === 'function') {
+            studio.playerLoaded = true;
+            resolve();
+          } else {
+            setTimeout(check, 40);
+          }
+        };
+        playerFrame.addEventListener('load', check, { once: true });
+        check();
+      });
+    }
+
+    async function loadStudioData(preserveTime = false) {
+      const prevTime = preserveTime ? studio.currentTime : 0;
+      const wasPlaying = studio.playing;
+      if (wasPlaying) stopPlayback();
+
+      const [sbRes, audioRes] = await Promise.all([
+        fetch(`/api/storyboard?t=${Date.now()}`),
+        fetch(`/api/audio-meta?t=${Date.now()}`).catch(() => null),
+      ]);
+      const plan = await sbRes.json();
+      const audioMeta = audioRes && audioRes.ok ? await audioRes.json() : { bpm: 124, beatEnergy: [], hasAudio: false };
+
+      studio.plan = plan;
+      studio.audioMeta = audioMeta;
+      studio.fps = Number(plan.meta && plan.meta.fps) || 60;
+      studio.totalDuration = Math.max(0.1, Number(plan.totalDuration) || 3);
+
+      storyTitleEl.textContent = (plan.meta && plan.meta.title) || 'Untitled Storyboard';
+      metaFpsEl.textContent = `${studio.fps} fps`;
+      metaBpmEl.textContent = `${Math.round(audioMeta.bpm || 124)} BPM`;
+
+      const activeTheme = getActiveTheme();
+      themeSelect.value = THEME_LIST.includes(activeTheme) ? activeTheme : 'candy-pop';
+
+      if (studio.jsonDrawerOpen && !studio.jsonDirty) {
+        jsonEditor.value = JSON.stringify(toEditableStoryboard(plan), null, 2);
+        validateEditorJson();
+      }
+
+      layoutStageShell();
+      renderSceneUI();
+
+      studio.audioReady = false;
+      if (audioMeta.hasAudio !== false) {
+        audioEl.src = `/api/audio.wav?t=${Date.now()}`;
+        audioEl.oncanplay = () => {
+          studio.audioReady = true;
+        };
+        audioEl.onerror = () => {
+          studio.audioReady = false;
+        };
+      }
+
+      await waitForPlayerReady();
+      await playerFrame.contentWindow.__CODEPOP_INIT__({
+        plan,
+        beatEnergy: audioMeta.beatEnergy || [],
+        bpm: audioMeta.bpm || 124,
+        assetBaseUrl: '/assets/',
+        overrideTheme: studio.overrideTheme,
+        overrideAspect: studio.overrideAspect,
+      });
+
+      const urlT = Number(new URLSearchParams(window.location.search).get('t'));
+      const defaultSeek = Number.isFinite(urlT) && window.location.search.includes('t=')
+        ? Math.max(0, Math.min(urlT, studio.totalDuration))
+        : Math.min(1.4, studio.totalDuration * 0.15);
+      const initialSeek = preserveTime ? Math.min(prevTime, studio.totalDuration) : defaultSeek;
+      seekTo(initialSeek, true);
+    }
+
+    // Event bindings
+    playBtn.addEventListener('click', () => {
+      if (studio.playing) stopPlayback();
+      else startPlayback();
+    });
+    restartBtn.addEventListener('click', () => {
+      stopPlayback();
+      seekTo(0, true);
+    });
+    stepBackBtn.addEventListener('click', () => {
+      stopPlayback();
+      seekTo(studio.currentTime - 1 / studio.fps, true);
+    });
+    stepFwdBtn.addEventListener('click', () => {
+      stopPlayback();
+      seekTo(studio.currentTime + 1 / studio.fps, true);
+    });
+    audioToggle.addEventListener('click', () => {
+      studio.audioEnabled = !studio.audioEnabled;
+      audioToggle.classList.toggle('active', studio.audioEnabled);
+      audioToggle.textContent = studio.audioEnabled ? '🔊 Audio' : '🔇 Muted';
+      audioEl.muted = !studio.audioEnabled;
+      if (!studio.audioEnabled) {
+        try { audioEl.pause(); } catch {}
+      }
+    });
+
+    document.querySelectorAll('#aspect-switcher .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setAspect(btn.dataset.aspect));
+    });
+
+    themeSelect.addEventListener('change', () => setTheme(themeSelect.value));
+    safeToggle.addEventListener('click', toggleSafeZone);
+    editJsonBtn.addEventListener('click', () => setJsonDrawer(!studio.jsonDrawerOpen));
+    closeJsonBtn.addEventListener('click', () => setJsonDrawer(false));
+    snapshotBtn.addEventListener('click', captureSnapshotPng);
+    reloadBtn.addEventListener('click', () => {
+      studio.jsonDirty = false;
+      loadStudioData(true);
+    });
+
+    jsonEditor.addEventListener('input', () => {
+      studio.jsonDirty = true;
+      validateEditorJson();
+    });
+    formatJsonBtn.addEventListener('click', () => {
+      const parsed = validateEditorJson();
+      if (parsed) {
+        jsonEditor.value = JSON.stringify(parsed, null, 2);
+        showToast('Formatted JSON');
+      }
+    });
+    saveJsonBtn.addEventListener('click', saveEditorJson);
+
+    // Timeline Scrubbing (click + drag)
+    let scrubbing = false;
+    function scrubFromEvent(e) {
+      const rect = timelineTrack.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      seekTo(frac * studio.totalDuration, true);
+    }
+    timelineTrack.addEventListener('pointerdown', (e) => {
+      scrubbing = true;
+      if (studio.playing) stopPlayback();
+      timelineTrack.setPointerCapture(e.pointerId);
+      scrubFromEvent(e);
+    });
+    timelineTrack.addEventListener('pointermove', (e) => {
+      if (scrubbing) scrubFromEvent(e);
+    });
+    timelineTrack.addEventListener('pointerup', () => {
+      scrubbing = false;
+    });
+
+    // Global Keyboard Shortcuts
+    window.addEventListener('keydown', (e) => {
+      // Ctrl+S / Cmd+S saves live JSON when editor is open
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        if (studio.jsonDrawerOpen) {
+          e.preventDefault();
+          saveEditorJson();
+        }
+        return;
+      }
+
+      if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (studio.playing) stopPlayback();
+        else startPlayback();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        stopPlayback();
+        const delta = e.shiftKey ? 1 : 1 / studio.fps;
+        seekTo(studio.currentTime - delta, true);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        stopPlayback();
+        const delta = e.shiftKey ? 1 : 1 / studio.fps;
+        seekTo(studio.currentTime + delta, true);
+      } else if (e.code === 'Home') {
+        e.preventDefault();
+        stopPlayback();
+        seekTo(0, true);
+      } else if (e.code === 'End') {
+        e.preventDefault();
+        stopPlayback();
+        seekTo(studio.totalDuration, true);
+      } else if (e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        toggleSafeZone();
+      } else if (e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        const cur = getActiveTheme();
+        const idx = THEME_LIST.indexOf(cur);
+        const next = THEME_LIST[(idx + 1) % THEME_LIST.length];
+        setTheme(next);
+      } else if (e.key === '1') {
+        e.preventDefault();
+        setAspect('9:16');
+      } else if (e.key === '2') {
+        e.preventDefault();
+        setAspect('16:9');
+      } else if (e.key === '3') {
+        e.preventDefault();
+        setAspect('1:1');
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      layoutStageShell();
+      drawBeatTimeline();
+    });
+
+    // Expose helper hook for automated Studio screenshot capture if needed
+    window.__CODEPOP_STUDIO__ = {
+      seek: (t) => seekTo(t, false),
+      setTheme,
+      setAspect,
+      toggleSafeZone,
+      setJsonDrawer,
+    };
+
+    // SSE Hot Reload from /api/events
+    function connectSse() {
+      try {
+        const es = new EventSource('/api/events');
+        es.onopen = () => {
+          ssePill.classList.remove('offline');
+          sseText.textContent = 'Live Sync';
+        };
+        const handleReload = () => {
+          loadStudioData(true).catch(() => {});
+        };
+        es.addEventListener('reload', handleReload);
+        es.onmessage = (ev) => {
+          if (!ev.data || String(ev.data).includes('reload')) {
+            handleReload();
+          }
+        };
+        es.onerror = () => {
+          ssePill.classList.add('offline');
+          sseText.textContent = 'Reconnecting...';
+        };
+      } catch {
+        ssePill.classList.add('offline');
+        sseText.textContent = 'Offline';
+      }
+    }
+
+    loadStudioData(false).catch((err) => {
+      storyTitleEl.textContent = `Load error: ${err.message}`;
+    });
+    connectSse();
+  </script>
+</body>
+</html>

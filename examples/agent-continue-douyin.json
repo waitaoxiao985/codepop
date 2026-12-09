@@ -1,0 +1,307 @@
+{
+  "meta": {
+    "title": "agent-continue — 凌晨两点 AI 额度归零救星",
+    "aspect": "9:16",
+    "fps": 30,
+    "theme": "cyber-neon",
+    "bgm": "cyber-120",
+    "voice": "zh-CN-YunxiNeural",
+    "voiceRate": "+18%",
+    "showCaptions": true,
+    "showWaveform": true,
+    "showProgress": true,
+    "brand": "agent-continue"
+  },
+  "scenes": [
+    {
+      "id": "quota-panic",
+      "type": "hook-burst",
+      "duration": 3.25,
+      "transition": "none",
+      "sfx": ["alarm", { "time": 0.35, "type": "drop", "gain": 0.9 }],
+      "voiceover": "凌晨两点写代码，AI 额度突然归零！",
+      "caption": "凌晨两点写代码，AI 额度突然归零！",
+      "props": {
+        "mood": "alarm",
+        "badge": "02:14 AM · QUOTA 0%",
+        "headline": "AI 额度归零！代码写一半咋办？",
+        "subheadline": "20 个未提交文件 · 换模型全得重头讲",
+        "stickers": ["🪫", "🔥", "💻", "😱"]
+      }
+    },
+    {
+      "id": "chaos-desk",
+      "type": "media-stage",
+      "duration": 3.5,
+      "transition": "glitch",
+      "sfx": ["glitch", { "time": 0.5, "type": "whoosh", "gain": 0.75 }],
+      "voiceover": "刚切去新助手，桌面只剩一团乱麻和满头问号。",
+      "caption": "一换新 AI，现场秒变满屏乱麻",
+      "props": {
+        "mood": "alarm",
+        "badge": "痛点现场",
+        "title": "换个模型 = 瞬间失忆",
+        "image": "assets/before-after.jpg",
+        "crop": "left",
+        "callouts": [
+          { "text": "前任 AI 电量 0% 趴窝", "x": 0.36, "y": 0.16 },
+          { "text": "新 AI 满头问号绕晕", "x": 0.64, "y": 0.84 }
+        ],
+        "pills": ["Claude 耗尽", "20 文件未提交", "重贴上下文"]
+      }
+    },
+    {
+      "id": "amnesia-chat",
+      "type": "chat-clash",
+      "duration": 4.25,
+      "transition": "pop-zoom",
+      "sfx": ["boing", { "time": 1.6, "type": "alarm", "gain": 0.7 }],
+      "voiceover": "新 AI 礼貌发问：请问这项目做什么的？你瞬间化身人形剪贴板！",
+      "caption": "新 AI 礼貌失忆：请问这个项目是做什么的？",
+      "props": {
+        "badge": "失忆崩溃现场",
+        "title": "第 50 次自我介绍",
+        "chatTitle": "New AI Session — 02:15 AM",
+        "messages": [
+          {
+            "side": "left",
+            "sender": "新来的 AI",
+            "avatar": "🤖",
+            "mood": "confused",
+            "text": "你好！请问这个项目是做什么的？用的什么技术栈？"
+          },
+          {
+            "side": "right",
+            "sender": "熬夜开发者",
+            "avatar": "🫠",
+            "mood": "angry",
+            "text": "刚重构完 3D 场景！别再问我为什么不用 Unity 了！"
+          },
+          {
+            "side": "left",
+            "sender": "新来的 AI",
+            "avatar": "🤖",
+            "mood": "confused",
+            "text": "明白！那请再把目录结构和聊天记录全贴给我吧？"
+          }
+        ],
+        "reactions": ["???", "🤯", "💢"],
+        "tags": ["git status 20文件", "重复解释第50次", "人形复制粘贴机"],
+        "counter": { "label": "重复粘贴", "value": 50, "suffix": "次" }
+      }
+    },
+    {
+      "id": "slash-continue",
+      "type": "terminal-pop",
+      "duration": 4.25,
+      "transition": "flash-drop",
+      "sfx": ["click", { "time": 1.9, "type": "sparkle", "gain": 0.9 }, { "time": 2.8, "type": "ding", "gain": 0.85 }],
+      "voiceover": "试试开源神器 agent-continue，敲一行斜杠 continue，直接无缝接棒！",
+      "caption": "敲一行 /continue，新 AI 秒读记忆无缝接棒！",
+      "props": {
+        "badge": "ONE COMMAND",
+        "title": "一行命令 · 瞬间接棒",
+        "windowTitle": "agent-continue — terminal",
+        "command": "/continue",
+        "lines": [
+          "✔ 读取 AGENTS.md + CONTEXT.md（已锁定架构决策）",
+          "✔ 读取 HANDOFF.md 交接便签（<= 300字精准现场）",
+          "✔ 校验 git status：定位 4 个进行中改动文件",
+          "⚡ 2 分钟内无缝接力，零失忆继续敲代码！"
+        ],
+        "success": "接棒成功 · 上下文满血复活！",
+        "confetti": true
+      }
+    },
+    {
+      "id": "five-files",
+      "type": "bento-cards",
+      "duration": 4.5,
+      "transition": "wipe-slide",
+      "sfx": ["pop", { "time": 1.4, "type": "boing", "gain": 0.7 }, { "time": 2.9, "type": "ding", "gain": 0.8 }],
+      "voiceover": "核心只需五个轻文档：规则、路标、背景、清单和便签，绝不塞爆上下文。",
+      "caption": "5 个轻量记忆文件，像贴在屏幕上的交接便签",
+      "props": {
+        "badge": "5-FILE MEMORY",
+        "title": "5 文件轻量记忆体系",
+        "subtitle": "告别 3000 行冗余日志 · 只留精准干货",
+        "cards": [
+          {
+            "title": "AGENTS.md",
+            "desc": "团队铁律：开工读记忆、完工必更新、禁问已锁决策",
+            "tag": "规则",
+            "icon": "📜",
+            "accent": "#F5B041"
+          },
+          {
+            "title": "CLAUDE.md",
+            "desc": "一行入口路标，自动把 Claude Code 引向总规则",
+            "tag": "路标",
+            "icon": "🧭",
+            "accent": "#4FD1C5"
+          },
+          {
+            "title": "CONTEXT.md",
+            "desc": "项目定位、技术栈、核心循环与关键架构取舍理由",
+            "tag": "背景",
+            "icon": "🧠",
+            "accent": "#A855F7"
+          },
+          {
+            "title": "TASKS.md",
+            "desc": "清爽的任务看板：进行中 / 待办 / 已完成一目了然",
+            "tag": "清单",
+            "icon": "✅",
+            "accent": "#34D399"
+          },
+          {
+            "title": "HANDOFF.md",
+            "desc": "严格 300 字内交接便签：改动文件、下一步与卡点",
+            "tag": "便签",
+            "icon": "📌",
+            "accent": "#F56565"
+          }
+        ]
+      }
+    },
+    {
+      "id": "obsidian-relay",
+      "type": "vector-flow",
+      "duration": 4.5,
+      "transition": "pop-zoom",
+      "sfx": ["whoosh", { "time": 1.8, "type": "sparkle", "gain": 0.85 }],
+      "voiceover": "还能硬链接 Obsidian 笔记库，勾完任务，四大 AI 实时同步最新进度！",
+      "caption": "Obsidian 硬链接直连，四大 AI 实时共享记忆",
+      "props": {
+        "badge": "OBSIDIAN SYNC",
+        "title": "跨 AI 接力 & Obsidian 同步",
+        "subtitle": "零同步脚本 · 物理链接一次保存全员可见",
+        "nodes": [
+          {
+            "id": "obsidian",
+            "label": "Obsidian docs/",
+            "sub": "双链笔记库",
+            "icon": "💎",
+            "color": "#A855F7"
+          },
+          {
+            "id": "link",
+            "label": "Hardlink / Symlink",
+            "sub": "NTFS 硬链 · Unix 软链",
+            "icon": "⚡",
+            "color": "#F5B041"
+          },
+          {
+            "id": "claude",
+            "label": "Claude Code",
+            "sub": "/continue",
+            "icon": "🤖",
+            "color": "#4FD1C5"
+          },
+          {
+            "id": "codex",
+            "label": "Codex",
+            "sub": "$continue",
+            "icon": "⚙️",
+            "color": "#34D399"
+          },
+          {
+            "id": "agy",
+            "label": "Antigravity",
+            "sub": "/continue",
+            "icon": "🚀",
+            "color": "#FF3B9A"
+          },
+          {
+            "id": "deepseek",
+            "label": "DeepSeek",
+            "sub": "读 4 文件接棒",
+            "icon": "🐋",
+            "color": "#38BDF8"
+          }
+        ],
+        "edges": [
+          { "from": "obsidian", "to": "link", "label": "物理直连" },
+          { "from": "link", "to": "claude", "label": "同步" },
+          { "from": "link", "to": "codex", "label": "同步" },
+          { "from": "link", "to": "agy", "label": "同步" },
+          { "from": "link", "to": "deepseek", "label": "同步" }
+        ]
+      }
+    },
+    {
+      "id": "stop-guard",
+      "type": "media-stage",
+      "duration": 4.25,
+      "transition": "glitch",
+      "sfx": ["alarm", { "time": 1.1, "type": "boing", "gain": 0.8 }],
+      "voiceover": "自带防遗忘钩子：AI 改完代码想偷溜？自动拍肩提醒补写交接便签！",
+      "caption": "Stop 防遗忘守护钩子，专治 AI 改完代码就溜！",
+      "props": {
+        "mood": "alarm",
+        "badge": "STOP GUARD HOOK",
+        "title": "防遗忘守护钩子",
+        "image": "assets/hook-guard.jpg",
+        "crop": "full",
+        "callouts": [
+          { "text": "改完代码想偷溜？拦下!", "x": 0.36, "y": 0.16 },
+          { "text": "温柔提醒补写便签", "x": 0.64, "y": 0.84 }
+        ],
+        "pills": ["PostToolUse", "Stop Hook", "纯聊天零打扰"]
+      }
+    },
+    {
+      "id": "chill-contrast",
+      "type": "before-after",
+      "duration": 4.25,
+      "transition": "wipe-slide",
+      "sfx": ["whoosh", { "time": 2.0, "type": "sparkle", "gain": 0.85 }],
+      "voiceover": "告别凌晨疯狂复制粘贴，以后边喝咖啡，边看新 AI 稳稳接棒！",
+      "caption": "从熬夜复制粘贴，到喝咖啡丝滑交接！",
+      "props": {
+        "badge": "BEFORE VS AFTER",
+        "title": "使用前后真实反差",
+        "image": "assets/before-after.jpg",
+        "before": {
+          "label": "以前 · 失忆现场",
+          "image": "assets/before-after.jpg",
+          "crop": "left",
+          "items": [
+            "换模型狂贴 10 分钟项目背景",
+            "AI 反复追问已锁定的架构决策",
+            "额度归零直接断档，心态爆炸"
+          ]
+        },
+        "after": {
+          "label": "现在 · /continue 接棒",
+          "image": "assets/before-after.jpg",
+          "crop": "right",
+          "items": [
+            "一行 /continue 秒读 5 文件现场",
+            "Obsidian 硬链接同步零脚本",
+            "边喝咖啡边看新 AI 丝滑续写"
+          ]
+        }
+      }
+    },
+    {
+      "id": "open-source-cta",
+      "type": "cta-finale",
+      "duration": 4.25,
+      "transition": "flash-drop",
+      "sfx": ["drop", { "time": 0.7, "type": "sparkle", "gain": 0.9 }, { "time": 1.8, "type": "ding", "gain": 0.85 }],
+      "voiceover": "MIT 免费开源，零依赖十秒装好！去 GitHub 搜 agent-continue，点赞收藏！",
+      "caption": "MIT 免费开源 · 一行命令 10 秒装好！",
+      "props": {
+        "badge": "MIT OPEN SOURCE",
+        "logo": "rocket",
+        "title": "agent-continue",
+        "subtitle": "跨 AI 编程助手无缝传接力棒",
+        "command": "npx skills add waitaoxiao985/agent-continue",
+        "badges": ["MIT 免费开源", "0 npm 依赖", "Node >= 18", "5+ AI 通用"],
+        "repo": "github.com/waitaoxiao985/agent-continue",
+        "cta": "点个 Star · 告别凌晨 2 点重讲项目"
+      }
+    }
+  ]
+}

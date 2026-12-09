@@ -1,0 +1,9 @@
+output/
+*.mp4
+*.wav
+*.mp3
+*.srt
+node_modules/
+.tmp/
+.DS_Store
+Thumbs.db
