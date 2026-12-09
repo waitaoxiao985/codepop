@@ -3,187 +3,112 @@ import fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { findInPath, safeRemoveDir } from './utils.mjs';
 
-function findInPath(names) {
-  const pathEnv = process.env.PATH || process.env.Path || '';
-  if (!pathEnv) return null;
-  const dirs = pathEnv.split(path.delimiter).filter(Boolean);
-  for (const dir of dirs) {
-    for (const name of names) {
-      const candidate = path.join(dir, name);
-      try {
-        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-          return candidate;
-        }
-      } catch {
-        // ignore inaccessible PATH entries
-      }
-    }
-  }
-  return null;
-}
+const BROWSER_PATHS = {
+  win32: ['Program Files (x86)', 'Program Files'].flatMap((pf) => [
+    `C:\\${pf}\\Microsoft\\Edge\\Application\\msedge.exe`,
+    `C:\\${pf}\\Google\\Chrome\\Application\\chrome.exe`,
+  ]),
+  darwin: ['Google Chrome', 'Microsoft Edge', 'Chromium'].map((n) => `/Applications/${n}.app/Contents/MacOS/${n}`),
+  linux: ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge', '/snap/bin/chromium'],
+};
+const CHROME_ARGS = [
+  '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
+  '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+  '--disable-backgrounding-occluded-windows', '--disable-ipc-flooding-protection', '--disable-dev-shm-usage',
+  '--disable-extensions', '--disable-sync', '--force-color-profile=srgb', '--remote-debugging-port=0',
+];
 
 export function findBrowserExecutable() {
   const envBrowser = process.env.CODEPOP_BROWSER;
-  if (envBrowser && fs.existsSync(envBrowser)) {
-    return envBrowser;
-  }
-
-  const candidates = [];
-
-  if (process.platform === 'win32') {
-    const localAppData = process.env.LOCALAPPDATA || '';
-    candidates.push(
-      'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-      'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-      'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-      'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-    );
-    if (localAppData) {
-      candidates.push(
-        path.join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-        path.join(localAppData, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-        path.join(localAppData, 'Chromium', 'Application', 'chrome.exe'),
-      );
-    }
-  } else if (process.platform === 'darwin') {
-    candidates.push(
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-      '/Applications/Chromium.app/Contents/MacOS/Chromium',
-    );
-  } else {
-    candidates.push(
-      '/usr/bin/google-chrome',
-      '/usr/bin/google-chrome-stable',
-      '/usr/bin/chromium',
-      '/usr/bin/chromium-browser',
-      '/usr/bin/microsoft-edge',
-      '/snap/bin/chromium',
-    );
-  }
-
-  for (const candidate of candidates) {
-    try {
-      if (candidate && fs.existsSync(candidate)) {
-        return candidate;
-      }
-    } catch {
-      // ignore stat errors
+  if (envBrowser && fs.existsSync(envBrowser)) return envBrowser;
+  const candidates = [...(BROWSER_PATHS[process.platform] || BROWSER_PATHS.linux)];
+  if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+    for (const rel of ['Google\\Chrome\\Application\\chrome.exe', 'Microsoft\\Edge\\Application\\msedge.exe', 'Chromium\\Application\\chrome.exe']) {
+      candidates.push(path.join(process.env.LOCALAPPDATA, rel));
     }
   }
-
-  if (process.platform === 'win32') {
-    return findInPath(['msedge.exe', 'chrome.exe']);
-  }
-  return findInPath(['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge']);
+  return candidates.find((c) => c && fs.existsSync(c)) || findInPath(
+    process.platform === 'win32'
+      ? ['msedge.exe', 'chrome.exe']
+      : ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge'],
+  );
 }
 
-function waitForWebSocketOpen(ws, timeoutMs = 15000) {
+function waitWithTimeout(ms, getTimeoutMsg, setup) {
   return new Promise((resolve, reject) => {
-    if (ws.readyState === WebSocket.OPEN) {
-      resolve();
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error(`Timed out connecting to CDP WebSocket after ${timeoutMs}ms`));
-    }, timeoutMs);
-
-    const onOpen = () => {
-      cleanup();
-      resolve();
-    };
-
-    const onError = (event) => {
-      cleanup();
-      const reason = event?.message || event?.error?.message || 'WebSocket connection error';
-      reject(new Error(`CDP WebSocket error: ${reason}`));
-    };
-
-    const onClose = () => {
-      cleanup();
-      reject(new Error('CDP WebSocket closed before opening'));
-    };
-
-    const cleanup = () => {
+    let settled = false;
+    let cleanup = () => {};
+    const finish = (fn, val) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
-      ws.removeEventListener('open', onOpen);
-      ws.removeEventListener('error', onError);
-      ws.removeEventListener('close', onClose);
+      cleanup();
+      fn(val);
     };
-
-    ws.addEventListener('open', onOpen);
-    ws.addEventListener('error', onError);
-    ws.addEventListener('close', onClose);
+    const timer = setTimeout(() => finish(reject, new Error(getTimeoutMsg())), ms);
+    cleanup = setup((v) => finish(resolve, v), (e) => finish(reject, e)) || (() => {});
   });
 }
 
-async function safeRemoveDir(dirPath) {
-  if (!dirPath) return;
-  try {
-    await fsPromises.rm(dirPath, {
-      recursive: true,
-      force: true,
-      maxRetries: 8,
-      retryDelay: 200,
-    });
-  } catch {
-    // Best-effort cleanup on Windows where Edge child helpers may release locks slightly later
-  }
+function waitForWebSocketOpen(ws, timeoutMs = 15000) {
+  if (ws.readyState === WebSocket.OPEN) return Promise.resolve();
+  return waitWithTimeout(timeoutMs, () => `Timed out connecting to CDP WebSocket after ${timeoutMs}ms`, (res, rej) => {
+    const onErr = (e) => rej(new Error(`CDP WebSocket error: ${e?.message || e?.error?.message || 'WebSocket connection error'}`));
+    const onClose = () => rej(new Error('CDP WebSocket closed before opening'));
+    const toggle = (fn) => [['open', res], ['error', onErr], ['close', onClose]].forEach(([ev, cb]) => ws[fn](ev, cb));
+    toggle('addEventListener');
+    return () => toggle('removeEventListener');
+  });
 }
 
 function terminateChildProcess(proc) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve();
   return new Promise((resolve) => {
-    if (!proc || proc.exitCode !== null || proc.signalCode !== null) {
-      resolve();
-      return;
-    }
-
-    let settled = false;
+    const sigkill = () => { try { proc.kill('SIGKILL'); } catch {} };
     const done = () => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(killTimer);
-        clearTimeout(giveUpTimer);
-        resolve();
-      }
+      clearTimeout(killTimer);
+      clearTimeout(giveUpTimer);
+      proc.off('exit', done);
+      resolve();
     };
-
     proc.once('exit', done);
-
-    try {
-      proc.kill('SIGTERM');
-    } catch {
-      // ignore
-    }
-
+    try { proc.kill('SIGTERM'); } catch {}
     const killTimer = setTimeout(() => {
-      if (proc.exitCode === null && proc.signalCode === null) {
-        if (process.platform === 'win32' && proc.pid) {
-          try {
-            const killer = spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
-              stdio: 'ignore',
-              windowsHide: true,
-            });
-            killer.on('error', () => {
-              try { proc.kill('SIGKILL'); } catch { /* ignore */ }
-            });
-          } catch {
-            try { proc.kill('SIGKILL'); } catch { /* ignore */ }
-          }
-        } else {
-          try {
-            proc.kill('SIGKILL');
-          } catch {
-            // ignore
-          }
-        }
+      if (proc.exitCode !== null || proc.signalCode !== null) return;
+      if (process.platform === 'win32' && proc.pid) {
+        try {
+          spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', sigkill);
+          return;
+        } catch {}
       }
+      sigkill();
     }, 800);
-
     const giveUpTimer = setTimeout(done, 4000);
+  });
+}
+
+function waitForDevToolsUrl(proc, execPath, timeoutMs) {
+  let output = '';
+  const tail = () => (output.trim().slice(-600) ? `\n${output.trim().slice(-600)}` : '');
+  return waitWithTimeout(timeoutMs, () => `Timed out waiting for DevTools WebSocket after ${timeoutMs}ms${tail()}`, (res, rej) => {
+    const onData = (chunk) => {
+      output += chunk.toString('utf8');
+      const match = output.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (match) res(match[1].trim());
+    };
+    const onError = (err) => rej(new Error(`Failed to spawn browser (${execPath}): ${err.message}`));
+    const onExit = (code, signal) => rej(new Error(`Browser exited before DevTools ready (code=${code}, signal=${signal})${tail()}`));
+    const toggle = (on) => {
+      const m = on ? 'on' : 'off';
+      proc.stderr?.[m]('data', onData);
+      proc.stdout?.[m]('data', onData);
+      proc[m]('error', onError);
+      proc[m]('exit', onExit);
+    };
+    toggle(true);
+    return () => toggle(false);
   });
 }
 
@@ -198,156 +123,46 @@ export class CdpBrowser {
     this._sessionListeners = new Map();
     this._closed = false;
 
-    this._onMessage = (event) => {
-      let text;
-      if (typeof event.data === 'string') {
-        text = event.data;
-      } else if (event.data instanceof ArrayBuffer) {
-        text = Buffer.from(event.data).toString('utf8');
-      } else if (ArrayBuffer.isView(event.data)) {
-        text = Buffer.from(event.data.buffer, event.data.byteOffset, event.data.byteLength).toString('utf8');
-      } else {
-        text = String(event.data);
+    const onClose = () => this._rejectPending(new Error('CDP WebSocket connection closed'));
+    this._wsHandlers = [['message', (e) => this._handleMessage(e.data)], ['close', onClose], ['error', onClose]];
+    for (const [ev, fn] of this._wsHandlers) ws.addEventListener(ev, fn);
+  }
+
+  _handleMessage(raw) {
+    const text = typeof raw === 'string'
+      ? raw
+      : ArrayBuffer.isView(raw) || raw instanceof ArrayBuffer ? new TextDecoder().decode(raw) : String(raw);
+    let msg;
+    try { msg = JSON.parse(text); } catch { return; }
+    if (msg.id !== undefined) {
+      const entry = this._pending.get(msg.id);
+      if (!entry) return;
+      this._pending.delete(msg.id);
+      clearTimeout(entry.timer);
+      if (msg.error) entry.reject(new Error(`CDP ${entry.method} failed (${msg.error.code}): ${msg.error.message}`));
+      else entry.resolve(msg.result ?? {});
+      return;
+    }
+    if (msg.method) {
+      for (const fn of [...(this._sessionListeners.get(msg.sessionId || '__browser__') || [])]) {
+        try { fn(msg.method, msg.params ?? {}); } catch {}
       }
-
-      let msg;
-      try {
-        msg = JSON.parse(text);
-      } catch {
-        return;
-      }
-
-      if (msg.id !== undefined) {
-        const entry = this._pending.get(msg.id);
-        if (!entry) return;
-        this._pending.delete(msg.id);
-        clearTimeout(entry.timer);
-        if (msg.error) {
-          entry.reject(new Error(`CDP ${entry.method} failed (${msg.error.code}): ${msg.error.message}`));
-        } else {
-          entry.resolve(msg.result ?? {});
-        }
-        return;
-      }
-
-      if (msg.method) {
-        const key = msg.sessionId || '__browser__';
-        const listeners = this._sessionListeners.get(key);
-        if (listeners) {
-          for (const listener of [...listeners]) {
-            try {
-              listener(msg.method, msg.params ?? {});
-            } catch {
-              // isolate listener errors
-            }
-          }
-        }
-      }
-    };
-
-    this._onClose = () => {
-      this._rejectPending(new Error('CDP WebSocket connection closed'));
-    };
-
-    this._ws.addEventListener('message', this._onMessage);
-    this._ws.addEventListener('close', this._onClose);
-    this._ws.addEventListener('error', this._onClose);
+    }
   }
 
   static async launch({ executablePath, width = 1080, height = 1920, launchTimeoutMs = 20000 } = {}) {
-    if (typeof globalThis.WebSocket !== 'function') {
-      throw new Error('Node.js built-in globalThis.WebSocket is required (Node v22+/v24+)');
-    }
-
+    if (typeof globalThis.WebSocket !== 'function') throw new Error('Node.js built-in globalThis.WebSocket is required (Node v22+/v24+)');
     const execPath = executablePath || findBrowserExecutable();
-    if (!execPath) {
-      throw new Error(
-        'Could not locate Chrome or Edge executable. Install Microsoft Edge or Google Chrome, or set CODEPOP_BROWSER.',
-      );
-    }
+    if (!execPath) throw new Error('Could not locate Chrome or Edge executable. Install Microsoft Edge or Google Chrome, or set CODEPOP_BROWSER.');
 
     const userDataDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-cdp-'));
     const args = [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--hide-scrollbars',
-      '--mute-audio',
-      '--disable-background-timer-throttling',
-      '--disable-renderer-backgrounding',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-ipc-flooding-protection',
-      '--disable-dev-shm-usage',
-      '--disable-extensions',
-      '--disable-sync',
-      '--force-color-profile=srgb',
-      `--window-size=${width},${height}`,
-      '--remote-debugging-port=0',
-      `--user-data-dir=${userDataDir}`,
-      'about:blank',
+      ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
+      ...CHROME_ARGS, `--window-size=${width},${height}`, `--user-data-dir=${userDataDir}`, 'about:blank',
     ];
-
-    if (process.platform === 'linux') {
-      args.unshift('--no-sandbox', '--disable-setuid-sandbox');
-    }
-
-    const proc = spawn(execPath, args, {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-
-    let wsUrl;
+    const proc = spawn(execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     try {
-      wsUrl = await new Promise((resolve, reject) => {
-        let output = '';
-        let settled = false;
-
-        const finish = (fn, val) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          proc.stderr?.off('data', onData);
-          proc.stdout?.off('data', onData);
-          proc.off('error', onError);
-          proc.off('exit', onExit);
-          fn(val);
-        };
-
-        const onData = (chunk) => {
-          output += chunk.toString('utf8');
-          const match = output.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-          if (match) {
-            finish(resolve, match[1].trim());
-          }
-        };
-
-        const onError = (err) => {
-          finish(reject, new Error(`Failed to spawn browser (${execPath}): ${err.message}`));
-        };
-
-        const onExit = (code, signal) => {
-          const snippet = output.trim().slice(-600);
-          finish(
-            reject,
-            new Error(`Browser exited before DevTools ready (code=${code}, signal=${signal})${snippet ? `\n${snippet}` : ''}`),
-          );
-        };
-
-        const timer = setTimeout(() => {
-          const snippet = output.trim().slice(-600);
-          finish(
-            reject,
-            new Error(`Timed out waiting for DevTools WebSocket after ${launchTimeoutMs}ms${snippet ? `\n${snippet}` : ''}`),
-          );
-        }, launchTimeoutMs);
-
-        proc.stderr?.on('data', onData);
-        proc.stdout?.on('data', onData);
-        proc.once('error', onError);
-        proc.once('exit', onExit);
-      });
-
+      const wsUrl = await waitForDevToolsUrl(proc, execPath, launchTimeoutMs);
       const ws = new WebSocket(wsUrl);
       await waitForWebSocketOpen(ws, launchTimeoutMs);
       return new CdpBrowser({ proc, ws, userDataDir, wsUrl });
@@ -370,31 +185,19 @@ export class CdpBrowser {
     if (this._closed || this._ws.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error(`Cannot send CDP command "${method}": browser connection is closed`));
     }
-
-    let resolvedSessionId = sessionId;
-    let resolvedOptions = options;
-    if (resolvedSessionId && typeof resolvedSessionId === 'object') {
-      resolvedOptions = resolvedSessionId;
-      resolvedSessionId = undefined;
-    }
-
-    const timeoutMs = resolvedOptions?.timeoutMs ?? 30000;
+    const hasOpts = sessionId && typeof sessionId === 'object';
+    const sid = hasOpts ? undefined : sessionId;
+    const timeoutMs = (hasOpts ? sessionId : options)?.timeoutMs ?? 30000;
     const id = this._nextId++;
-    const payload = resolvedSessionId
-      ? { id, method, params, sessionId: resolvedSessionId }
-      : { id, method, params };
-
+    const payload = sid ? { id, method, params, sessionId: sid } : { id, method, params };
     return new Promise((resolve, reject) => {
       let timer = null;
       if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
         timer = setTimeout(() => {
-          if (!this._pending.has(id)) return;
-          this._pending.delete(id);
-          reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms`));
+          if (this._pending.delete(id)) reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms`));
         }, timeoutMs);
         timer.unref?.();
       }
-
       this._pending.set(id, { resolve, reject, method, timer });
       try {
         this._ws.send(JSON.stringify(payload));
@@ -408,192 +211,77 @@ export class CdpBrowser {
 
   _addSessionListener(sessionId, listener) {
     const key = sessionId || '__browser__';
-    let set = this._sessionListeners.get(key);
-    if (!set) {
-      set = new Set();
-      this._sessionListeners.set(key, set);
-    }
+    const set = this._sessionListeners.get(key) || new Set();
+    this._sessionListeners.set(key, set);
     set.add(listener);
     return () => {
       set.delete(listener);
-      if (set.size === 0) {
-        this._sessionListeners.delete(key);
-      }
+      if (set.size === 0) this._sessionListeners.delete(key);
     };
   }
 
   async createPage({ width = 1080, height = 1920 } = {}) {
-    let targetId;
-    try {
-      ({ targetId } = await this.send('Target.createTarget', {
-        url: 'about:blank',
-        newWindow: true,
-        width,
-        height,
-      }));
-    } catch {
-      ({ targetId } = await this.send('Target.createTarget', { url: 'about:blank' }));
-    }
-    const { sessionId } = await this.send('Target.attachToTarget', {
-      targetId,
-      flatten: true,
-    });
-
-    const sendPage = (method, params = {}, options = undefined) =>
-      this.send(method, params, sessionId, options);
-
-    await sendPage('Page.enable');
-    await sendPage('Runtime.enable');
-    await sendPage('Emulation.setDeviceMetricsOverride', {
-      width,
-      height,
-      deviceScaleFactor: 1,
-      mobile: false,
-      screenWidth: width,
-      screenHeight: height,
-    });
+    const { targetId } = await this.send('Target.createTarget', { url: 'about:blank', newWindow: true, width, height })
+      .catch(() => this.send('Target.createTarget', { url: 'about:blank' }));
+    const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });
+    const sendPage = (method, params = {}, opts = undefined) => this.send(method, params, sessionId, opts);
+    await Promise.all([
+      sendPage('Page.enable'),
+      sendPage('Runtime.enable'),
+      sendPage('Emulation.setDeviceMetricsOverride', {
+        width, height, deviceScaleFactor: 1, mobile: false, screenWidth: width, screenHeight: height,
+      }),
+    ]);
     await sendPage('Page.bringToFront').catch(() => {});
 
     let pageClosed = false;
-
     const evaluate = async (expr, { timeoutMs = 30000 } = {}) => {
       const expression = typeof expr === 'function' ? `(${expr.toString()})()` : String(expr);
-      const res = await sendPage(
-        'Runtime.evaluate',
-        {
-          expression,
-          awaitPromise: true,
-          returnByValue: true,
-        },
-        { timeoutMs },
-      );
-
-      if (res.exceptionDetails) {
-        const detail =
-          res.exceptionDetails.exception?.description ||
-          res.exceptionDetails.exception?.value ||
-          res.exceptionDetails.text ||
-          'Unknown page evaluation error';
-        throw new Error(`Page evaluation failed: ${detail}`);
-      }
-
+      const res = await sendPage('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, { timeoutMs });
+      const ex = res.exceptionDetails;
+      if (ex) throw new Error(`Page evaluation failed: ${ex.exception?.description || ex.exception?.value || ex.text || 'Unknown page evaluation error'}`);
       return res.result?.value;
     };
-
     const goto = async (url, { timeoutMs = 30000 } = {}) => {
-      let resolveLoad;
-      let rejectLoad;
-      const loadPromise = new Promise((resolve, reject) => {
-        resolveLoad = resolve;
-        rejectLoad = reject;
+      await waitWithTimeout(timeoutMs, () => `Timed out loading ${url} after ${timeoutMs}ms`, (resolve, reject) => {
+        const unsub = this._addSessionListener(sessionId, (m) => { if (m === 'Page.loadEventFired') resolve(); });
+        sendPage('Page.navigate', { url }, { timeoutMs })
+          .then((r) => { if (r.errorText) reject(new Error(`Navigation to ${url} failed: ${r.errorText}`)); })
+          .catch(reject);
+        return unsub;
       });
-
-      const timer = setTimeout(() => {
-        unsubscribe();
-        rejectLoad(new Error(`Timed out loading ${url} after ${timeoutMs}ms`));
-      }, timeoutMs);
-
-      const unsubscribe = this._addSessionListener(sessionId, (method) => {
-        if (method === 'Page.loadEventFired') {
-          clearTimeout(timer);
-          unsubscribe();
-          resolveLoad();
-        }
-      });
-
-      try {
-        const navRes = await sendPage('Page.navigate', { url }, { timeoutMs });
-        if (navRes.errorText) {
-          clearTimeout(timer);
-          unsubscribe();
-          throw new Error(`Navigation to ${url} failed: ${navRes.errorText}`);
-        }
-        await loadPromise;
-
-        // Ensure document.readyState === 'complete' and fonts settle briefly
-        await evaluate(
-          `(async () => {
-          if (document.readyState !== 'complete') {
-            await new Promise((r) => window.addEventListener('load', r, { once: true }));
-          }
-          if (document.fonts && document.fonts.ready) {
-            await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
-          }
-          return document.readyState;
-        })()`,
-          { timeoutMs },
-        );
-      } catch (err) {
-        clearTimeout(timer);
-        unsubscribe();
-        throw err;
-      }
+      await evaluate(async () => {
+        if (document.readyState !== 'complete') await new Promise((r) => window.addEventListener('load', r, { once: true }));
+        if (document.fonts?.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+      }, { timeoutMs });
     };
-
     const screenshot = async ({ format = 'jpeg', quality = 94, timeoutMs = 30000 } = {}) => {
-      const normalizedFormat = format === 'jpg' ? 'jpeg' : format;
-      const params = {
-        format: normalizedFormat,
-        fromSurface: true,
-      };
-      if (normalizedFormat === 'jpeg' || normalizedFormat === 'webp') {
-        params.quality = quality;
-      }
-      const { data } = await sendPage('Page.captureScreenshot', params, { timeoutMs });
-      return Buffer.from(data, 'base64');
+      const fmt = format === 'jpg' ? 'jpeg' : format;
+      const params = { format: fmt, fromSurface: true, ...(fmt === 'jpeg' || fmt === 'webp' ? { quality } : {}) };
+      return Buffer.from((await sendPage('Page.captureScreenshot', params, { timeoutMs })).data, 'base64');
     };
-
     const close = async () => {
       if (pageClosed) return;
       pageClosed = true;
       this._sessionListeners.delete(sessionId);
       if (!this._closed && this._ws.readyState === WebSocket.OPEN) {
-        try {
-          await this.send('Target.closeTarget', { targetId }, undefined, { timeoutMs: 2000 });
-        } catch {
-          // ignore close race
-        }
+        await this.send('Target.closeTarget', { targetId }, undefined, { timeoutMs: 2000 }).catch(() => {});
       }
     };
-
-    return {
-      targetId,
-      sessionId,
-      send: sendPage,
-      goto,
-      evaluate,
-      screenshot,
-      close,
-    };
+    return { targetId, sessionId, send: sendPage, goto, evaluate, screenshot, close };
   }
 
   async close() {
     if (this._closePromise) return this._closePromise;
     this._closePromise = (async () => {
-      try {
-        if (this._ws.readyState === WebSocket.OPEN) {
-          await this.send('Browser.close', {}, undefined, { timeoutMs: 1200 }).catch(() => {});
-        }
-      } catch {
-        // ignore
-      }
-
+      if (this._ws.readyState === WebSocket.OPEN) await this.send('Browser.close', {}, undefined, { timeoutMs: 1200 }).catch(() => {});
       this._closed = true;
-
       try {
-        this._ws.removeEventListener('message', this._onMessage);
-        this._ws.removeEventListener('close', this._onClose);
-        this._ws.removeEventListener('error', this._onClose);
-        if (this._ws.readyState === WebSocket.OPEN || this._ws.readyState === WebSocket.CONNECTING) {
-          this._ws.close();
-        }
-      } catch {
-        // ignore
-      }
-
+        for (const [ev, fn] of this._wsHandlers) this._ws.removeEventListener(ev, fn);
+        if (this._ws.readyState <= WebSocket.OPEN) this._ws.close();
+      } catch {}
       this._rejectPending(new Error('Browser closed'));
       this._sessionListeners.clear();
-
       await terminateChildProcess(this._proc);
       await safeRemoveDir(this._userDataDir);
     })();

@@ -8,140 +8,42 @@ import { fileURLToPath } from 'node:url';
 import { loadStoryboardFile, normalizeStoryboard, reflowTimeline } from './schema.mjs';
 import { CdpBrowser, findBrowserExecutable } from './browser.mjs';
 import { checkAudioTools, prepareAudioBundle } from './audio/voiceover.mjs';
+import { resolveAssetPath, resolveSafeFile, safeRemoveDir, sendFile } from './utils.mjs';
 
 const WEB_DIR = fileURLToPath(new URL('./web', import.meta.url));
 
-const MIME_TYPES = Object.freeze({
-  '.html': 'text/html; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-  '.wav': 'audio/wav',
-  '.mp3': 'audio/mpeg',
-  '.mp4': 'video/mp4',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-});
-
-function getMimeType(filePath) {
-  return MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
-}
-
-function isInsideDir(rootDir, targetPath) {
-  const rel = path.relative(rootDir, targetPath);
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
-}
-
-function resolveAssetPath(baseDir, rawRelPath) {
-  let decoded;
-  try {
-    decoded = decodeURIComponent(rawRelPath);
-  } catch {
-    return null;
-  }
-  if (decoded.includes('\0')) return null;
-
-  const trimmed = decoded.replace(/^[/\\]+/, '');
-  if (!trimmed) return null;
-
-  const absBase = path.resolve(baseDir);
-  const direct = path.resolve(absBase, trimmed);
-  if (isInsideDir(absBase, direct) && fs.existsSync(direct) && fs.statSync(direct).isFile()) {
-    return direct;
-  }
-
-  const underAssets = path.resolve(absBase, 'assets', trimmed);
-  if (isInsideDir(absBase, underAssets) && fs.existsSync(underAssets) && fs.statSync(underAssets).isFile()) {
-    return underAssets;
-  }
-
-  return null;
-}
-
 function startStaticServer({ webDir, baseDir }) {
-  const absWebDir = path.resolve(webDir);
+  const sendText = (res, code, msg) => {
+    res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(msg);
+  };
   const server = http.createServer((req, res) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Method Not Allowed');
-      return;
-    }
-
-    const parsedUrl = new URL(req.url || '/', 'http://127.0.0.1');
-    const pathname = parsedUrl.pathname;
-
+    if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Method Not Allowed');
+    const { pathname } = new URL(req.url || '/', 'http://127.0.0.1');
     let filePath = null;
     if (pathname.startsWith('/assets/')) {
-      filePath = resolveAssetPath(baseDir, pathname.slice('/assets/'.length));
+      filePath = resolveAssetPath(baseDir, pathname.slice(8));
     } else {
       let rel;
-      try {
-        rel = decodeURIComponent(pathname === '/' ? '/player.html' : pathname).replace(/^\/+/, '');
-      } catch {
-        res.writeHead(400);
-        res.end('Bad Request');
-        return;
+      try { rel = decodeURIComponent(pathname === '/' ? '/player.html' : pathname).replace(/^\/+/, ''); } catch {
+        return sendText(res, 400, 'Bad Request');
       }
-      if (!rel.includes('\0')) {
-        const candidate = path.resolve(absWebDir, rel);
-        if (isInsideDir(absWebDir, candidate) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-          filePath = candidate;
-        }
-      }
+      filePath = resolveSafeFile(webDir, rel);
     }
-
-    if (!filePath) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
-      return;
-    }
-
-    try {
-      const stat = fs.statSync(filePath);
-      res.writeHead(200, {
-        'Content-Type': getMimeType(filePath),
-        'Content-Length': stat.size,
-        'Cache-Control': 'no-store',
-      });
-      if (req.method === 'HEAD') {
-        res.end();
-        return;
-      }
-      const stream = fs.createReadStream(filePath);
-      stream.on('error', () => {
-        if (!res.headersSent) res.writeHead(500);
-        res.end();
-      });
-      stream.pipe(res);
-    } catch {
-      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Internal Server Error');
-    }
+    return filePath ? sendFile(req, res, filePath) : sendText(res, 404, 'Not Found');
   });
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
       server.off('error', reject);
-      const addr = server.address();
+      const { port } = server.address();
       resolve({
-        server,
-        port: addr.port,
-        baseUrl: `http://127.0.0.1:${addr.port}`,
-        close: () =>
-          new Promise((resClose) => {
-            if (typeof server.closeAllConnections === 'function') {
-              server.closeAllConnections();
-            }
-            server.close(() => resClose());
-          }),
+        server, port, baseUrl: `http://127.0.0.1:${port}`,
+        close: () => new Promise((done) => {
+          server.closeAllConnections?.();
+          server.close(() => done());
+        }),
       });
     });
   });
@@ -149,71 +51,38 @@ function startStaticServer({ webDir, baseDir }) {
 
 function runCommandProcess(exe, args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(exe, args, {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
+    const child = spawn(exe, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let stderr = '';
-    child.stderr?.on('data', (chunk) => {
-      stderr += chunk.toString('utf8');
-    });
-    child.once('error', (err) => {
-      reject(new Error(`Failed to run ${exe}: ${err.message}`));
-    });
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+    child.once('error', (err) => reject(new Error(`Failed to run ${exe}: ${err.message}`)));
     child.once('close', (code) => {
-      if (code === 0) {
-        resolve();
-      } else {
-        reject(new Error(`${exe} exited with code ${code}${stderr.trim() ? `:\n${stderr.trim()}` : ''}`));
-      }
+      if (code === 0) resolve();
+      else reject(new Error(`${exe} exited with code ${code}${stderr.trim() ? `:\n${stderr.trim()}` : ''}`));
     });
   });
 }
 
 function formatSrtTimestamp(seconds) {
-  const safeSec = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
-  const totalMs = Math.round(safeSec * 1000);
-  const hours = Math.floor(totalMs / 3600000);
-  const minutes = Math.floor((totalMs % 3600000) / 60000);
-  const secs = Math.floor((totalMs % 60000) / 1000);
-  const ms = totalMs % 1000;
-  return (
-    `${String(hours).padStart(2, '0')}:` +
-    `${String(minutes).padStart(2, '0')}:` +
-    `${String(secs).padStart(2, '0')},` +
-    `${String(ms).padStart(3, '0')}`
-  );
+  const totalMs = Math.max(0, Math.round((Number.isFinite(seconds) ? seconds : 0) * 1000));
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  const h = Math.floor(totalMs / 3600000);
+  const m = Math.floor((totalMs % 3600000) / 60000);
+  const s = Math.floor((totalMs % 60000) / 1000);
+  return `${pad(h)}:${pad(m)}:${pad(s)},${pad(totalMs % 1000, 3)}`;
 }
 
 export function formatSrt(plan) {
-  const scenes = Array.isArray(plan?.scenes) ? plan.scenes : [];
   const blocks = [];
   let cueIndex = 1;
-
-  for (const scene of scenes) {
-    const rawText =
-      (typeof scene?.caption === 'string' && scene.caption.trim()) ||
-      (typeof scene?.voiceover === 'string' && scene.voiceover.trim()) ||
-      '';
+  for (const scene of plan?.scenes || []) {
+    const rawText = [scene?.caption, scene?.voiceover].find((v) => typeof v === 'string' && v.trim());
     if (!rawText) continue;
-
     const start = Number.isFinite(scene.start) ? scene.start : 0;
-    const end = Number.isFinite(scene.end) && scene.end > start
-      ? scene.end
-      : start + (Number.isFinite(scene.duration) && scene.duration > 0 ? scene.duration : 1);
-
-    const text = rawText
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .join('\n');
-
-    blocks.push(
-      `${cueIndex}\n${formatSrtTimestamp(start)} --> ${formatSrtTimestamp(end)}\n${text}`,
-    );
-    cueIndex += 1;
+    const dur = Number.isFinite(scene.duration) && scene.duration > 0 ? scene.duration : 1;
+    const end = Number.isFinite(scene.end) && scene.end > start ? scene.end : start + dur;
+    const text = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join('\n');
+    blocks.push(`${cueIndex++}\n${formatSrtTimestamp(start)} --> ${formatSrtTimestamp(end)}\n${text}`);
   }
-
   return blocks.length > 0 ? `${blocks.join('\n\n')}\n` : '';
 }
 
@@ -221,108 +90,49 @@ function buildHighlightSegments(plan) {
   const scenes = Array.isArray(plan?.scenes) ? plan.scenes : [];
   const totalDuration = Number.isFinite(plan?.totalDuration) ? plan.totalDuration : 0;
   if (scenes.length === 0 || totalDuration <= 0) return [];
-
-  const maxTotalHighlight = 11.0;
-  const perSceneTarget = Math.max(0.9, Math.min(1.5, maxTotalHighlight / scenes.length));
-  const segments = [];
-
-  for (const sc of scenes) {
+  const perSceneTarget = Math.max(0.9, Math.min(1.5, 11.0 / scenes.length));
+  return scenes.map((sc) => {
     const scStart = Number.isFinite(sc.start) ? sc.start : 0;
     const scDur = Number.isFinite(sc.duration) && sc.duration > 0 ? sc.duration : 1;
     const scEnd = Number.isFinite(sc.end) && sc.end > scStart ? sc.end : scStart + scDur;
     const clipDur = Math.min(perSceneTarget, Math.max(0.5, scDur - 0.1));
-    const center = scStart + scDur * 0.52;
-    const segStart = Math.max(scStart, Math.min(scEnd - clipDur, center - clipDur * 0.5));
-    const segEnd = Math.min(totalDuration, Math.max(segStart + 0.25, segStart + clipDur));
-    segments.push([segStart, segEnd]);
-  }
-
-  return segments;
+    const segStart = Math.max(scStart, Math.min(scEnd - clipDur, scStart + scDur * 0.52 - clipDur * 0.5));
+    return [segStart, Math.min(totalDuration, Math.max(segStart + 0.25, segStart + clipDur))];
+  });
 }
 
 export async function generateGif({
-  ffmpegBin = 'ffmpeg',
-  mp4Path,
-  gifPath,
-  width = 1080,
-  height = 1920,
-  tempDir,
-  plan = null,
-  gifFps = 10,
-  gifWidth = null,
-  gifMaxColors = 96,
-  gifFull = false,
+  ffmpegBin = 'ffmpeg', mp4Path, gifPath, width = 1080, height = 1920,
+  tempDir, plan = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
 }) {
   const absGifPath = path.resolve(gifPath);
   await fsPromises.mkdir(path.dirname(absGifPath), { recursive: true });
   const ownedTemp = !tempDir;
   const workDir = tempDir || (await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-gif-')));
-
   try {
     const palettePath = path.join(workDir, 'palette.png');
     const fpsVal = Number.isFinite(Number(gifFps)) && Number(gifFps) > 0 ? Number(gifFps) : 10;
-    const targetWidth =
-      Number.isFinite(Number(gifWidth)) && Number(gifWidth) > 0
-        ? Math.round(Number(gifWidth))
-        : width < height
-          ? 360
-          : 540;
-    const maxColors =
-      Number.isFinite(Number(gifMaxColors)) && Number(gifMaxColors) >= 2 && Number(gifMaxColors) <= 256
-        ? Math.round(Number(gifMaxColors))
-        : 96;
-
+    const wNum = Number(gifWidth);
+    const targetWidth = Number.isFinite(wNum) && wNum > 0 ? Math.round(wNum) : (width < height ? 360 : 540);
+    const cNum = Number(gifMaxColors);
+    const maxColors = Number.isFinite(cNum) && cNum >= 2 && cNum <= 256 ? Math.round(cNum) : 96;
     const totalDuration = Number.isFinite(plan?.totalDuration) ? plan.totalDuration : 0;
     const useHighlight = !gifFull && totalDuration > 15 && Array.isArray(plan?.scenes) && plan.scenes.length > 0;
-
-    let vfBase;
+    let vfBase = `fps=${fpsVal},scale=${targetWidth}:-1:flags=lanczos`;
     if (useHighlight) {
-      const segments = buildHighlightSegments(plan);
-      const selectExpr = segments
-        .map(([s, e]) => `between(t,${s.toFixed(3)},${e.toFixed(3)})`)
-        .join('+');
+      const selectExpr = buildHighlightSegments(plan).map(([s, e]) => `between(t,${s.toFixed(3)},${e.toFixed(3)})`).join('+');
       vfBase = `fps=${fpsVal},select='${selectExpr}',setpts=N/(${fpsVal}*TB),scale=${targetWidth}:-1:flags=lanczos`;
-    } else {
-      vfBase = `fps=${fpsVal},scale=${targetWidth}:-1:flags=lanczos`;
     }
-
     await runCommandProcess(ffmpegBin, [
-      '-y',
-      '-loglevel', 'error',
-      '-i', mp4Path,
-      '-vf', `${vfBase},palettegen=max_colors=${maxColors}:stats_mode=diff`,
-      palettePath,
+      '-y', '-loglevel', 'error', '-i', mp4Path, '-vf', `${vfBase},palettegen=max_colors=${maxColors}:stats_mode=diff`, palettePath,
     ]);
-
     await runCommandProcess(ffmpegBin, [
-      '-y',
-      '-loglevel', 'error',
-      '-i', mp4Path,
-      '-i', palettePath,
-      '-lavfi', `[0:v]${vfBase}[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`,
-      '-fps_mode', 'passthrough',
-      absGifPath,
+      '-y', '-loglevel', 'error', '-i', mp4Path, '-i', palettePath,
+      '-lavfi', `[0:v]${vfBase}[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`, '-fps_mode', 'passthrough', absGifPath,
     ]);
-
     return absGifPath;
   } finally {
-    if (ownedTemp) {
-      await safeRemoveDir(workDir);
-    }
-  }
-}
-
-async function safeRemoveDir(dirPath) {
-  if (!dirPath) return;
-  try {
-    await fsPromises.rm(dirPath, {
-      recursive: true,
-      force: true,
-      maxRetries: 6,
-      retryDelay: 150,
-    });
-  } catch {
-    // ignore cleanup lock errors on Windows
+    if (ownedTemp) await safeRemoveDir(workDir, 6, 150);
   }
 }
 
@@ -332,8 +142,7 @@ async function captureFrameAt(page, t, screenshotOpts) {
       await page.evaluate(`window.__CODEPOP_SEEK__(${t})`);
       return await page.screenshot(screenshotOpts);
     } catch (err) {
-      const isTimeout = Boolean(err && typeof err.message === 'string' && err.message.includes('timed out'));
-      if (attempt === 0 && isTimeout) {
+      if (attempt === 0 && typeof err?.message === 'string' && err.message.includes('timed out')) {
         await page.send('Page.bringToFront').catch(() => {});
         continue;
       }
@@ -343,52 +152,147 @@ async function captureFrameAt(page, t, screenshotOpts) {
   throw new Error(`Failed to capture frame at t=${t}`);
 }
 
-export async function renderVideo({
-  storyboardPath,
-  rawStoryboard,
-  baseDir,
-  outPath,
-  aspect,
-  fps,
-  theme,
-  style,
-  bgm,
-  enableVo = true,
-  concurrency = 4,
-  format = 'jpeg',
-  quality = 94,
-  gifPath = null,
-  gifFps = 10,
-  gifWidth = null,
-  gifMaxColors = 96,
-  gifFull = false,
-  srtPath = null,
-  stills = [],
-  onProgress,
-} = {}) {
-  let plan;
-  if (rawStoryboard) {
-    const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
-    plan = normalizeStoryboard(rawStoryboard, {
-      baseDir: resolvedBase,
-      aspect,
-      fps,
-      theme,
-      style,
-      bgm,
+async function renderStills({ createdPages, stills, outPath, totalDuration, onProgress }) {
+  const targetOut = outPath ? path.resolve(outPath) : path.resolve('output', 'stills');
+  const stillsDir = /\.(mp4|mov|mkv|webm)$/i.test(targetOut) ? path.dirname(targetOut) : targetOut;
+  await fsPromises.mkdir(stillsDir, { recursive: true });
+  const writtenFiles = new Array(stills.length);
+  let totalBytes = 0;
+  let nextIdx = 0;
+  let completed = 0;
+  const maxTime = Math.max(0, totalDuration - 0.001);
+
+  await Promise.all(createdPages.map(async (page) => {
+    while (true) {
+      const idx = nextIdx++;
+      if (idx >= stills.length) break;
+      const rawSec = Number(stills[idx]);
+      const t = Number.isFinite(rawSec) ? Math.max(0, Math.min(rawSec, maxTime)) : 0;
+      const pngBuf = await captureFrameAt(page, t, { format: 'png' });
+      const filePath = path.join(stillsDir, `still-${String(idx + 1).padStart(2, '0')}-${t.toFixed(2)}s.png`);
+      await fsPromises.writeFile(filePath, pngBuf);
+      writtenFiles[idx] = filePath;
+      totalBytes += pngBuf.length;
+      completed += 1;
+      onProgress?.({ phase: 'stills', frame: completed, totalFrames: stills.length, percent: Math.round((completed / stills.length) * 100) });
+    }
+  }));
+  return { stillsDir, writtenFiles, totalBytes };
+}
+
+async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, totalDuration, wavPath, format, quality, workerCount, onProgress }) {
+  const ffmpegBin = (await checkAudioTools())?.ffmpeg || 'ffmpeg';
+  const imgFormat = format === 'png' ? 'png' : 'jpeg';
+  const hasAudio = Boolean(wavPath && fs.existsSync(wavPath));
+  const ffmpegArgs = [
+    '-y', '-loglevel', 'error', '-f', 'image2pipe', '-vcodec', imgFormat === 'png' ? 'png' : 'mjpeg',
+    '-framerate', String(finalFps), '-i', '-', ...(hasAudio ? ['-i', wavPath] : []),
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
+    ...(hasAudio ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : []), '-movflags', '+faststart', absOutPath,
+  ];
+  const ffmpeg = spawn(ffmpegBin, ffmpegArgs, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+  let ffmpegStderr = '';
+  ffmpeg.stderr?.on('data', (chunk) => { ffmpegStderr += chunk.toString('utf8'); });
+
+  let fatalError = null;
+  const workerWaiters = [];
+  const writerWaiters = [];
+  const wake = (list) => { while (list.length > 0) list.shift()(); };
+  const setFatal = (err) => {
+    if (fatalError) return;
+    fatalError = err;
+    wake(workerWaiters);
+    wake(writerWaiters);
+  };
+
+  const ffmpegExitPromise = new Promise((resolve, reject) => {
+    const fail = (msg) => {
+      const err = new Error(msg);
+      setFatal(err);
+      reject(err);
+    };
+    ffmpeg.once('error', (err) => fail(`Failed to start ffmpeg (${ffmpegBin}): ${err.message}`));
+    ffmpeg.once('close', (code) => {
+      if (code === 0) resolve();
+      else fail(`ffmpeg exited with code ${code}${ffmpegStderr.trim() ? `:\n${ffmpegStderr.trim()}` : ''}`);
     });
-  } else if (storyboardPath) {
-    plan = await loadStoryboardFile(storyboardPath, {
-      baseDir,
-      aspect,
-      fps,
-      theme,
-      style,
-      bgm,
-    });
-  } else {
-    throw new Error('renderVideo requires either storyboardPath or rawStoryboard');
+  });
+  ffmpegExitPromise.catch(() => {});
+  ffmpeg.stdin.on('error', (err) => {
+    if (err?.code !== 'EPIPE') setFatal(new Error(`ffmpeg stdin error: ${err.message}`));
+  });
+
+  const maxInFlight = Math.max(workerCount * 2, 4);
+  const readyFrames = new Map();
+  let nextAssign = 0;
+  let nextWrite = 0;
+  const maxSeekTime = Math.max(0, totalDuration - 1e-4);
+
+  const writerPromise = (async () => {
+    while (!fatalError && nextWrite < totalFrames) {
+      if (!readyFrames.has(nextWrite)) {
+        await new Promise((r) => writerWaiters.push(r));
+        continue;
+      }
+      const frameBuffer = readyFrames.get(nextWrite);
+      readyFrames.delete(nextWrite);
+      nextWrite += 1;
+      wake(workerWaiters);
+      if (!ffmpeg.stdin.write(frameBuffer)) {
+        await new Promise((resolve) => {
+          const events = ['drain', 'error', 'close'];
+          const onDone = () => {
+            for (const ev of events) ffmpeg.stdin.off(ev, onDone);
+            resolve();
+          };
+          for (const ev of events) ffmpeg.stdin.once(ev, onDone);
+        });
+      }
+      onProgress?.({ phase: 'render', frame: nextWrite, totalFrames, percent: Math.min(100, Math.round((nextWrite / totalFrames) * 100)) });
+    }
+  })();
+
+  const workerPromises = createdPages.map(async (page) => {
+    while (!fatalError) {
+      while (!fatalError && nextAssign - nextWrite >= maxInFlight) await new Promise((r) => workerWaiters.push(r));
+      if (fatalError) break;
+      const frameIndex = nextAssign++;
+      if (frameIndex >= totalFrames) break;
+      try {
+        const buf = await captureFrameAt(page, Math.min(frameIndex / finalFps, maxSeekTime), { format: imgFormat, quality });
+        readyFrames.set(frameIndex, buf);
+        wake(writerWaiters);
+      } catch (err) {
+        setFatal(err);
+        break;
+      }
+    }
+  });
+
+  await Promise.all([...workerPromises, writerPromise]);
+  if (fatalError) {
+    try {
+      ffmpeg.stdin.destroy();
+      ffmpeg.kill('SIGKILL');
+    } catch {}
+    throw fatalError;
   }
+  ffmpeg.stdin.end();
+  await ffmpegExitPromise;
+  return ffmpegBin;
+}
+
+export async function renderVideo({
+  storyboardPath, rawStoryboard, baseDir, outPath, aspect, fps, theme, style, bgm,
+  enableVo = true, concurrency = 4, format = 'jpeg', quality = 94,
+  gifPath = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
+  srtPath = null, stills = [], onProgress,
+} = {}) {
+  if (!rawStoryboard && !storyboardPath) throw new Error('renderVideo requires either storyboardPath or rawStoryboard');
+  const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
+  const plan = rawStoryboard
+    ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm })
+    : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm });
 
   const tempDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-render-'));
   let staticServer = null;
@@ -396,17 +300,8 @@ export async function renderVideo({
   const pages = [];
 
   try {
-    onProgress?.({
-      phase: 'audio',
-      message: enableVo ? 'Synthesizing voiceover, BGM & beat energy...' : 'Synthesizing BGM & beat energy...',
-    });
-
-    const audioBundle = await prepareAudioBundle(plan, {
-      outDir: tempDir,
-      enableVo,
-      reflowTimeline,
-    });
-
+    onProgress?.({ phase: 'audio', message: enableVo ? 'Synthesizing voiceover, BGM & beat energy...' : 'Synthesizing BGM & beat energy...' });
+    const audioBundle = await prepareAudioBundle(plan, { outDir: tempDir, enableVo, reflowTimeline });
     const finalPlan = audioBundle?.plan || plan;
     const wavPath = audioBundle?.wavPath || null;
     const beatEnergy = Array.isArray(audioBundle?.beatEnergy) ? audioBundle.beatEnergy : [];
@@ -423,322 +318,56 @@ export async function renderVideo({
     const { width, height, fps: finalFps } = finalPlan.meta;
     const totalFrames = Math.max(1, Math.ceil(finalPlan.totalDuration * finalFps));
     const isStillsMode = Array.isArray(stills) && stills.length > 0;
-    const workerCount = Math.min(
-      Math.max(1, Number.parseInt(String(concurrency || 1), 10) || 1),
-      isStillsMode ? stills.length : totalFrames,
-    );
+    const workerCount = Math.min(Math.max(1, Number.parseInt(String(concurrency || 1), 10) || 1), isStillsMode ? stills.length : totalFrames);
 
-    staticServer = await startStaticServer({
-      webDir: WEB_DIR,
-      baseDir: finalPlan.baseDir,
-    });
+    staticServer = await startStaticServer({ webDir: WEB_DIR, baseDir: finalPlan.baseDir });
+    onProgress?.({ phase: 'browser', message: `Launching headless browser (${workerCount} page${workerCount > 1 ? 's' : ''})...` });
+    browser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width, height });
 
-    onProgress?.({
-      phase: 'browser',
-      message: `Launching headless browser (${workerCount} page${workerCount > 1 ? 's' : ''})...`,
-    });
-
-    const executablePath = findBrowserExecutable();
-    browser = await CdpBrowser.launch({ executablePath, width, height });
-
-    const initPayloadJson = JSON.stringify({
-      plan: finalPlan,
-      beatEnergy,
-      bpm,
-      assetBaseUrl: '/assets/',
-      overrideStyle: style || null,
-    });
-
+    const initPayloadJson = JSON.stringify({ plan: finalPlan, beatEnergy, bpm, assetBaseUrl: '/assets/', overrideStyle: style || null });
     const initExpr = `(async () => {
-      if (typeof window.__CODEPOP_INIT__ !== 'function') {
-        throw new Error('player.html did not expose window.__CODEPOP_INIT__');
-      }
+      if (typeof window.__CODEPOP_INIT__ !== 'function') throw new Error('player.html did not expose window.__CODEPOP_INIT__');
       return await window.__CODEPOP_INIT__(${initPayloadJson});
     })()`;
 
-    const createdPages = await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        const page = await browser.createPage({ width, height });
-        pages.push(page);
-        await page.goto(`${staticServer.baseUrl}/player.html`);
-        const initResult = await page.evaluate(initExpr);
-        if (initResult && initResult.ok === false) {
-          throw new Error(`Player initialization failed: ${initResult.error || 'unknown error'}`);
-        }
-        return page;
-      }),
-    );
+    const createdPages = await Promise.all(Array.from({ length: workerCount }, async () => {
+      const page = await browser.createPage({ width, height });
+      pages.push(page);
+      await page.goto(`${staticServer.baseUrl}/player.html`);
+      const initResult = await page.evaluate(initExpr);
+      if (initResult && initResult.ok === false) throw new Error(`Player initialization failed: ${initResult.error || 'unknown error'}`);
+      return page;
+    }));
 
-    // Fast keyframe PNG stills mode
+    const baseResult = { srtPath: finalSrtPath, duration: finalPlan.totalDuration, width, height, fps: finalFps, voSummary };
     if (isStillsMode) {
-      const targetOut = outPath ? path.resolve(outPath) : path.resolve('output', 'stills');
-      const stillsDir = /\.(mp4|mov|mkv|webm)$/i.test(targetOut) ? path.dirname(targetOut) : targetOut;
-      await fsPromises.mkdir(stillsDir, { recursive: true });
-
-      const writtenFiles = new Array(stills.length);
-      let totalBytes = 0;
-      let nextIdx = 0;
-      let completed = 0;
-
-      const maxTime = Math.max(0, finalPlan.totalDuration - 0.001);
-
-      await Promise.all(
-        createdPages.map(async (page) => {
-          while (true) {
-            const idx = nextIdx++;
-            if (idx >= stills.length) break;
-            const rawSec = Number(stills[idx]);
-            const t = Number.isFinite(rawSec) ? Math.max(0, Math.min(rawSec, maxTime)) : 0;
-            const pngBuf = await captureFrameAt(page, t, { format: 'png' });
-            const fileName = `still-${String(idx + 1).padStart(2, '0')}-${t.toFixed(2)}s.png`;
-            const filePath = path.join(stillsDir, fileName);
-            await fsPromises.writeFile(filePath, pngBuf);
-            writtenFiles[idx] = filePath;
-            totalBytes += pngBuf.length;
-            completed += 1;
-            onProgress?.({
-              phase: 'stills',
-              frame: completed,
-              totalFrames: stills.length,
-              percent: Math.round((completed / stills.length) * 100),
-            });
-          }
-        }),
-      );
-
-      return {
-        outPath: stillsDir,
-        stills: writtenFiles,
-        gifPath: null,
-        srtPath: finalSrtPath,
-        duration: finalPlan.totalDuration,
-        width,
-        height,
-        fps: finalFps,
-        frames: writtenFiles.length,
-        sizeBytes: totalBytes,
-        voSummary,
-      };
+      const { stillsDir, writtenFiles, totalBytes } = await renderStills({
+        createdPages, stills, outPath, totalDuration: finalPlan.totalDuration, onProgress,
+      });
+      return { ...baseResult, outPath: stillsDir, stills: writtenFiles, gifPath: null, frames: writtenFiles.length, sizeBytes: totalBytes };
     }
 
-    // Full MP4 render mode
     const absOutPath = path.resolve(outPath || path.join('output', 'codepop.mp4'));
     await fsPromises.mkdir(path.dirname(absOutPath), { recursive: true });
-
-    const tools = await checkAudioTools();
-    const ffmpegBin = tools?.ffmpeg || 'ffmpeg';
-    const imgFormat = format === 'png' ? 'png' : 'jpeg';
-    const vcodec = imgFormat === 'png' ? 'png' : 'mjpeg';
-    const hasAudioFile = Boolean(wavPath && fs.existsSync(wavPath));
-
-    const ffmpegArgs = [
-      '-y',
-      '-loglevel', 'error',
-      '-f', 'image2pipe',
-      '-vcodec', vcodec,
-      '-framerate', String(finalFps),
-      '-i', '-',
-    ];
-
-    if (hasAudioFile) {
-      ffmpegArgs.push('-i', wavPath);
-    }
-
-    ffmpegArgs.push(
-      '-c:v', 'libx264',
-      '-preset', 'medium',
-      '-crf', '18',
-      '-pix_fmt', 'yuv420p',
-    );
-
-    if (hasAudioFile) {
-      ffmpegArgs.push('-c:a', 'aac', '-b:a', '192k', '-shortest');
-    }
-
-    ffmpegArgs.push('-movflags', '+faststart', absOutPath);
-
-    const ffmpeg = spawn(ffmpegBin, ffmpegArgs, {
-      stdio: ['pipe', 'ignore', 'pipe'],
-      windowsHide: true,
+    const ffmpegBin = await renderMp4({
+      createdPages, absOutPath, finalFps, totalFrames,
+      totalDuration: finalPlan.totalDuration, wavPath, format, quality, workerCount, onProgress,
     });
-
-    let ffmpegStderr = '';
-    ffmpeg.stderr?.on('data', (chunk) => {
-      ffmpegStderr += chunk.toString('utf8');
-    });
-
-    let fatalError = null;
-    const workerWaiters = [];
-    const writerWaiters = [];
-
-    const wakeWorkers = () => {
-      while (workerWaiters.length > 0) {
-        workerWaiters.shift()();
-      }
-    };
-
-    const wakeWriter = () => {
-      while (writerWaiters.length > 0) {
-        writerWaiters.shift()();
-      }
-    };
-
-    const setFatal = (err) => {
-      if (!fatalError) {
-        fatalError = err;
-        wakeWorkers();
-        wakeWriter();
-      }
-    };
-
-    const ffmpegExitPromise = new Promise((resolve, reject) => {
-      ffmpeg.once('error', (err) => {
-        const wrapped = new Error(`Failed to start ffmpeg (${ffmpegBin}): ${err.message}`);
-        setFatal(wrapped);
-        reject(wrapped);
-      });
-      ffmpeg.once('close', (code) => {
-        if (code === 0) {
-          resolve();
-        } else {
-          const wrapped = new Error(
-            `ffmpeg exited with code ${code}${ffmpegStderr.trim() ? `:\n${ffmpegStderr.trim()}` : ''}`,
-          );
-          setFatal(wrapped);
-          reject(wrapped);
-        }
-      });
-    });
-    // Prevent unhandled rejection before we explicitly await ffmpegExitPromise
-    ffmpegExitPromise.catch(() => {});
-
-    ffmpeg.stdin.on('error', (err) => {
-      if (err && err.code !== 'EPIPE') {
-        setFatal(new Error(`ffmpeg stdin error: ${err.message}`));
-      }
-    });
-
-    const maxInFlight = Math.max(workerCount * 2, 4);
-    const readyFrames = new Map();
-    let nextAssign = 0;
-    let nextWrite = 0;
-    const maxSeekTime = Math.max(0, finalPlan.totalDuration - 1e-4);
-
-    const writerPromise = (async () => {
-      while (!fatalError && nextWrite < totalFrames) {
-        if (!readyFrames.has(nextWrite)) {
-          await new Promise((resolve) => writerWaiters.push(resolve));
-          continue;
-        }
-
-        const frameBuffer = readyFrames.get(nextWrite);
-        readyFrames.delete(nextWrite);
-        nextWrite += 1;
-        wakeWorkers();
-
-        if (!ffmpeg.stdin.write(frameBuffer)) {
-          await new Promise((resolve) => {
-            const onDone = () => {
-              ffmpeg.stdin.off('drain', onDone);
-              ffmpeg.stdin.off('error', onDone);
-              ffmpeg.stdin.off('close', onDone);
-              resolve();
-            };
-            ffmpeg.stdin.once('drain', onDone);
-            ffmpeg.stdin.once('error', onDone);
-            ffmpeg.stdin.once('close', onDone);
-          });
-        }
-
-        onProgress?.({
-          phase: 'render',
-          frame: nextWrite,
-          totalFrames,
-          percent: Math.min(100, Math.round((nextWrite / totalFrames) * 100)),
-        });
-      }
-    })();
-
-    const workerPromises = createdPages.map(async (page) => {
-      while (!fatalError) {
-        while (!fatalError && nextAssign - nextWrite >= maxInFlight) {
-          await new Promise((resolve) => workerWaiters.push(resolve));
-        }
-        if (fatalError) break;
-
-        const frameIndex = nextAssign++;
-        if (frameIndex >= totalFrames) break;
-
-        try {
-          const t = Math.min(frameIndex / finalFps, maxSeekTime);
-          const buf = await captureFrameAt(page, t, { format: imgFormat, quality });
-          readyFrames.set(frameIndex, buf);
-          wakeWriter();
-        } catch (err) {
-          setFatal(err);
-          break;
-        }
-      }
-    });
-
-    await Promise.all([...workerPromises, writerPromise]);
-
-    if (fatalError) {
-      try {
-        ffmpeg.stdin.destroy();
-        ffmpeg.kill('SIGKILL');
-      } catch {
-        // ignore
-      }
-      throw fatalError;
-    }
-
-    ffmpeg.stdin.end();
-    await ffmpegExitPromise;
 
     let finalGifPath = null;
     if (gifPath) {
-      onProgress?.({
-        phase: 'gif',
-        message: gifFull ? 'Generating full 2-pass palette GIF...' : 'Generating compact highlight GIF...',
-      });
+      onProgress?.({ phase: 'gif', message: gifFull ? 'Generating full 2-pass palette GIF...' : 'Generating compact highlight GIF...' });
       finalGifPath = await generateGif({
-        ffmpegBin,
-        mp4Path: absOutPath,
-        gifPath,
-        width,
-        height,
-        tempDir,
-        plan: finalPlan,
-        gifFps,
-        gifWidth,
-        gifMaxColors,
-        gifFull,
+        ffmpegBin, mp4Path: absOutPath, gifPath, width, height, tempDir,
+        plan: finalPlan, gifFps, gifWidth, gifMaxColors, gifFull,
       });
     }
-
     const stat = await fsPromises.stat(absOutPath);
-
-    return {
-      outPath: absOutPath,
-      gifPath: finalGifPath,
-      srtPath: finalSrtPath,
-      duration: finalPlan.totalDuration,
-      width,
-      height,
-      fps: finalFps,
-      frames: totalFrames,
-      sizeBytes: stat.size,
-      voSummary,
-    };
+    return { ...baseResult, outPath: absOutPath, gifPath: finalGifPath, frames: totalFrames, sizeBytes: stat.size };
   } finally {
     await Promise.allSettled(pages.map((p) => p.close()));
-    if (browser) {
-      await browser.close().catch(() => {});
-    }
-    if (staticServer) {
-      await staticServer.close().catch(() => {});
-    }
-    await safeRemoveDir(tempDir);
+    await browser?.close().catch(() => {});
+    await staticServer?.close().catch(() => {});
+    await safeRemoveDir(tempDir, 6, 150);
   }
 }

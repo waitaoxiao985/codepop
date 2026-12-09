@@ -34,10 +34,10 @@
   - **交付节奏**：先完成全栈引擎改造、更新单测并渲染 1 条对比演示 Demo（MP4 + `--stills` PNG）供视觉验收，确认效果后再补全多示例与 README 文档。
 
 ## 5. 当前真实状态（2026-12-09）
-- **Git 基线**：`main...origin/main`（工作区干净），唯一提交为 `317eef8`（`feat: initial v1.0.0 release of CodePop zero-dependency motion-graphics video engine`）。
+- **Git 基线**：`main...origin/main`，最新提交为 `46b5ded`（`feat(v1.1): add orthogonal styles, 6 new scenes, layouts, 5 repo templates, and Studio/CLI style controls`）；本地有未提交改动：Phase 1 代码减半（18,341→8,437 行，-54%）+ Phase 2 虚拟光标局部推拉（`cameraKeyframes`）。
 - **验证健康度**：
   - `node bin/codepop.mjs doctor`：Node `v24.14.0`、Edge、`ffmpeg`、`edge-tts` 均 `[OK]`。
-  - `npm test`：18/18 用例全部通过（含真实 CDP 渲染 MP4/SRT/GIF 端到端测试）。
+  - `npm test`：20/20 用例全部通过（含真实 CDP 渲染 MP4/SRT/GIF 端到端测试）。
   - `npm run validate:examples`：3 个示例分镜全部校验通过。
 - **本地忽略产物**：`output/`（已写入 `.gitignore`）含预生成的 Showcase MP4/SRT 文件。
-- **下一阶段目标**：v1.1 引擎全栈升级、19 项单测与 `output/opus-demo/` Demo 均已通过验收并提交推送；待按需补充多流派 `examples/`、更新 `README*` 及决定是否升版 `package.json`。
+- **下一阶段目标**：已完成 `processing-gemini #2` 代码减半重构（`bin/+src/` 减半超 53%）与功能 ② `device-mockup`/`media-stage` 虚拟光标局部推拉（`cameraKeyframes`）；待用户验收后决定推送及后续示例/文档更新。

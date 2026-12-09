@@ -163,8 +163,8 @@ Follow these rules strictly when authoring or refining storyboards:
    `{ badge, title, image?, before: { label, items: string[], image?, crop? }, after: { label, items: string[], image?, crop? } }`
 7. **`counter-surge`** — Rolling odometer metrics + animated SVG bar/sparkline chart + tags:
    `{ badge, title, subtitle?, metrics: [{ value, suffix?, prefix?, label }], bars: number[], tags: string[] }`
-8. **`media-stage`** — Framed screenshot/artwork with Ken Burns motion + callout pins:
-   `{ mood?: "alarm", badge, title, image, crop?: "full"|"left"|"right", callouts: [{ text, x: 0..1, y: 0..1 }], pills: string[] }`
+8. **`media-stage`** — Framed screenshot/artwork with Ken Burns motion, optional Screen Studio cursor zoom + callout pins:
+   `{ mood?: "alarm", badge, title, image, crop?: "full"|"left"|"right", cursor?: boolean, cameraZoom?: boolean, cameraKeyframes?: [{ time?, x: 0..1, y: 0..1, zoom?, click?, hold?, label? }], callouts: [{ text, x: 0..1, y: 0..1 }], pills: string[] }`
 9. **`kinetic-quote`** — High-impact manifesto phrases with highlighter brush sweeps (strong breather scene):
    `{ badge, phrases: string[], author?, icons?: string[] }`
 10. **`cta-finale`** — Floating project card + typewriter install command + badges + confetti:
@@ -177,8 +177,8 @@ Follow these rules strictly when authoring or refining storyboards:
     `{ badge?, title, subtitle?, layout?, columns: [{ label, accent?, winner? }], rows: [{ feature, values: (string|boolean|{ text, tone? })[] }], footnote? }`
 14. **`file-tree-tour`** — Interactive repo directory tree with highlighted path + optional side code preview:
     `{ badge?, title, subtitle?, layout?, rootName?, items: [{ path, kind?: "dir"|"file", depth?, desc?, highlight?, tag? }], activeIndex?, codePreview?: { filename, lines: string[] } }`
-15. **`device-mockup`** — Browser/phone/desktop hardware frame with URL bar, image or text lines, callout pins & scroll preview:
-    `{ badge?, title, subtitle?, layout?, device?: "browser"|"phone"|"desktop", url?, image?, crop?, headline?, lines?: string[], callouts?: [{ label, x, y }], scrollPreview?: boolean }`
+15. **`device-mockup`** — Browser/phone/desktop hardware frame with URL bar, image or text lines, callout pins, scroll preview & optional Screen Studio virtual cursor + local camera zoom:
+    `{ badge?, title, subtitle?, layout?, device?: "browser"|"phone"|"desktop", url?, image?, crop?, headline?, lines?: string[], cursor?: boolean, cameraZoom?: boolean, cameraKeyframes?: [{ time?, x: 0..1, y: 0..1, zoom?, click?, hold?, label? }], callouts?: [{ label, x, y }], scrollPreview?: boolean }`
 16. **`code-spotlight`** — Multi-beat source code walkthrough spotlighting specific `[fromLine, toLine]` ranges:
     `{ badge?, title, subtitle?, layout?, filename?, lang?, lines: string[], spotlights: [{ fromLine, toLine, title, desc }] }`
 17. **`leaderboard-race`** — Animated horizontal bar race comparing benchmarks, latency, or scores:

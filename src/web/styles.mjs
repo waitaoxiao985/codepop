@@ -3,178 +3,53 @@
 
 import { getTheme } from './themes.mjs';
 
-export const STYLE_NAMES = Object.freeze([
-  'kinetic-neon',
-  'swiss-editorial',
-  'neo-brutal',
-  'retro-crt',
-  'keynote-aurora',
-]);
-
-export const BG_PATTERNS = Object.freeze([
-  'grid',
-  'dots',
-  'aurora',
-  'scanlines',
-  'blueprint',
-  'clean',
-]);
-
-export const CAPTION_STYLES = Object.freeze([
-  'pill',
-  'subtitle-bar',
-  'editorial',
-  'sticker',
-  'terminal',
-]);
-
-export const HUD_STYLES = Object.freeze([
-  'pill',
-  'minimal',
-  'editorial',
-  'terminal',
-]);
+export const STYLE_NAMES = Object.freeze(['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora']);
+export const BG_PATTERNS = Object.freeze(['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);
+export const CAPTION_STYLES = Object.freeze(['pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal']);
+export const HUD_STYLES = Object.freeze(['pill', 'minimal', 'editorial', 'terminal']);
 
 export const DEFAULT_STYLE_BY_THEME = Object.freeze({
-  'candy-pop': 'kinetic-neon',
-  'cyber-neon': 'kinetic-neon',
-  'chalk-3b1b': 'swiss-editorial',
-  'studio-light': 'keynote-aurora',
-  'sunset-arcade': 'neo-brutal',
+  'candy-pop': 'kinetic-neon', 'cyber-neon': 'kinetic-neon', 'chalk-3b1b': 'swiss-editorial',
+  'studio-light': 'keynote-aurora', 'sunset-arcade': 'neo-brutal',
 });
 
-const FONT_SANS_DISPLAY =
-  "'Microsoft YaHei', 'PingFang SC', 'Segoe UI', system-ui, -apple-system, sans-serif";
-const FONT_SWISS_DISPLAY =
-  "'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', system-ui, -apple-system, sans-serif";
-const FONT_KEYNOTE_DISPLAY =
-  "'PingFang SC', 'Segoe UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif";
+const FONT_SANS = "'Microsoft YaHei', 'PingFang SC', 'Segoe UI', system-ui, -apple-system, sans-serif";
+const FONT_SWISS = "'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', system-ui, -apple-system, sans-serif";
+const FONT_KEYNOTE = "'PingFang SC', 'Segoe UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif";
 const FONT_MONO = "'Cascadia Mono', 'Consolas', 'SF Mono', monospace";
-const FONT_CRT_DISPLAY =
-  "'Cascadia Mono', 'Consolas', 'SF Mono', 'Microsoft YaHei', 'PingFang SC', monospace";
+const FONT_CRT = "'Cascadia Mono', 'Consolas', 'SF Mono', 'Microsoft YaHei', 'PingFang SC', monospace";
+
+const mkSpec = (name, label, defaultBgPattern, defaultCaptionStyle, defaultHudStyle, radius, badgeRadius, borderWidth, hardShadowOffset, blurPx, useGlow, useConfettiDefault, fontDisplay, headerAlignDefault) =>
+  Object.freeze({ name, label, defaultBgPattern, defaultCaptionStyle, defaultHudStyle, radius, badgeRadius, borderWidth, hardShadowOffset, blurPx, useGlow, useConfettiDefault, fontDisplay, fontMono: FONT_MONO, headerAlignDefault });
 
 export const STYLES = Object.freeze({
-  'kinetic-neon': Object.freeze({
-    name: 'kinetic-neon',
-    label: 'Kinetic Neon',
-    defaultBgPattern: 'grid',
-    defaultCaptionStyle: 'pill',
-    defaultHudStyle: 'pill',
-    radius: 26,
-    badgeRadius: 999,
-    borderWidth: 1.5,
-    hardShadowOffset: 0,
-    blurPx: 10,
-    useGlow: true,
-    useConfettiDefault: true,
-    fontDisplay: FONT_SANS_DISPLAY,
-    fontMono: FONT_MONO,
-    headerAlignDefault: 'center',
-  }),
-  'swiss-editorial': Object.freeze({
-    name: 'swiss-editorial',
-    label: 'Swiss Editorial',
-    defaultBgPattern: 'clean',
-    defaultCaptionStyle: 'editorial',
-    defaultHudStyle: 'editorial',
-    radius: 10,
-    badgeRadius: 4,
-    borderWidth: 1.5,
-    hardShadowOffset: 0,
-    blurPx: 0,
-    useGlow: false,
-    useConfettiDefault: false,
-    fontDisplay: FONT_SWISS_DISPLAY,
-    fontMono: FONT_MONO,
-    headerAlignDefault: 'left',
-  }),
-  'neo-brutal': Object.freeze({
-    name: 'neo-brutal',
-    label: 'Neo Brutal',
-    defaultBgPattern: 'dots',
-    defaultCaptionStyle: 'sticker',
-    defaultHudStyle: 'pill',
-    radius: 14,
-    badgeRadius: 8,
-    borderWidth: 3,
-    hardShadowOffset: 7,
-    blurPx: 0,
-    useGlow: false,
-    useConfettiDefault: true,
-    fontDisplay: FONT_SANS_DISPLAY,
-    fontMono: FONT_MONO,
-    headerAlignDefault: 'center',
-  }),
-  'retro-crt': Object.freeze({
-    name: 'retro-crt',
-    label: 'Retro CRT',
-    defaultBgPattern: 'scanlines',
-    defaultCaptionStyle: 'terminal',
-    defaultHudStyle: 'terminal',
-    radius: 6,
-    badgeRadius: 4,
-    borderWidth: 2,
-    hardShadowOffset: 0,
-    blurPx: 0,
-    useGlow: true,
-    useConfettiDefault: false,
-    fontDisplay: FONT_CRT_DISPLAY,
-    fontMono: FONT_MONO,
-    headerAlignDefault: 'left',
-  }),
-  'keynote-aurora': Object.freeze({
-    name: 'keynote-aurora',
-    label: 'Keynote Aurora',
-    defaultBgPattern: 'aurora',
-    defaultCaptionStyle: 'subtitle-bar',
-    defaultHudStyle: 'minimal',
-    radius: 22,
-    badgeRadius: 999,
-    borderWidth: 1,
-    hardShadowOffset: 0,
-    blurPx: 14,
-    useGlow: false,
-    useConfettiDefault: false,
-    fontDisplay: FONT_KEYNOTE_DISPLAY,
-    fontMono: FONT_MONO,
-    headerAlignDefault: 'center',
-  }),
+  'kinetic-neon': mkSpec('kinetic-neon', 'Kinetic Neon', 'grid', 'pill', 'pill', 26, 999, 1.5, 0, 10, true, true, FONT_SANS, 'center'),
+  'swiss-editorial': mkSpec('swiss-editorial', 'Swiss Editorial', 'clean', 'editorial', 'editorial', 10, 4, 1.5, 0, 0, false, false, FONT_SWISS, 'left'),
+  'neo-brutal': mkSpec('neo-brutal', 'Neo Brutal', 'dots', 'sticker', 'pill', 14, 8, 3, 7, 0, false, true, FONT_SANS, 'center'),
+  'retro-crt': mkSpec('retro-crt', 'Retro CRT', 'scanlines', 'terminal', 'terminal', 6, 4, 2, 0, 0, true, false, FONT_CRT, 'left'),
+  'keynote-aurora': mkSpec('keynote-aurora', 'Keynote Aurora', 'aurora', 'subtitle-bar', 'minimal', 22, 999, 1, 0, 14, false, false, FONT_KEYNOTE, 'center'),
 });
 
 function parseHexRgb(hex) {
   if (typeof hex !== 'string') return null;
   const clean = hex.trim().replace(/^#/, '');
-  if (clean.length === 3) {
-    const r = parseInt(clean[0] + clean[0], 16);
-    const g = parseInt(clean[1] + clean[1], 16);
-    const b = parseInt(clean[2] + clean[2], 16);
-    return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) ? null : [r, g, b];
-  }
-  if (clean.length === 6) {
-    const r = parseInt(clean.slice(0, 2), 16);
-    const g = parseInt(clean.slice(2, 4), 16);
-    const b = parseInt(clean.slice(4, 6), 16);
-    return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) ? null : [r, g, b];
-  }
-  return null;
+  const full = clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean;
+  if (full.length !== 6) return null;
+  const rgb = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+  return rgb.some(Number.isNaN) ? null : rgb;
 }
 
 function withAlpha(color, alpha) {
   const a = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1;
   const rgb = parseHexRgb(color);
-  if (rgb) return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
-  return typeof color === 'string' && color ? color : `rgba(255,255,255,${a})`;
+  return rgb ? `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})` : (typeof color === 'string' && color) || `rgba(255,255,255,${a})`;
 }
 
 function getContrastInk(hex, darkFallback = '#0B0D14', lightFallback = '#FFFFFF') {
   const rgb = parseHexRgb(hex);
   if (!rgb) return darkFallback;
-  const [r, g, b] = rgb.map((c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  });
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return lum > 0.36 ? darkFallback : lightFallback;
+  const [r, g, b] = rgb.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.36 ? darkFallback : lightFallback;
 }
 
 function normalizeChoice(raw, validList) {
@@ -183,216 +58,111 @@ function normalizeChoice(raw, validList) {
   return validList.includes(clean) ? clean : '';
 }
 
+const a = (key, alpha) => (c) => withAlpha(c[key], alpha);
+const pick = (v, c) => {
+  const r = Array.isArray(v) ? v[c.isLight ? 0 : 1] : v;
+  return typeof r === 'function' ? r(c) : typeof r === 'string' && r[0] === '@' ? c[r.slice(1)] : r;
+};
+
+// Palette spec slots: [light, dark] pair or single value; omitted keys inherit border/text defaults
+const PALETTE_SPECS = {
+  'swiss-editorial': {
+    surf: [['#FFFFFF', a('bgAlt', 0.94)], ['#FFFFFF', a('bgAlt', 0.98)], ['#EEF2F7', a('bg', 0.92)]],
+    bdr: [['rgba(17,24,39,0.16)', a('text', 0.18)], ['#111827', a('accent', 0.72)], ['rgba(17,24,39,0.20)', a('text', 0.20)]],
+    sh: ['transparent', 'none', 'transparent'],
+    badge: [[a('accent', 0.08), a('accent', 0.14)], a('accent', 0.45), ['@accent', '@text'], ['@accent', '@accent2']],
+    cap: [['rgba(255,255,255,0.96)', a('bgAlt', 0.95)], null, null, [a('accent', 0.12), a('accent', 0.24)], ['@accent', '@text']],
+    hud: [['rgba(17,24,39,0.12)', a('text', 0.14)], ['#FFFFFF', a('bgAlt', 0.92)], null],
+  },
+  'neo-brutal': {
+    surf: [['#FFFFFF', '@bgAlt'], ['#FFFDF7', a('bgAlt', 1)], ['#EEF2F8', '@bg']],
+    bdr: ['@ink'],
+    sh: [['#111827', '@accent2'], (c) => `7px 7px 0 ${c.shadowColor}`, 'transparent'],
+    badge: ['@accent2', null, '@onAccent2', ['#111827', '@accent2']],
+    cap: [['#FFFFFF', '@bgAlt'], null, '@ink', '@accent2', '@onAccent2'],
+    hud: [['rgba(17,24,39,0.18)', a('text', 0.18)], ['#FFFFFF', '@bgAlt'], null],
+  },
+  'retro-crt': {
+    ink: ['#111827', '@phosphor'],
+    surf: [['rgba(244,246,250,0.95)', a('codeBg', 0.94)], ['#FFFFFF', '@codeBg'], ['#E7ECF4', a('bgAlt', 0.88)]],
+    bdr: [[a('text', 0.78), a('phosphor', 0.62)], ['#111827', '@phosphor'], null],
+    sh: [[a('text', 0.20), '@glowColor'], [(c) => `0 4px 0 ${withAlpha(c.text, 0.18)}`, (c) => `0 0 22px ${withAlpha(c.phosphor, 0.18)}, inset 0 0 16px ${withAlpha(c.phosphor, 0.06)}`], [a('accent', 0.16), a('phosphor', 0.32)]],
+    badge: [[a('accent', 0.10), a('phosphor', 0.14)], null, ['#111827', '@phosphor'], ['@accent', '@phosphor']],
+    cap: [['rgba(244,246,250,0.96)', a('codeBg', 0.94)], null, ['#111827', '@text'], ['@accent', '@phosphor'], ['@onAccent', '@onPhosphor']],
+    hud: [['rgba(17,24,39,0.16)', a('phosphor', 0.16)], ['rgba(244,246,250,0.95)', a('codeBg', 0.92)], null],
+  },
+  'keynote-aurora': {
+    surf: [['rgba(255,255,255,0.78)', a('bgAlt', 0.68)], ['rgba(255,255,255,0.92)', a('bgAlt', 0.84)], ['rgba(238,242,248,0.75)', a('bg', 0.72)]],
+    bdr: [['rgba(17,24,39,0.10)', 'rgba(255,255,255,0.16)'], ['rgba(17,24,39,0.18)', 'rgba(255,255,255,0.28)'], null],
+    sh: [['rgba(15,23,42,0.09)', 'rgba(0,0,0,0.36)'], [(c) => `0 20px 50px ${c.shadowColor}, inset 0 1px 0 rgba(255,255,255,0.85)`, (c) => `0 24px 60px ${c.shadowColor}, inset 0 1px 0 rgba(255,255,255,0.14)`], 'transparent'],
+    badge: [['rgba(255,255,255,0.84)', 'rgba(255,255,255,0.09)'], null, '@ink', ['@accent', '@accent2']],
+    codeBg: ['#111827', a('codeBg', 0.92)],
+    cap: [['rgba(255,255,255,0.82)', a('bg', 0.76)], null, null, [a('accent', 0.14), a('accent', 0.24)], ['@accent', '#FFFFFF']],
+    hud: [['rgba(17,24,39,0.10)', 'rgba(255,255,255,0.12)'], ['rgba(255,255,255,0.78)', 'rgba(255,255,255,0.08)'], null],
+  },
+  'kinetic-neon': {
+    surf: ['@surface', '@surfaceStrong', ['rgba(233,238,248,0.86)', a('codeBg', 0.90)]],
+    bdr: [['rgba(17,24,39,0.14)', '@themeBorder'], a('accent', 0.72), null],
+    sh: ['@shadow', (c) => `0 16px 40px ${c.shadow}, 0 0 28px ${c.glow}`, '@glow'],
+    badge: [[a('accent', 0.14), a('accent', 0.22)], a('accent', 0.75), ['@accent', '@text'], '@accent2'],
+    codeBg: '@codeBg',
+    cap: [['rgba(255,255,255,0.92)', 'rgba(9,12,20,0.82)'], ['rgba(17,24,39,0.12)', 'rgba(255,255,255,0.18)'], null, '@accent', '#090B12'],
+    hud: [['rgba(17,24,39,0.12)', 'rgba(255,255,255,0.14)'], ['rgba(255,255,255,0.75)', 'rgba(10,14,24,0.58)'], '@themeBorder'],
+  },
+};
+
+const SLOT_GROUPS = [
+  ['surf', ['surface', 'surfaceStrong', 'surfaceAlt']],
+  ['bdr', ['border', 'borderStrong', 'ruleColor']],
+  ['badge', ['badgeBg', 'badgeBorder', 'badgeText', 'kickerColor']],
+  ['cap', ['captionBg', 'captionBorder', 'captionText', 'captionHighlightBg', 'captionHighlightText']],
+  ['hud', ['hudTrackBg', 'hudPillBg', 'hudBorder']],
+];
+
 function buildPalette(styleName, theme) {
   const isLight = Boolean(theme.isLight);
-  const onAccent = getContrastInk(theme.accent);
-  const onAccent2 = getContrastInk(theme.accent2);
-
-  if (styleName === 'swiss-editorial') {
-    const border = isLight ? 'rgba(17,24,39,0.16)' : withAlpha(theme.text, 0.18);
-    const borderStrong = isLight ? '#111827' : withAlpha(theme.accent, 0.72);
-    return Object.freeze({
-      surface: isLight ? '#FFFFFF' : withAlpha(theme.bgAlt, 0.94),
-      surfaceStrong: isLight ? '#FFFFFF' : withAlpha(theme.bgAlt, 0.98),
-      surfaceAlt: isLight ? '#EEF2F7' : withAlpha(theme.bg, 0.92),
-      border,
-      borderStrong,
-      shadowColor: 'transparent',
-      cardShadow: 'none',
-      glowColor: 'transparent',
-      ink: isLight ? '#111827' : theme.text,
-      onAccent,
-      onAccent2,
-      badgeBg: isLight ? withAlpha(theme.accent, 0.08) : withAlpha(theme.accent, 0.14),
-      badgeBorder: withAlpha(theme.accent, 0.45),
-      badgeText: isLight ? theme.accent : theme.text,
-      ruleColor: isLight ? 'rgba(17,24,39,0.20)' : withAlpha(theme.text, 0.20),
-      kickerColor: isLight ? theme.accent : theme.accent2,
-      codeBg: isLight ? '#111827' : theme.codeBg,
-      captionBg: isLight ? 'rgba(255,255,255,0.96)' : withAlpha(theme.bgAlt, 0.95),
-      captionBorder: border,
-      captionText: theme.text,
-      captionHighlightBg: withAlpha(theme.accent, isLight ? 0.12 : 0.24),
-      captionHighlightText: isLight ? theme.accent : theme.text,
-      hudTrackBg: isLight ? 'rgba(17,24,39,0.12)' : withAlpha(theme.text, 0.14),
-      hudPillBg: isLight ? '#FFFFFF' : withAlpha(theme.bgAlt, 0.92),
-      hudBorder: border,
-    });
-  }
-
-  if (styleName === 'neo-brutal') {
-    const ink = isLight ? '#111827' : theme.text;
-    const hardShadow = isLight ? '#111827' : theme.accent2;
-    return Object.freeze({
-      surface: isLight ? '#FFFFFF' : theme.bgAlt,
-      surfaceStrong: isLight ? '#FFFDF7' : withAlpha(theme.bgAlt, 1),
-      surfaceAlt: isLight ? '#EEF2F8' : theme.bg,
-      border: ink,
-      borderStrong: ink,
-      shadowColor: hardShadow,
-      cardShadow: `7px 7px 0 ${hardShadow}`,
-      glowColor: 'transparent',
-      ink,
-      onAccent,
-      onAccent2,
-      badgeBg: theme.accent2,
-      badgeBorder: ink,
-      badgeText: onAccent2,
-      ruleColor: ink,
-      kickerColor: isLight ? '#111827' : theme.accent2,
-      codeBg: isLight ? '#111827' : theme.codeBg,
-      captionBg: isLight ? '#FFFFFF' : theme.bgAlt,
-      captionBorder: ink,
-      captionText: ink,
-      captionHighlightBg: theme.accent2,
-      captionHighlightText: onAccent2,
-      hudTrackBg: isLight ? 'rgba(17,24,39,0.18)' : withAlpha(theme.text, 0.18),
-      hudPillBg: isLight ? '#FFFFFF' : theme.bgAlt,
-      hudBorder: ink,
-    });
-  }
-
-  if (styleName === 'retro-crt') {
-    const phosphor = isLight ? theme.accent : theme.accent2 || theme.accent;
-    const border = isLight ? withAlpha(theme.text, 0.78) : withAlpha(phosphor, 0.62);
-    const glowColor = isLight ? withAlpha(theme.accent, 0.16) : withAlpha(phosphor, 0.32);
-    return Object.freeze({
-      surface: isLight ? 'rgba(244,246,250,0.95)' : withAlpha(theme.codeBg, 0.94),
-      surfaceStrong: isLight ? '#FFFFFF' : theme.codeBg,
-      surfaceAlt: isLight ? '#E7ECF4' : withAlpha(theme.bgAlt, 0.88),
-      border,
-      borderStrong: isLight ? '#111827' : phosphor,
-      shadowColor: isLight ? withAlpha(theme.text, 0.20) : glowColor,
-      cardShadow: isLight
-        ? `0 4px 0 ${withAlpha(theme.text, 0.18)}`
-        : `0 0 22px ${withAlpha(phosphor, 0.18)}, inset 0 0 16px ${withAlpha(phosphor, 0.06)}`,
-      glowColor,
-      ink: isLight ? '#111827' : phosphor,
-      onAccent,
-      onAccent2,
-      badgeBg: isLight ? withAlpha(theme.accent, 0.10) : withAlpha(phosphor, 0.14),
-      badgeBorder: border,
-      badgeText: isLight ? '#111827' : phosphor,
-      ruleColor: border,
-      kickerColor: isLight ? theme.accent : phosphor,
-      codeBg: isLight ? '#111827' : theme.codeBg,
-      captionBg: isLight ? 'rgba(244,246,250,0.96)' : withAlpha(theme.codeBg, 0.94),
-      captionBorder: border,
-      captionText: isLight ? '#111827' : theme.text,
-      captionHighlightBg: isLight ? theme.accent : phosphor,
-      captionHighlightText: isLight ? onAccent : getContrastInk(phosphor),
-      hudTrackBg: isLight ? 'rgba(17,24,39,0.16)' : withAlpha(phosphor, 0.16),
-      hudPillBg: isLight ? 'rgba(244,246,250,0.95)' : withAlpha(theme.codeBg, 0.92),
-      hudBorder: border,
-    });
-  }
-
-  if (styleName === 'keynote-aurora') {
-    const border = isLight ? 'rgba(17,24,39,0.10)' : 'rgba(255,255,255,0.16)';
-    const shadowColor = isLight ? 'rgba(15,23,42,0.09)' : 'rgba(0,0,0,0.36)';
-    return Object.freeze({
-      surface: isLight ? 'rgba(255,255,255,0.78)' : withAlpha(theme.bgAlt, 0.68),
-      surfaceStrong: isLight ? 'rgba(255,255,255,0.92)' : withAlpha(theme.bgAlt, 0.84),
-      surfaceAlt: isLight ? 'rgba(238,242,248,0.75)' : withAlpha(theme.bg, 0.72),
-      border,
-      borderStrong: isLight ? 'rgba(17,24,39,0.18)' : 'rgba(255,255,255,0.28)',
-      shadowColor,
-      cardShadow: isLight
-        ? `0 20px 50px ${shadowColor}, inset 0 1px 0 rgba(255,255,255,0.85)`
-        : `0 24px 60px ${shadowColor}, inset 0 1px 0 rgba(255,255,255,0.14)`,
-      glowColor: 'transparent',
-      ink: isLight ? '#111827' : theme.text,
-      onAccent,
-      onAccent2,
-      badgeBg: isLight ? 'rgba(255,255,255,0.84)' : 'rgba(255,255,255,0.09)',
-      badgeBorder: border,
-      badgeText: isLight ? '#111827' : theme.text,
-      ruleColor: border,
-      kickerColor: isLight ? theme.accent : theme.accent2,
-      codeBg: isLight ? '#111827' : withAlpha(theme.codeBg, 0.92),
-      captionBg: isLight ? 'rgba(255,255,255,0.82)' : withAlpha(theme.bg, 0.76),
-      captionBorder: border,
-      captionText: theme.text,
-      captionHighlightBg: withAlpha(theme.accent, isLight ? 0.14 : 0.24),
-      captionHighlightText: isLight ? theme.accent : '#FFFFFF',
-      hudTrackBg: isLight ? 'rgba(17,24,39,0.10)' : 'rgba(255,255,255,0.12)',
-      hudPillBg: isLight ? 'rgba(255,255,255,0.78)' : 'rgba(255,255,255,0.08)',
-      hudBorder: border,
-    });
-  }
-
-  // Default: 'kinetic-neon'
-  const border = isLight ? 'rgba(17,24,39,0.14)' : theme.border;
-  return Object.freeze({
-    surface: theme.surface,
-    surfaceStrong: theme.surfaceStrong,
-    surfaceAlt: isLight ? 'rgba(233,238,248,0.86)' : withAlpha(theme.codeBg, 0.90),
-    border,
-    borderStrong: withAlpha(theme.accent, 0.72),
-    shadowColor: theme.shadow,
-    cardShadow: `0 16px 40px ${theme.shadow}, 0 0 28px ${theme.glow}`,
-    glowColor: theme.glow,
+  const phosphor = isLight ? theme.accent : theme.accent2 || theme.accent;
+  const c = {
+    ...theme, themeBorder: theme.border, isLight, phosphor,
     ink: isLight ? '#111827' : theme.text,
-    onAccent,
-    onAccent2,
-    badgeBg: withAlpha(theme.accent, isLight ? 0.14 : 0.22),
-    badgeBorder: withAlpha(theme.accent, 0.75),
-    badgeText: isLight ? theme.accent : theme.text,
-    ruleColor: border,
-    kickerColor: theme.accent2,
-    codeBg: theme.codeBg,
-    captionBg: isLight ? 'rgba(255,255,255,0.92)' : 'rgba(9,12,20,0.82)',
-    captionBorder: isLight ? 'rgba(17,24,39,0.12)' : 'rgba(255,255,255,0.18)',
-    captionText: theme.text,
-    captionHighlightBg: theme.accent,
-    captionHighlightText: '#090B12',
-    hudTrackBg: isLight ? 'rgba(17,24,39,0.12)' : 'rgba(255,255,255,0.14)',
-    hudPillBg: isLight ? 'rgba(255,255,255,0.75)' : 'rgba(10,14,24,0.58)',
-    hudBorder: theme.border,
-  });
+    onAccent: getContrastInk(theme.accent), onAccent2: getContrastInk(theme.accent2), onPhosphor: getContrastInk(phosphor),
+  };
+  const s = PALETTE_SPECS[styleName] || PALETTE_SPECS['kinetic-neon'];
+  const out = {
+    ink: s.ink ? pick(s.ink, c) : c.ink,
+    onAccent: c.onAccent,
+    onAccent2: c.onAccent2,
+    codeBg: s.codeBg ? pick(s.codeBg, c) : (isLight ? '#111827' : theme.codeBg),
+  };
+  c.glowColor = out.glowColor = pick(s.sh[2], c);
+  c.shadowColor = out.shadowColor = pick(s.sh[0], c);
+  out.cardShadow = pick(s.sh[1], c);
+  for (const [group, keys] of SLOT_GROUPS) {
+    keys.forEach((key, i) => {
+      const val = s[group][i];
+      out[key] = val != null ? pick(val, c) : key === 'captionText' ? theme.text : out.border;
+    });
+  }
+  return Object.freeze(out);
 }
 
 export function resolveStyleConfig(metaOrStyle, theme) {
-  const resolvedTheme = getTheme(
-    theme || (metaOrStyle && typeof metaOrStyle === 'object' ? metaOrStyle.theme : undefined)
-  );
-
-  // Idempotent if already resolved for the same theme
-  if (
-    metaOrStyle &&
-    typeof metaOrStyle === 'object' &&
-    metaOrStyle.spec &&
-    metaOrStyle.palette &&
-    normalizeChoice(metaOrStyle.style, STYLE_NAMES) &&
-    metaOrStyle._themeName === resolvedTheme.name
-  ) {
-    return metaOrStyle;
-  }
-
   const inputObj = metaOrStyle && typeof metaOrStyle === 'object' ? metaOrStyle : null;
+  const resolvedTheme = getTheme(theme || inputObj?.theme);
+  if (inputObj?.spec && inputObj.palette && normalizeChoice(inputObj.style, STYLE_NAMES) && inputObj._themeName === resolvedTheme.name) {
+    return inputObj;
+  }
   const rawStyle = typeof metaOrStyle === 'string' ? metaOrStyle : inputObj?.style;
-  const style =
-    normalizeChoice(rawStyle, STYLE_NAMES) ||
-    DEFAULT_STYLE_BY_THEME[resolvedTheme.name] ||
-    'kinetic-neon';
+  const style = normalizeChoice(rawStyle, STYLE_NAMES) || DEFAULT_STYLE_BY_THEME[resolvedTheme.name] || 'kinetic-neon';
   const spec = STYLES[style] || STYLES['kinetic-neon'];
-
-  const explicitBg = normalizeChoice(inputObj?.bgPattern, BG_PATTERNS);
   const bgPattern =
-    explicitBg ||
-    (style === 'swiss-editorial' && resolvedTheme.name === 'chalk-3b1b'
-      ? 'blueprint'
-      : spec.defaultBgPattern);
-
-  const captionStyle =
-    normalizeChoice(inputObj?.captionStyle, CAPTION_STYLES) || spec.defaultCaptionStyle;
-  const hudStyle = normalizeChoice(inputObj?.hudStyle, HUD_STYLES) || spec.defaultHudStyle;
-
+    normalizeChoice(inputObj?.bgPattern, BG_PATTERNS) ||
+    (style === 'swiss-editorial' && resolvedTheme.name === 'chalk-3b1b' ? 'blueprint' : spec.defaultBgPattern);
   return {
     style,
     bgPattern,
-    captionStyle,
-    hudStyle,
+    captionStyle: normalizeChoice(inputObj?.captionStyle, CAPTION_STYLES) || spec.defaultCaptionStyle,
+    hudStyle: normalizeChoice(inputObj?.hudStyle, HUD_STYLES) || spec.defaultHudStyle,
     spec,
     palette: buildPalette(style, resolvedTheme),
     _themeName: resolvedTheme.name,

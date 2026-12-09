@@ -350,6 +350,41 @@ test('all 18 scene types render deterministically across 5 styles x 3 aspects x 
   }
 });
 
+test('device-mockup and media-stage render deterministic virtual cursor and local camera zoom', () => {
+  for (const type of ['device-mockup', 'media-stage']) {
+    const scene = {
+      id: `cam-${type}`,
+      type,
+      duration: 4,
+      props: {
+        title: 'Studio Preview',
+        device: 'browser',
+        image: 'assets/demo.png',
+        cursor: true,
+        cameraKeyframes: [
+          { time: 1.2, x: 0.72, y: 0.28, zoom: 1.9, click: true, label: 'Theme Switch' },
+          { time: 2.6, x: 0.35, y: 0.75, zoom: 2.1, click: true, label: 'Waveform' },
+        ],
+      },
+    };
+    const base = { scene, duration: 4, width: 1920, height: 1080, aspect: '16:9', theme: getTheme('studio-light'), beat: 0.5, assets: { __baseUrl: '/assets/' }, isPortrait: false, styleConfig: 'swiss-editorial' };
+    const at0 = renderScene({ ...base, lt: 0, progress: 0 });
+    const atStop1A = renderScene({ ...base, lt: 1.25, progress: 1.25 / 4 });
+    const atStop1B = renderScene({ ...base, lt: 1.25, progress: 1.25 / 4 });
+    const atEnd = renderScene({ ...base, lt: 3.95, progress: 3.95 / 4 });
+
+    assert.equal(atStop1A, atStop1B);
+    for (const h of [at0, atStop1A, atEnd]) {
+      assert.ok(h.includes('cp-camera-cursor'), `${type} missing virtual cursor`);
+      assert.ok(!h.includes('NaN') && !h.includes('undefined'), `${type} camera html invalid`);
+    }
+    assert.ok(at0.includes('scale(1.0000)'), `${type} should start unzoomed at lt=0`);
+    assert.ok(atStop1A.includes('scale(1.9000)'), `${type} should zoom to 1.9x at stop 1`);
+    assert.ok(atStop1A.includes('Theme Switch'), `${type} should display active stop label`);
+    assert.ok(atEnd.includes('scale(1.0000)'), `${type} should pull back to 1.0x near scene end`);
+  }
+});
+
 test('CLI doctor, validate, init, from-repo, render flags, install-skill, --version, and --help work cleanly', async () => {
   const pkg = JSON.parse(await fs.readFile(path.join(ROOT_DIR, 'package.json'), 'utf8'));
   const ver = await runCli(['--version']);

@@ -6,644 +6,116 @@
   <title>CodePop Studio</title>
   <style>
     :root {
-      --bg: #080B12;
-      --panel: #101522;
-      --panel-alt: #161D2F;
-      --panel-elev: #1B243B;
-      --border: rgba(255, 255, 255, 0.1);
-      --border-strong: rgba(255, 255, 255, 0.2);
-      --text: #F8FAFC;
-      --muted: #94A3B8;
-      --accent: #FF3B9A;
-      --accent2: #FFD23F;
-      --accent3: #2CF6B3;
-      --danger: #F56565;
+      --bg: #080B12; --panel: #101522; --panel-alt: #161D2F; --panel-elev: #1B243B;
+      --border: rgba(255, 255, 255, 0.1); --border-strong: rgba(255, 255, 255, 0.2);
+      --text: #F8FAFC; --muted: #94A3B8; --accent: #FF3B9A; --accent2: #FFD23F;
+      --accent3: #2CF6B3; --danger: #F56565;
+      --mono: 'Cascadia Mono', 'Consolas', monospace;
+      --grad: linear-gradient(135deg, var(--accent), var(--accent2));
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: var(--bg);
-      color: var(--text);
-      font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', system-ui, -apple-system, sans-serif;
-      font-size: 13px;
+      width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+      font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 13px;
     }
-    .studio-app {
-      display: grid;
-      grid-template-rows: 56px 1fr 158px;
-      width: 100%;
-      height: 100%;
-    }
-    /* Top Toolbar */
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 0 16px;
-      background: linear-gradient(180deg, #131A2B 0%, var(--panel) 100%);
-      border-bottom: 1px solid var(--border);
-      z-index: 20;
-    }
-    .brand-group {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-    .brand-logo {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 5px 12px;
-      border-radius: 9px;
-      background: linear-gradient(135deg, var(--accent), var(--accent2));
-      color: #090B12;
-      font-weight: 900;
-      letter-spacing: 0.02em;
-      flex-shrink: 0;
-      box-shadow: 0 4px 18px rgba(255, 59, 154, 0.28);
-    }
-    .version-chip {
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: rgba(44, 246, 179, 0.14);
-      border: 1px solid rgba(44, 246, 179, 0.35);
-      color: var(--accent3);
-      font-family: 'Cascadia Mono', 'Consolas', monospace;
-      font-size: 10px;
-      font-weight: 800;
-      flex-shrink: 0;
-    }
-    .story-title {
-      font-weight: 700;
-      color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 260px;
-    }
-    .toolbar-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-    .seg-group {
-      display: inline-flex;
-      align-items: center;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 2px;
-      gap: 2px;
-    }
-    .seg-btn, .tool-btn {
-      appearance: none;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--muted);
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 5px 10px;
-      border-radius: 7px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      white-space: nowrap;
-    }
-    .seg-btn:hover, .tool-btn:hover {
-      color: var(--text);
-      background: rgba(255, 255, 255, 0.07);
-    }
-    .seg-btn.active {
-      background: rgba(255, 59, 154, 0.22);
-      border-color: rgba(255, 59, 154, 0.7);
-      color: #FFFFFF;
-    }
-    .tool-btn {
-      background: var(--panel-alt);
-      border-color: var(--border);
-      color: var(--text);
-    }
-    .tool-btn.active {
-      background: rgba(44, 246, 179, 0.16);
-      border-color: var(--accent3);
-      color: var(--accent3);
-    }
-    .tool-btn.primary {
-      background: linear-gradient(135deg, var(--accent), var(--accent2));
-      border-color: transparent;
-      color: #090B12;
-      font-weight: 900;
-    }
-    .theme-select {
-      background: var(--panel-alt);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 5px 10px;
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .sse-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(44, 246, 179, 0.12);
-      border: 1px solid rgba(44, 246, 179, 0.35);
-      color: var(--accent3);
-      font-size: 11px;
-      font-weight: 800;
-    }
-    .sse-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--accent3);
-      box-shadow: 0 0 8px var(--accent3);
-    }
-    .sse-pill.offline {
-      background: rgba(245, 101, 101, 0.12);
-      border-color: rgba(245, 101, 101, 0.4);
-      color: var(--danger);
-    }
-    .sse-pill.offline .sse-dot {
-      background: var(--danger);
-      box-shadow: none;
-    }
-
-    /* Center Workspace */
-    .workspace {
-      position: relative;
-      display: flex;
-      min-height: 0;
-      overflow: hidden;
-    }
+    .version-chip, .drawer-title, .json-status, #json-editor, .scene-dur, .timecode,
+    .meta-badges, .tl-block-id, kbd, #audio-state-hint { font-family: var(--mono); }
+    .story-title, .json-status, .scene-cap, .tl-block-type, .tl-block-id { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-group, .toolbar-controls, .drawer-actions, .transport-left, .meta-badges,
+    .shortcut-items, .scene-badge, .shortcut-item { display: flex; align-items: center; }
+    .topbar, .drawer-head, .sidebar-head, .scene-row, .transport-row, .shortcut-bar { display: flex; align-items: center; justify-content: space-between; }
+    .studio-app { display: grid; grid-template-rows: 56px 1fr 158px; width: 100%; height: 100%; }
+    .topbar { gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--border); z-index: 20; background: linear-gradient(180deg, #131A2B 0%, var(--panel) 100%); }
+    .brand-group { gap: 10px; min-width: 0; }
+    .brand-logo, .tool-btn.primary, .play-btn { background: var(--grad); color: #090B12; font-weight: 900; }
+    .brand-logo { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 9px; letter-spacing: 0.02em; flex-shrink: 0; box-shadow: 0 4px 18px rgba(255, 59, 154, 0.28); }
+    .version-chip, .sse-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; font-weight: 800; background: rgba(44, 246, 179, 0.12); border: 1px solid rgba(44, 246, 179, 0.35); color: var(--accent3); }
+    .version-chip { padding: 2px 7px; font-size: 10px; flex-shrink: 0; background: rgba(44, 246, 179, 0.14); }
+    .story-title { font-weight: 700; color: var(--text); max-width: 260px; }
+    .toolbar-controls { gap: 8px; flex-shrink: 0; }
+    .seg-group { display: inline-flex; align-items: center; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 2px; gap: 2px; }
+    .seg-btn, .tool-btn, .play-btn { appearance: none; font-family: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+    .seg-btn, .tool-btn { border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 12px; padding: 5px 10px; border-radius: 7px; }
+    .seg-btn:hover, .tool-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+    .seg-btn.active { background: rgba(255, 59, 154, 0.22); border-color: rgba(255, 59, 154, 0.7); color: #FFFFFF; }
+    .tool-btn { background: var(--panel-alt); border-color: var(--border); color: var(--text); }
+    .tool-btn.active { background: rgba(44, 246, 179, 0.16); border-color: var(--accent3); color: var(--accent3); }
+    .tool-btn.primary { border-color: transparent; }
+    .theme-select { background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .sse-pill { padding: 4px 10px; font-size: 11px; }
+    .sse-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent3); box-shadow: 0 0 8px var(--accent3); }
+    .sse-pill.offline { background: rgba(245, 101, 101, 0.12); border-color: rgba(245, 101, 101, 0.4); color: var(--danger); }
+    .sse-pill.offline .sse-dot { background: var(--danger); box-shadow: none; }
+    .workspace { position: relative; display: flex; min-height: 0; overflow: hidden; }
     .viewport-area {
-      position: relative;
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 18px;
-      background-color: #060910;
-      background-image:
-        radial-gradient(circle at 50% 35%, rgba(255, 59, 154, 0.11), transparent 54%),
+      position: relative; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center;
+      padding: 18px; background-color: #060910; overflow: hidden;
+      background-image: radial-gradient(circle at 50% 35%, rgba(255, 59, 154, 0.11), transparent 54%),
         radial-gradient(circle at 78% 78%, rgba(44, 246, 179, 0.08), transparent 48%),
         radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
       background-size: 100% 100%, 100% 100%, 22px 22px;
-      overflow: hidden;
     }
-    .stage-shell {
-      position: relative;
-      border-radius: 14px;
-      overflow: hidden;
-      background: #000;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: 0 24px 68px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 59, 154, 0.12);
-    }
-    #player-frame {
-      display: block;
-      width: 100%;
-      height: 100%;
-      border: 0;
-      background: #090B0F;
-    }
+    .stage-shell { position: relative; border-radius: 14px; overflow: hidden; background: #000; border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 24px 68px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 59, 154, 0.12); }
+    #player-frame { display: block; width: 100%; height: 100%; border: 0; background: #090B0F; }
     .toast-banner {
-      position: absolute;
-      bottom: 14px;
-      right: 16px;
-      transform: translateY(8px);
-      padding: 7px 14px;
-      border-radius: 999px;
-      background: rgba(16, 21, 34, 0.94);
-      border: 1px solid rgba(44, 246, 179, 0.55);
-      color: var(--accent3);
-      font-size: 12px;
-      font-weight: 800;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-      opacity: 0;
-      pointer-events: none;
-      z-index: 30;
+      position: absolute; bottom: 14px; right: 16px; transform: translateY(8px); padding: 7px 14px; border-radius: 999px;
+      background: rgba(16, 21, 34, 0.94); border: 1px solid rgba(44, 246, 179, 0.55); color: var(--accent3);
+      font-size: 12px; font-weight: 800; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); opacity: 0; pointer-events: none; z-index: 30;
     }
-    .toast-banner.visible {
-      opacity: 1;
-      transform: translateY(0);
-    }
-    .toast-banner.error {
-      border-color: rgba(245, 101, 101, 0.7);
-      color: var(--danger);
-    }
-
-    /* Douyin Safe-Zone Guide Overlay */
-    .safe-guide {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      display: none;
-      z-index: 4;
-    }
+    .toast-banner.visible { opacity: 1; transform: translateY(0); }
+    .toast-banner.error { border-color: rgba(245, 101, 101, 0.7); color: var(--danger); }
+    .safe-guide { position: absolute; inset: 0; pointer-events: none; display: none; z-index: 4; }
     .safe-guide.visible { display: block; }
-    .safe-guide .zone-top {
-      position: absolute;
-      left: 0; right: 0; top: 0;
-      height: 7.8125%;
-      background: rgba(245, 101, 101, 0.22);
-      border-bottom: 1.5px dashed rgba(255, 210, 63, 0.9);
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      padding-bottom: 5px;
-      font-size: 11px;
-      font-weight: 800;
-      color: #FFD23F;
-      text-shadow: 0 1px 4px #000;
-    }
-    .safe-guide .zone-right {
-      position: absolute;
-      top: 7.8125%;
-      bottom: 14%;
-      right: 0;
-      width: 8.8%;
-      background: rgba(245, 101, 101, 0.22);
-      border-left: 1.5px dashed rgba(255, 210, 63, 0.9);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      font-size: 12px;
-      color: rgba(255, 255, 255, 0.85);
-    }
-    .safe-guide .zone-bottom {
-      position: absolute;
-      left: 0; right: 0; bottom: 0;
-      height: 14%;
-      background: rgba(245, 101, 101, 0.26);
-      border-top: 1.5px dashed rgba(255, 210, 63, 0.9);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 11px;
-      font-weight: 800;
-      color: #FFD23F;
-      text-shadow: 0 1px 4px #000;
-    }
-    .safe-guide .zone-caption {
-      position: absolute;
-      left: 4.5%;
-      right: 9.5%;
-      top: 76.5%;
-      height: 9%;
-      border: 1.5px dashed rgba(44, 246, 179, 0.9);
-      background: rgba(44, 246, 179, 0.1);
-      border-radius: 6px;
-      display: flex;
-      align-items: flex-start;
-      justify-content: flex-end;
-      padding: 2px 6px;
-      font-size: 10px;
-      font-weight: 800;
-      color: #2CF6B3;
-    }
-
-    /* Collapsible Live Storyboard JSON Editor Drawer */
-    .json-drawer {
-      width: 440px;
-      flex-shrink: 0;
-      background: #0D121F;
-      border-left: 1px solid var(--border-strong);
-      display: none;
-      flex-direction: column;
-      min-height: 0;
-      z-index: 12;
-    }
+    .safe-guide .zone-top, .safe-guide .zone-bottom, .safe-guide .zone-right { position: absolute; background: rgba(245, 101, 101, 0.22); display: flex; }
+    .safe-guide .zone-top, .safe-guide .zone-bottom { left: 0; right: 0; justify-content: center; font-size: 11px; font-weight: 800; color: #FFD23F; text-shadow: 0 1px 4px #000; }
+    .safe-guide .zone-top { top: 0; height: 7.8125%; border-bottom: 1.5px dashed rgba(255, 210, 63, 0.9); align-items: flex-end; padding-bottom: 5px; }
+    .safe-guide .zone-bottom { bottom: 0; height: 14%; background: rgba(245, 101, 101, 0.26); border-top: 1.5px dashed rgba(255, 210, 63, 0.9); align-items: center; }
+    .safe-guide .zone-right { top: 7.8125%; bottom: 14%; right: 0; width: 8.8%; border-left: 1.5px dashed rgba(255, 210, 63, 0.9); flex-direction: column; align-items: center; justify-content: center; gap: 12px; font-size: 12px; color: rgba(255, 255, 255, 0.85); }
+    .safe-guide .zone-caption { position: absolute; left: 4.5%; right: 9.5%; top: 76.5%; height: 9%; border-radius: 6px; border: 1.5px dashed rgba(44, 246, 179, 0.9); background: rgba(44, 246, 179, 0.1); display: flex; align-items: flex-start; justify-content: flex-end; padding: 2px 6px; font-size: 10px; font-weight: 800; color: #2CF6B3; }
+    .json-drawer { width: 440px; flex-shrink: 0; background: #0D121F; border-left: 1px solid var(--border-strong); display: none; flex-direction: column; min-height: 0; z-index: 12; }
     .json-drawer.open { display: flex; }
-    .drawer-head {
-      padding: 10px 14px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: var(--panel);
-    }
-    .drawer-title {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-family: 'Cascadia Mono', 'Consolas', monospace;
-      font-weight: 800;
-      font-size: 12px;
-      color: var(--text);
-    }
-    .drawer-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .json-status {
-      padding: 7px 14px;
-      font-family: 'Cascadia Mono', 'Consolas', monospace;
-      font-size: 11px;
-      font-weight: 700;
-      border-bottom: 1px solid var(--border);
-      background: rgba(44, 246, 179, 0.08);
-      color: var(--accent3);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .json-status.invalid {
-      background: rgba(245, 101, 101, 0.14);
-      color: var(--danger);
-    }
-    #json-editor {
-      flex: 1;
-      width: 100%;
-      resize: none;
-      border: 0;
-      outline: none;
-      padding: 14px;
-      background: #0A0E18;
-      color: #E2E8F0;
-      font-family: 'Cascadia Mono', 'Consolas', 'SF Mono', monospace;
-      font-size: 12px;
-      line-height: 1.55;
-      tab-size: 2;
-    }
-
-    /* Right Scene Navigator Sidebar */
-    .sidebar {
-      width: 304px;
-      flex-shrink: 0;
-      background: var(--panel);
-      border-left: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
-    }
-    .sidebar-head {
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-weight: 800;
-      font-size: 12px;
-      color: var(--muted);
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-    }
-    .scene-list {
-      flex: 1;
-      overflow-y: auto;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .scene-item {
-      width: 100%;
-      text-align: left;
-      background: var(--panel-alt);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 11px;
-      color: var(--text);
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      font-family: inherit;
-    }
-    .scene-item:hover {
-      border-color: rgba(255, 255, 255, 0.25);
-      background: var(--panel-elev);
-    }
-    .scene-item.active {
-      border-color: var(--accent);
-      background: rgba(255, 59, 154, 0.15);
-      box-shadow: 0 0 0 1px rgba(255, 59, 154, 0.35), 0 6px 18px rgba(255, 59, 154, 0.12);
-    }
-    .scene-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-    }
-    .scene-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 800;
-      font-size: 12px;
-    }
-    .scene-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-    .scene-dur {
-      font-family: 'Cascadia Mono', 'Consolas', monospace;
-      font-size: 11px;
-      color: var(--muted);
-    }
-    .scene-cap {
-      font-size: 11.5px;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    /* Bottom Timeline Dock */
-    .timeline-dock {
-      background: linear-gradient(180deg, var(--panel) 0%, #0C101B 100%);
-      border-top: 1px solid var(--border);
-      padding: 9px 16px 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .transport-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .transport-left {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-    .play-btn {
-      appearance: none;
-      border: 0;
-      border-radius: 9px;
-      padding: 6px 18px;
-      background: linear-gradient(135deg, var(--accent), var(--accent2));
-      color: #090B12;
-      font-family: inherit;
-      font-size: 12.5px;
-      font-weight: 900;
-      cursor: pointer;
-      min-width: 92px;
-      box-shadow: 0 4px 16px rgba(255, 59, 154, 0.25);
-    }
-    .timecode {
-      font-family: 'Cascadia Mono', 'Consolas', monospace;
-      font-size: 13.5px;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-      padding: 5px 12px;
-      border-radius: 8px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-    }
-    .meta-badges {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      font-family: 'Cascadia Mono', 'Consolas', monospace;
-      font-size: 11px;
-      color: var(--muted);
-    }
-    .meta-chip {
-      padding: 4px 9px;
-      border-radius: 7px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-    }
-    .meta-chip.accent {
-      color: var(--accent2);
-      border-color: rgba(255, 210, 63, 0.35);
-    }
-    .timeline-track-wrap {
-      position: relative;
-      height: 76px;
-      border-radius: 10px;
-      background: #070A12;
-      border: 1px solid var(--border);
-      overflow: hidden;
-      cursor: pointer;
-      user-select: none;
-    }
-    #beat-canvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: block;
-      pointer-events: none;
-      z-index: 1;
-    }
-    .timeline-blocks {
-      position: absolute;
-      left: 0; right: 0; top: 0;
-      height: 40px;
-      display: flex;
-      z-index: 2;
-    }
-    .tl-block {
-      height: 100%;
-      border-right: 1px solid rgba(0, 0, 0, 0.55);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-      padding: 4px 8px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 1px;
-      min-width: 0;
-      backdrop-filter: blur(2px);
-    }
-    .tl-block-type {
-      font-size: 11px;
-      font-weight: 900;
-      color: #FFFFFF;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      text-shadow: 0 1px 4px rgba(0,0,0,0.75);
-    }
-    .tl-block-id {
-      font-family: 'Cascadia Mono', 'Consolas', monospace;
-      font-size: 9.5px;
-      color: rgba(255, 255, 255, 0.82);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .playhead {
-      position: absolute;
-      top: 0; bottom: 0;
-      left: 0%;
-      width: 2px;
-      background: #FFFFFF;
-      box-shadow: 0 0 12px var(--accent2);
-      pointer-events: none;
-      z-index: 6;
-    }
-    .playhead::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: -5px;
-      border-left: 6px solid transparent;
-      border-right: 6px solid transparent;
-      border-top: 8px solid var(--accent2);
-    }
-    .shortcut-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 11px;
-      color: var(--muted);
-    }
-    .shortcut-items {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .shortcut-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-    kbd {
-      display: inline-block;
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: var(--panel-alt);
-      border: 1px solid var(--border-strong);
-      font-family: 'Cascadia Mono', 'Consolas', monospace;
-      font-size: 10px;
-      font-weight: 800;
-      color: var(--text);
-    }
-    @media (max-width: 980px) {
-      .sidebar { display: none; }
-      .json-drawer { width: 340px; }
-    }
+    .drawer-head { padding: 10px 14px; border-bottom: 1px solid var(--border); gap: 8px; background: var(--panel); }
+    .drawer-title { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 12px; color: var(--text); }
+    .drawer-actions { gap: 6px; }
+    .json-status { padding: 7px 14px; font-size: 11px; font-weight: 700; border-bottom: 1px solid var(--border); background: rgba(44, 246, 179, 0.08); color: var(--accent3); }
+    .json-status.invalid { background: rgba(245, 101, 101, 0.14); color: var(--danger); }
+    #json-editor { flex: 1; width: 100%; resize: none; border: 0; outline: none; padding: 14px; background: #0A0E18; color: #E2E8F0; font-size: 12px; line-height: 1.55; tab-size: 2; }
+    .sidebar { width: 304px; flex-shrink: 0; background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+    .sidebar-head { padding: 12px 14px; border-bottom: 1px solid var(--border); font-weight: 800; font-size: 12px; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; }
+    .scene-list { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .scene-item { width: 100%; text-align: left; background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 10px 11px; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 5px; font-family: inherit; }
+    .scene-item:hover { border-color: rgba(255, 255, 255, 0.25); background: var(--panel-elev); }
+    .scene-item.active { border-color: var(--accent); background: rgba(255, 59, 154, 0.15); box-shadow: 0 0 0 1px rgba(255, 59, 154, 0.35), 0 6px 18px rgba(255, 59, 154, 0.12); }
+    .scene-row, .scene-badge { gap: 6px; }
+    .scene-badge { font-weight: 800; font-size: 12px; }
+    .scene-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .scene-dur { font-size: 11px; color: var(--muted); }
+    .scene-cap { font-size: 11.5px; color: var(--muted); }
+    .timeline-dock { background: linear-gradient(180deg, var(--panel) 0%, #0C101B 100%); border-top: 1px solid var(--border); padding: 9px 16px 8px; display: flex; flex-direction: column; gap: 8px; }
+    .transport-row { gap: 12px; }
+    .transport-left, .meta-badges { gap: 7px; }
+    .play-btn { border: 0; border-radius: 9px; padding: 6px 18px; font-size: 12.5px; min-width: 92px; box-shadow: 0 4px 16px rgba(255, 59, 154, 0.25); }
+    .timecode { font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; padding: 5px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); }
+    .meta-badges { font-size: 11px; color: var(--muted); }
+    .meta-chip { padding: 4px 9px; border-radius: 7px; background: var(--bg); border: 1px solid var(--border); }
+    .meta-chip.accent { color: var(--accent2); border-color: rgba(255, 210, 63, 0.35); }
+    .timeline-track-wrap { position: relative; height: 76px; border-radius: 10px; background: #070A12; border: 1px solid var(--border); overflow: hidden; cursor: pointer; user-select: none; }
+    #beat-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 1; }
+    .timeline-blocks { position: absolute; left: 0; right: 0; top: 0; height: 40px; display: flex; z-index: 2; }
+    .tl-block { height: 100%; border-right: 1px solid rgba(0, 0, 0, 0.55); border-bottom: 1px solid rgba(255, 255, 255, 0.14); padding: 4px 8px; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; backdrop-filter: blur(2px); }
+    .tl-block-type { font-size: 11px; font-weight: 900; color: #FFFFFF; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75); }
+    .tl-block-id { font-size: 9.5px; color: rgba(255, 255, 255, 0.82); }
+    .playhead { position: absolute; top: 0; bottom: 0; left: 0%; width: 2px; background: #FFFFFF; box-shadow: 0 0 12px var(--accent2); pointer-events: none; z-index: 6; }
+    .playhead::before { content: ''; position: absolute; top: 0; left: -5px; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid var(--accent2); }
+    .shortcut-bar { gap: 12px; font-size: 11px; color: var(--muted); }
+    .shortcut-items { gap: 12px; flex-wrap: wrap; }
+    .shortcut-item { display: inline-flex; gap: 4px; }
+    kbd { display: inline-block; padding: 1px 5px; border-radius: 4px; background: var(--panel-alt); border: 1px solid var(--border-strong); font-size: 10px; font-weight: 800; color: var(--text); }
+    @media (max-width: 980px) { .sidebar { display: none; } .json-drawer { width: 340px; } }
   </style>
 </head>
 <body>
   <div class="studio-app">
-    <!-- Top Toolbar -->
     <header class="topbar">
       <div class="brand-group">
         <span class="brand-logo">⚡ CodePop Studio</span>
@@ -656,45 +128,16 @@
           <button class="seg-btn" data-aspect="16:9">16:9</button>
           <button class="seg-btn" data-aspect="1:1">1:1</button>
         </div>
-
-        <select id="theme-select" class="theme-select" title="Live Theme Switcher (Key T)">
-          <option value="candy-pop">Theme: Candy Pop</option>
-          <option value="cyber-neon">Theme: Cyber Neon</option>
-          <option value="chalk-3b1b">Theme: Chalk 3B1B</option>
-          <option value="studio-light">Theme: Studio Light</option>
-          <option value="sunset-arcade">Theme: Sunset Arcade</option>
-        </select>
-
-        <select id="style-select" class="theme-select" title="Live Style Switcher (Key Y)">
-          <option value="kinetic-neon">Style: Kinetic Neon</option>
-          <option value="swiss-editorial">Style: Swiss Editorial</option>
-          <option value="neo-brutal">Style: Neo Brutal</option>
-          <option value="retro-crt">Style: Retro CRT</option>
-          <option value="keynote-aurora">Style: Keynote Aurora</option>
-        </select>
-
-        <button id="safe-toggle" class="tool-btn" title="Toggle Douyin 9:16 Safe-Zone Guide (Key S)">
-          📐 Safe Zone
-        </button>
-
-        <button id="edit-json-btn" class="tool-btn" title="Open Live Storyboard JSON Editor">
-          { } Edit JSON
-        </button>
-
-        <button id="snapshot-btn" class="tool-btn" title="Download Current Frame Snapshot PNG">
-          📷 Snapshot PNG
-        </button>
-
+        <select id="theme-select" class="theme-select" title="Live Theme Switcher (Key T)"></select>
+        <select id="style-select" class="theme-select" title="Live Style Switcher (Key Y)"></select>
+        <button id="safe-toggle" class="tool-btn" title="Toggle Douyin 9:16 Safe-Zone Guide (Key S)">📐 Safe Zone</button>
+        <button id="edit-json-btn" class="tool-btn" title="Open Live Storyboard JSON Editor">{ } Edit JSON</button>
+        <button id="snapshot-btn" class="tool-btn" title="Download Current Frame Snapshot PNG">📷 Snapshot PNG</button>
         <button id="reload-btn" class="tool-btn" title="Reload Storyboard">↻</button>
-
-        <span id="sse-pill" class="sse-pill">
-          <span class="sse-dot"></span>
-          <span id="sse-text">Live Sync</span>
-        </span>
+        <span id="sse-pill" class="sse-pill"><span class="sse-dot"></span><span id="sse-text">Live Sync</span></span>
       </div>
     </header>
 
-    <!-- Main Stage + Collapsible JSON Editor Drawer + Scene Jump Sidebar -->
     <main class="workspace">
       <section class="viewport-area" id="viewport-area">
         <div id="toast" class="toast-banner">Ready</div>
@@ -702,27 +145,19 @@
           <iframe id="player-frame" src="/player.html?fit=1" title="CodePop Player"></iframe>
           <div id="safe-guide" class="safe-guide">
             <div class="zone-top">TOP 150px — Douyin Tabs / Search</div>
-            <div class="zone-right">
-              <span>❤️</span>
-              <span>💬</span>
-              <span>⭐</span>
-              <span>↗️</span>
-            </div>
+            <div class="zone-right"><span>❤️</span><span>💬</span><span>⭐</span><span>↗️</span></div>
             <div class="zone-caption">Caption Safe Band (~78%)</div>
             <div class="zone-bottom">BOTTOM 14% — Author / Description Clear Zone</div>
           </div>
         </div>
       </section>
 
-      <!-- Collapsible Live JSON Editor Drawer -->
       <section id="json-drawer" class="json-drawer" aria-label="Storyboard JSON Editor">
         <div class="drawer-head">
-          <div class="drawer-title">
-            <span>{ } storyboard.json</span>
-          </div>
+          <div class="drawer-title"><span>{ } storyboard.json</span></div>
           <div class="drawer-actions">
             <button id="format-json-btn" class="tool-btn" title="Pretty-print JSON">Format</button>
-            <button id="save-json-btn" class="tool-btn primary" title="Save & Reload (Ctrl+S)">Save &amp; Reload</button>
+            <button id="save-json-btn" class="tool-btn primary" title="Save &amp; Reload (Ctrl+S)">Save &amp; Reload</button>
             <button id="close-json-btn" class="tool-btn" title="Close Editor">✕</button>
           </div>
         </div>
@@ -730,17 +165,12 @@
         <textarea id="json-editor" spellcheck="false" autocomplete="off"></textarea>
       </section>
 
-      <!-- Right Scene Navigator -->
       <aside class="sidebar">
-        <div class="sidebar-head">
-          <span>Scenes</span>
-          <span id="scene-count">0</span>
-        </div>
+        <div class="sidebar-head"><span>Scenes</span><span id="scene-count">0</span></div>
         <div class="scene-list" id="scene-list"></div>
       </aside>
     </main>
 
-    <!-- Bottom Timeline Dock -->
     <footer class="timeline-dock">
       <div class="transport-row">
         <div class="transport-left">
@@ -758,26 +188,14 @@
           <span id="meta-res" class="meta-chip">1080×1920</span>
         </div>
       </div>
-
       <div class="timeline-track-wrap" id="timeline-track">
         <canvas id="beat-canvas"></canvas>
         <div class="timeline-blocks" id="timeline-blocks"></div>
         <div class="playhead" id="playhead"></div>
       </div>
-
       <div class="shortcut-bar">
-        <div class="shortcut-items">
-          <span class="shortcut-item"><kbd>Space</kbd> Play</span>
-          <span class="shortcut-item"><kbd>←</kbd><kbd>→</kbd> ±1f</span>
-          <span class="shortcut-item"><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> ±1s</span>
-          <span class="shortcut-item"><kbd>Home</kbd>/<kbd>End</kbd> Jump</span>
-          <span class="shortcut-item"><kbd>S</kbd> Safe Zone</span>
-          <span class="shortcut-item"><kbd>T</kbd> Theme</span>
-          <span class="shortcut-item"><kbd>Y</kbd> Style</span>
-          <span class="shortcut-item"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Aspect</span>
-          <span class="shortcut-item"><kbd>Ctrl</kbd>+<kbd>S</kbd> Save JSON</span>
-        </div>
-        <span id="audio-state-hint" style="font-family:'Cascadia Mono','Consolas',monospace;font-size:10.5px;">Beat Waveform Synced</span>
+        <div class="shortcut-items" id="shortcut-items"></div>
+        <span id="audio-state-hint" style="font-size:10.5px;">Beat Waveform Synced</span>
       </div>
     </footer>
   </div>
@@ -785,185 +203,109 @@
   <audio id="studio-audio" preload="auto"></audio>
 
   <script type="module">
-    const ASPECT_DIMENSIONS = {
-      '9:16': { width: 1080, height: 1920 },
-      '16:9': { width: 1920, height: 1080 },
-      '1:1': { width: 1080, height: 1080 },
-    };
-
+    const ASPECT_DIMENSIONS = { '9:16': { width: 1080, height: 1920 }, '16:9': { width: 1920, height: 1080 }, '1:1': { width: 1080, height: 1080 } };
     const THEME_LIST = ['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade'];
     const STYLE_LIST = ['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora'];
-    const DEFAULT_STYLE_BY_THEME = {
-      'candy-pop': 'kinetic-neon',
-      'cyber-neon': 'kinetic-neon',
-      'chalk-3b1b': 'swiss-editorial',
-      'studio-light': 'keynote-aurora',
-      'sunset-arcade': 'neo-brutal',
-    };
-
-    const BLOCK_COLORS = [
-      '#FF3B9A',
-      '#6366F1',
-      '#0EA5E9',
-      '#10B981',
-      '#F59E0B',
-      '#A855F7',
-      '#EC4899',
-      '#14B8A6',
-      '#F97316',
-      '#3B82F6',
-      '#2CEAA3',
-      '#FF5E7E',
+    const DEFAULT_STYLE_BY_THEME = { 'candy-pop': 'kinetic-neon', 'cyber-neon': 'kinetic-neon', 'chalk-3b1b': 'swiss-editorial', 'studio-light': 'keynote-aurora', 'sunset-arcade': 'neo-brutal' };
+    const BLOCK_COLORS = ['#FF3B9A', '#6366F1', '#0EA5E9', '#10B981', '#F59E0B', '#A855F7', '#EC4899', '#14B8A6', '#F97316', '#3B82F6', '#2CEAA3', '#FF5E7E'];
+    const SHORTCUTS = [
+      [['Space'], 'Play'], [['←', '→'], '±1f'], [['Shift', '←', '→'], '±1s'], [['Home', 'End'], 'Jump'],
+      [['S'], 'Safe Zone'], [['T'], 'Theme'], [['Y'], 'Style'], [['1', '2', '3'], 'Aspect'], [['Ctrl', 'S'], 'Save JSON'],
     ];
 
-    const playerFrame = document.getElementById('player-frame');
-    const viewportArea = document.getElementById('viewport-area');
-    const stageShell = document.getElementById('stage-shell');
-    const safeGuide = document.getElementById('safe-guide');
-    const toastEl = document.getElementById('toast');
-    const storyTitleEl = document.getElementById('story-title');
-    const themeSelect = document.getElementById('theme-select');
-    const styleSelect = document.getElementById('style-select');
-    const safeToggle = document.getElementById('safe-toggle');
-    const editJsonBtn = document.getElementById('edit-json-btn');
-    const snapshotBtn = document.getElementById('snapshot-btn');
-    const reloadBtn = document.getElementById('reload-btn');
-    const ssePill = document.getElementById('sse-pill');
-    const sseText = document.getElementById('sse-text');
-    const jsonDrawer = document.getElementById('json-drawer');
-    const jsonEditor = document.getElementById('json-editor');
-    const jsonStatus = document.getElementById('json-status');
-    const formatJsonBtn = document.getElementById('format-json-btn');
-    const saveJsonBtn = document.getElementById('save-json-btn');
-    const closeJsonBtn = document.getElementById('close-json-btn');
-    const sceneListEl = document.getElementById('scene-list');
-    const sceneCountEl = document.getElementById('scene-count');
-    const playBtn = document.getElementById('play-btn');
-    const restartBtn = document.getElementById('restart-btn');
-    const stepBackBtn = document.getElementById('step-back-btn');
-    const stepFwdBtn = document.getElementById('step-fwd-btn');
-    const audioToggle = document.getElementById('audio-toggle');
-    const timecodeEl = document.getElementById('timecode');
-    const metaSceneEl = document.getElementById('meta-scene');
-    const metaFpsEl = document.getElementById('meta-fps');
-    const metaBpmEl = document.getElementById('meta-bpm');
-    const metaResEl = document.getElementById('meta-res');
-    const timelineTrack = document.getElementById('timeline-track');
-    const timelineBlocks = document.getElementById('timeline-blocks');
-    const beatCanvas = document.getElementById('beat-canvas');
-    const playheadEl = document.getElementById('playhead');
-    const audioEl = document.getElementById('studio-audio');
+    const el = {};
+    [
+      'player-frame', 'viewport-area', 'stage-shell', 'safe-guide', 'toast', 'story-title',
+      'theme-select', 'style-select', 'safe-toggle', 'edit-json-btn', 'snapshot-btn',
+      'reload-btn', 'sse-pill', 'sse-text', 'json-drawer', 'json-editor', 'json-status',
+      'format-json-btn', 'save-json-btn', 'close-json-btn', 'scene-list', 'scene-count',
+      'play-btn', 'restart-btn', 'step-back-btn', 'step-fwd-btn', 'audio-toggle', 'timecode',
+      'meta-scene', 'meta-fps', 'meta-bpm', 'meta-res', 'timeline-track', 'timeline-blocks',
+      'beat-canvas', 'playhead', 'shortcut-items', 'studio-audio',
+    ].forEach((id) => {
+      el[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = document.getElementById(id);
+    });
+
+    const fillSelect = (sel, prefix, items) => {
+      const label = (v) => v.split('-').map((w) => (w === '3b1b' ? '3B1B' : w === 'crt' ? 'CRT' : w[0].toUpperCase() + w.slice(1))).join(' ');
+      sel.innerHTML = items.map((v) => `<option value="${v}">${prefix}: ${label(v)}</option>`).join('');
+    };
+    fillSelect(el.themeSelect, 'Theme', THEME_LIST);
+    fillSelect(el.styleSelect, 'Style', STYLE_LIST);
+    el.shortcutItems.innerHTML = SHORTCUTS.map(([keys, desc]) =>
+      `<span class="shortcut-item">${keys.map((k) => `<kbd>${k}</kbd>`).join('')}${desc}</span>`).join('');
 
     const studio = {
-      plan: null,
-      audioMeta: { bpm: 124, beatEnergy: [], hasAudio: false },
-      currentTime: 0,
-      totalDuration: 1,
-      fps: 60,
-      playing: false,
-      rafId: 0,
-      playStartPerf: 0,
-      playStartOffset: 0,
-      audioEnabled: true,
-      audioReady: false,
-      overrideTheme: null,
-      overrideStyle: null,
-      overrideAspect: null,
-      showSafeGuide: false,
-      jsonDrawerOpen: false,
-      jsonDirty: false,
-      activeSceneIdx: -1,
-      playerLoaded: false,
-      toastTimer: 0,
+      plan: null, audioMeta: { bpm: 124, beatEnergy: [], hasAudio: false },
+      currentTime: 0, totalDuration: 1, fps: 60, playing: false, rafId: 0,
+      playStartPerf: 0, playStartOffset: 0, audioEnabled: true, audioReady: false,
+      overrideTheme: null, overrideStyle: null, overrideAspect: null,
+      showSafeGuide: false, jsonDrawerOpen: false, jsonDirty: false,
+      activeSceneIdx: -1, playerLoaded: false, toastTimer: 0,
     };
 
     function showToast(message, isError = false) {
-      toastEl.textContent = message;
-      toastEl.classList.toggle('error', Boolean(isError));
-      toastEl.classList.add('visible');
+      el.toast.textContent = message;
+      el.toast.classList.toggle('error', Boolean(isError));
+      el.toast.classList.add('visible');
       clearTimeout(studio.toastTimer);
-      studio.toastTimer = setTimeout(() => {
-        toastEl.classList.remove('visible');
-      }, 2400);
+      studio.toastTimer = setTimeout(() => el.toast.classList.remove('visible'), 2400);
     }
 
     function formatTimecode(sec, fps = 60) {
       const s = Math.max(0, Number(sec) || 0);
-      const mins = Math.floor(s / 60);
-      const rem = Math.floor(s % 60);
-      const frames = Math.floor((s - Math.floor(s)) * fps);
-      return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}.${String(frames).padStart(2, '0')}`;
+      const pad = (n) => String(Math.floor(n)).padStart(2, '0');
+      return `${pad(s / 60)}:${pad(s % 60)}.${pad((s - Math.floor(s)) * fps)}`;
     }
 
-    function getActiveAspect() {
-      return studio.overrideAspect || (studio.plan && studio.plan.meta && studio.plan.meta.aspect) || '9:16';
-    }
-
-    function getActiveTheme() {
-      return studio.overrideTheme || (studio.plan && studio.plan.meta && studio.plan.meta.theme) || 'candy-pop';
-    }
-
+    const getActiveAspect = () => studio.overrideAspect || (studio.plan && studio.plan.meta && studio.plan.meta.aspect) || '9:16';
+    const getActiveTheme = () => studio.overrideTheme || (studio.plan && studio.plan.meta && studio.plan.meta.theme) || 'candy-pop';
     function getActiveStyle() {
       if (studio.overrideStyle) return studio.overrideStyle;
-      const metaStyle = studio.plan && studio.plan.meta && studio.plan.meta.style;
-      if (metaStyle && STYLE_LIST.includes(metaStyle)) return metaStyle;
-      return DEFAULT_STYLE_BY_THEME[getActiveTheme()] || 'kinetic-neon';
+      const ms = studio.plan && studio.plan.meta && studio.plan.meta.style;
+      return ms && STYLE_LIST.includes(ms) ? ms : (DEFAULT_STYLE_BY_THEME[getActiveTheme()] || 'kinetic-neon');
     }
 
-    function toEditableStoryboard(plan) {
-      if (!plan) return { meta: {}, scenes: [] };
-      const rawMeta = { ...(plan.meta || {}) };
-      delete rawMeta.width;
-      delete rawMeta.height;
-      const cleanScenes = (plan.scenes || []).map((sc) => {
-        const copy = { ...sc };
-        delete copy.start;
-        delete copy.end;
-        return copy;
-      });
-      return { meta: rawMeta, scenes: cleanScenes };
+    function setJsonStatus(text, invalid = false) {
+      el.jsonStatus.textContent = text;
+      el.jsonStatus.classList.toggle('invalid', invalid);
+    }
+
+    function syncEditorFromPlan() {
+      if (!studio.plan) return;
+      const meta = { ...(studio.plan.meta || {}) };
+      delete meta.width;
+      delete meta.height;
+      el.jsonEditor.value = JSON.stringify({ meta, scenes: (studio.plan.scenes || []).map(({ start, end, ...rest }) => rest) }, null, 2);
+      validateEditorJson();
     }
 
     function validateEditorJson() {
       try {
-        const parsed = JSON.parse(jsonEditor.value);
+        const parsed = JSON.parse(el.jsonEditor.value);
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.scenes)) {
-          jsonStatus.textContent = '✕ Storyboard must be an object with a "scenes" array';
-          jsonStatus.classList.add('invalid');
+          setJsonStatus('✕ Storyboard must be an object with a "scenes" array', true);
           return null;
         }
-        jsonStatus.textContent = `✓ Valid JSON · ${parsed.scenes.length} scene${parsed.scenes.length === 1 ? '' : 's'} · Ctrl+S to save`;
-        jsonStatus.classList.remove('invalid');
+        setJsonStatus(`✓ Valid JSON · ${parsed.scenes.length} scene${parsed.scenes.length === 1 ? '' : 's'} · Ctrl+S to save`);
         return parsed;
       } catch (err) {
-        jsonStatus.textContent = `✕ Syntax Error: ${err.message}`;
-        jsonStatus.classList.add('invalid');
+        setJsonStatus(`✕ Syntax Error: ${err.message}`, true);
         return null;
       }
     }
 
     async function saveEditorJson() {
       const parsed = validateEditorJson();
-      if (!parsed) {
-        showToast('Fix JSON syntax errors before saving', true);
-        return;
-      }
-      saveJsonBtn.disabled = true;
+      if (!parsed) return showToast('Fix JSON syntax errors before saving', true);
+      el.saveJsonBtn.disabled = true;
       try {
-        const res = await fetch('/api/storyboard', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(parsed, null, 2),
-        });
+        const res = await fetch('/api/storyboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(parsed, null, 2) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) {
-          const msg = Array.isArray(data.errors) && data.errors.length
-            ? data.errors.join('; ')
-            : data.error || `HTTP ${res.status}`;
-          jsonStatus.textContent = `✕ Validation failed: ${msg}`;
-          jsonStatus.classList.add('invalid');
-          showToast(`Save rejected: ${msg}`, true);
-          return;
+          const msg = Array.isArray(data.errors) && data.errors.length ? data.errors.join('; ') : (data.error || `HTTP ${res.status}`);
+          setJsonStatus(`✕ Validation failed: ${msg}`, true);
+          return showToast(`Save rejected: ${msg}`, true);
         }
         studio.jsonDirty = false;
         showToast('Storyboard saved & reloaded ✓');
@@ -971,64 +313,51 @@
       } catch (err) {
         showToast(`Save failed: ${err.message}`, true);
       } finally {
-        saveJsonBtn.disabled = false;
+        el.saveJsonBtn.disabled = false;
       }
     }
 
     function setJsonDrawer(open) {
       studio.jsonDrawerOpen = Boolean(open);
-      jsonDrawer.classList.toggle('open', studio.jsonDrawerOpen);
-      editJsonBtn.classList.toggle('active', studio.jsonDrawerOpen);
-      if (studio.jsonDrawerOpen && studio.plan && !studio.jsonDirty) {
-        jsonEditor.value = JSON.stringify(toEditableStoryboard(studio.plan), null, 2);
-        validateEditorJson();
-      }
-      layoutStageShell();
-      drawBeatTimeline();
-      requestAnimationFrame(() => {
+      el.jsonDrawer.classList.toggle('open', studio.jsonDrawerOpen);
+      el.editJsonBtn.classList.toggle('active', studio.jsonDrawerOpen);
+      if (studio.jsonDrawerOpen && !studio.jsonDirty) syncEditorFromPlan();
+      const refresh = () => {
         layoutStageShell();
         drawBeatTimeline();
-      });
+      };
+      refresh();
+      requestAnimationFrame(refresh);
     }
 
-    function setAspect(aspect) {
-      if (!ASPECT_DIMENSIONS[aspect]) return;
-      studio.overrideAspect = aspect;
-      layoutStageShell();
-      const win = playerFrame.contentWindow;
-      if (win && typeof win.__CODEPOP_UPDATE_OPTIONS__ === 'function') {
-        win.__CODEPOP_UPDATE_OPTIONS__({ aspect: studio.overrideAspect });
-      }
-      showToast(`Aspect -> ${aspect}`);
+    function setPreviewOption(key, val) {
+      if ((key === 'aspect' && !ASPECT_DIMENSIONS[val]) || (key === 'theme' && !THEME_LIST.includes(val)) || (key === 'style' && !STYLE_LIST.includes(val))) return;
+      studio[`override${key[0].toUpperCase()}${key.slice(1)}`] = val;
+      if (key === 'aspect') layoutStageShell();
+      else el[`${key}Select`].value = val;
+      const win = el.playerFrame.contentWindow;
+      if (win && typeof win.__CODEPOP_UPDATE_OPTIONS__ === 'function') win.__CODEPOP_UPDATE_OPTIONS__({ [key]: val });
+      showToast(`${key[0].toUpperCase()}${key.slice(1)} -> ${val}`);
     }
 
-    function setTheme(themeName) {
-      if (!THEME_LIST.includes(themeName)) return;
-      studio.overrideTheme = themeName;
-      themeSelect.value = themeName;
-      const win = playerFrame.contentWindow;
-      if (win && typeof win.__CODEPOP_UPDATE_OPTIONS__ === 'function') {
-        win.__CODEPOP_UPDATE_OPTIONS__({ theme: studio.overrideTheme });
-      }
-      showToast(`Theme -> ${themeName}`);
-    }
-
-    function setStyle(styleName) {
-      if (!STYLE_LIST.includes(styleName)) return;
-      studio.overrideStyle = styleName;
-      styleSelect.value = styleName;
-      const win = playerFrame.contentWindow;
-      if (win && typeof win.__CODEPOP_UPDATE_OPTIONS__ === 'function') {
-        win.__CODEPOP_UPDATE_OPTIONS__({ style: studio.overrideStyle });
-      }
-      showToast(`Style -> ${styleName}`);
-    }
+    const setAspect = (v) => setPreviewOption('aspect', v);
+    const setTheme = (v) => setPreviewOption('theme', v);
+    const setStyle = (v) => setPreviewOption('style', v);
 
     function toggleSafeZone() {
       studio.showSafeGuide = !studio.showSafeGuide;
-      safeToggle.classList.toggle('active', studio.showSafeGuide);
-      safeGuide.classList.toggle('visible', studio.showSafeGuide);
-      showToast(studio.showSafeGuide ? 'Douyin Safe Zone: ON' : 'Douyin Safe Zone: OFF');
+      el.safeToggle.classList.toggle('active', studio.showSafeGuide);
+      el.safeGuide.classList.toggle('visible', studio.showSafeGuide);
+      showToast(`Douyin Safe Zone: ${studio.showSafeGuide ? 'ON' : 'OFF'}`);
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
 
     async function captureSnapshotPng() {
@@ -1037,44 +366,30 @@
       try {
         const res = await fetch(`/api/snapshot?t=${encodeURIComponent(stamp)}&aspect=${encodeURIComponent(getActiveAspect())}&theme=${encodeURIComponent(getActiveTheme())}&style=${encodeURIComponent(getActiveStyle())}`);
         if (res.ok && (res.headers.get('content-type') || '').includes('image/png')) {
-          const blob = await res.blob();
-          triggerBlobDownload(blob, filename);
-          showToast(`Saved ${filename}`);
-          return;
+          triggerBlobDownload(await res.blob(), filename);
+          return showToast(`Saved ${filename}`);
         }
-      } catch {
-        // Fallback to browser-native frame capture below
-      }
+      } catch {}
 
       try {
-        const doc = playerFrame.contentDocument;
+        const doc = el.playerFrame.contentDocument;
         const stageNode = doc && doc.getElementById('stage');
         const fxNode = doc && doc.getElementById('fx-canvas');
         if (!stageNode) throw new Error('Player stage not ready');
 
-        const aspect = getActiveAspect();
-        const dims = ASPECT_DIMENSIONS[aspect] || ASPECT_DIMENSIONS['9:16'];
-        const outCanvas = document.createElement('canvas');
-        outCanvas.width = dims.width;
-        outCanvas.height = dims.height;
+        const dims = ASPECT_DIMENSIONS[getActiveAspect()] || ASPECT_DIMENSIONS['9:16'];
+        const outCanvas = Object.assign(document.createElement('canvas'), dims);
         const ctx = outCanvas.getContext('2d');
-
-        // Serialize DOM stage into SVG foreignObject + composite FX canvas on top
         const clone = stageNode.cloneNode(true);
-        const cloneCanvas = clone.querySelector('#fx-canvas');
-        if (cloneCanvas) cloneCanvas.remove();
-
-        const serialized = new XMLSerializer().serializeToString(clone);
-        const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${dims.width}" height="${dims.height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${dims.width}px;height:${dims.height}px;font-family:'Microsoft YaHei','PingFang SC','Segoe UI',system-ui,sans-serif;">${serialized}</div></foreignObject></svg>`;
-        const svgBlob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
-        const svgUrl = URL.createObjectURL(svgBlob);
-
+        clone.querySelector('#fx-canvas')?.remove();
+        const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${dims.width}" height="${dims.height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${dims.width}px;height:${dims.height}px;font-family:'Microsoft YaHei','PingFang SC','Segoe UI',system-ui,sans-serif;">${new XMLSerializer().serializeToString(clone)}</div></foreignObject></svg>`;
+        const svgUrl = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' }));
         try {
           const img = await new Promise((resolve, reject) => {
-            const el = new Image();
-            el.onload = () => resolve(el);
-            el.onerror = reject;
-            el.src = svgUrl;
+            const node = new Image();
+            node.onload = () => resolve(node);
+            node.onerror = reject;
+            node.src = svgUrl;
           });
           ctx.drawImage(img, 0, 0, dims.width, dims.height);
         } catch {
@@ -1084,10 +399,7 @@
           URL.revokeObjectURL(svgUrl);
         }
 
-        if (fxNode && fxNode.width > 0) {
-          ctx.drawImage(fxNode, 0, 0, dims.width, dims.height);
-        }
-
+        if (fxNode && fxNode.width > 0) ctx.drawImage(fxNode, 0, 0, dims.width, dims.height);
         const pngBlob = await new Promise((resolve) => outCanvas.toBlob(resolve, 'image/png'));
         if (!pngBlob) throw new Error('PNG encoding failed');
         triggerBlobDownload(pngBlob, filename);
@@ -1097,64 +409,39 @@
       }
     }
 
-    function triggerBlobDownload(blob, filename) {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-    }
-
     function layoutStageShell() {
       const aspect = getActiveAspect();
       const dims = ASPECT_DIMENSIONS[aspect] || ASPECT_DIMENSIONS['9:16'];
-      const availW = Math.max(180, viewportArea.clientWidth - 36);
-      const availH = Math.max(180, viewportArea.clientHeight - 36);
+      const availW = Math.max(180, el.viewportArea.clientWidth - 36);
+      const availH = Math.max(180, el.viewportArea.clientHeight - 36);
       const ratio = dims.width / dims.height;
-
-      let w = availW;
-      let h = w / ratio;
-      if (h > availH) {
-        h = availH;
-        w = h * ratio;
-      }
-      stageShell.style.width = `${Math.round(w)}px`;
-      stageShell.style.height = `${Math.round(h)}px`;
-      metaResEl.textContent = `${dims.width}×${dims.height}`;
-      try {
-        playerFrame.contentWindow?.dispatchEvent(new Event('resize'));
-      } catch {}
-
-      document.querySelectorAll('#aspect-switcher .seg-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.aspect === aspect);
-      });
+      const w = availW / ratio > availH ? availH * ratio : availW;
+      const h = w / ratio;
+      el.stageShell.style.width = `${Math.round(w)}px`;
+      el.stageShell.style.height = `${Math.round(h)}px`;
+      el.metaRes.textContent = `${dims.width}×${dims.height}`;
+      try { el.playerFrame.contentWindow?.dispatchEvent(new Event('resize')); } catch {}
+      document.querySelectorAll('#aspect-switcher .seg-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.aspect === aspect));
     }
 
     function drawBeatTimeline() {
-      const rect = timelineTrack.getBoundingClientRect();
+      const rect = el.timelineTrack.getBoundingClientRect();
       const w = Math.max(120, Math.round(rect.width));
       const h = Math.max(40, Math.round(rect.height));
-      beatCanvas.width = w;
-      beatCanvas.height = h;
-      const ctx = beatCanvas.getContext('2d');
+      el.beatCanvas.width = w;
+      el.beatCanvas.height = h;
+      const ctx = el.beatCanvas.getContext('2d');
       ctx.clearRect(0, 0, w, h);
 
       const beatArr = studio.audioMeta.beatEnergy || [];
       const bpm = studio.audioMeta.bpm || 124;
       const dur = Math.max(0.1, studio.totalDuration);
 
-      // Subtle dark baseline band under scene blocks
       ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
       ctx.fillRect(0, 40, w, h - 40);
-
-      // BPM beat grid ticks across full track height
-      const beatSec = 60 / bpm;
       ctx.strokeStyle = 'rgba(255, 210, 63, 0.18)';
       ctx.lineWidth = 1;
-      for (let t = 0; t <= dur; t += beatSec) {
+      for (let t = 0; t <= dur; t += 60 / bpm) {
         const x = Math.round((t / dur) * w) + 0.5;
         ctx.beginPath();
         ctx.moveTo(x, 0);
@@ -1162,195 +449,137 @@
         ctx.stroke();
       }
 
-      // Real beat-energy waveform bars rising cleanly through the track
       const bars = Math.min(260, Math.max(60, Math.floor(w / 4)));
       const step = w / bars;
-      const maxBarH = h - 8;
-
       const grad = ctx.createLinearGradient(0, h, 0, 12);
       grad.addColorStop(0, 'rgba(44, 246, 179, 0.85)');
       grad.addColorStop(0.55, 'rgba(255, 210, 63, 0.72)');
       grad.addColorStop(1, 'rgba(255, 59, 154, 0.82)');
+      ctx.fillStyle = grad;
 
       for (let i = 0; i < bars; i += 1) {
         const t = (i / bars) * dur;
-        let e = 0.25;
-        if (beatArr.length > 0) {
-          const idx = Math.min(beatArr.length - 1, Math.floor(t * 30));
-          e = Math.max(0.06, Math.min(1, Number(beatArr[idx]) || 0.08));
-        } else {
-          const phase = (t * (bpm / 60)) % 1;
-          e = 0.18 + 0.68 * Math.pow(Math.max(0, 1 - phase * 2.5), 2);
-        }
-        const bh = Math.max(3, e * (maxBarH * 0.56));
-        const bx = i * step + 0.8;
-        const bw = Math.max(1.8, step - 1.6);
-        ctx.fillStyle = grad;
-        ctx.fillRect(bx, h - bh - 2, bw, bh);
+        const e = beatArr.length > 0
+          ? Math.max(0.06, Math.min(1, Number(beatArr[Math.min(beatArr.length - 1, Math.floor(t * 30))]) || 0.08))
+          : 0.18 + 0.68 * Math.pow(Math.max(0, 1 - ((t * (bpm / 60)) % 1) * 2.5), 2);
+        const bh = Math.max(3, e * ((h - 8) * 0.56));
+        ctx.fillRect(i * step + 0.8, h - bh - 2, Math.max(1.8, step - 1.6), bh);
       }
     }
 
     function renderSceneUI() {
       const scenes = (studio.plan && studio.plan.scenes) || [];
       const total = Math.max(0.1, studio.totalDuration);
-      sceneCountEl.textContent = `${scenes.length} · ${total.toFixed(1)}s`;
-
-      sceneListEl.innerHTML = scenes
-        .map((sc, i) => {
-          const col = BLOCK_COLORS[i % BLOCK_COLORS.length];
-          const dur = (Number(sc.duration) || 3).toFixed(2);
-          const cap = sc.caption || (sc.props && (sc.props.headline || sc.props.title)) || sc.id || sc.type;
-          return `
-            <button class="scene-item" data-index="${i}" data-start="${Number(sc.start) || 0}">
-              <div class="scene-row">
-                <span class="scene-badge">
-                  <span class="scene-dot" style="background:${col};box-shadow:0 0 8px ${col};"></span>
-                  <span>#${i + 1} ${sc.type}</span>
-                </span>
-                <span class="scene-dur">${dur}s</span>
-              </div>
-              <div class="scene-cap">${String(cap).replace(/</g, '&lt;')}</div>
-            </button>
-          `;
-        })
-        .join('');
-
-      sceneListEl.querySelectorAll('.scene-item').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const start = Number(btn.dataset.start) || 0;
-          seekTo(start + 0.01, true);
-        });
+      el.sceneCount.textContent = `${scenes.length} · ${total.toFixed(1)}s`;
+      const listHtml = [];
+      const blockHtml = [];
+      scenes.forEach((sc, i) => {
+        const col = BLOCK_COLORS[i % BLOCK_COLORS.length];
+        const dur = Number(sc.duration) || 3;
+        const cap = sc.caption || (sc.props && (sc.props.headline || sc.props.title)) || sc.id || sc.type;
+        listHtml.push(`<button class="scene-item" data-index="${i}" data-start="${Number(sc.start) || 0}">
+          <div class="scene-row"><span class="scene-badge"><span class="scene-dot" style="background:${col};box-shadow:0 0 8px ${col};"></span><span>#${i + 1} ${sc.type}</span></span><span class="scene-dur">${dur.toFixed(2)}s</span></div>
+          <div class="scene-cap">${String(cap).replace(/</g, '&lt;')}</div>
+        </button>`);
+        blockHtml.push(`<div class="tl-block" style="width:${((dur / total) * 100).toFixed(3)}%;background:linear-gradient(180deg, ${col}B8, ${col}55);" title="#${i + 1} ${sc.type} (${dur.toFixed(2)}s)">
+          <span class="tl-block-type">#${i + 1} ${sc.type}</span><span class="tl-block-id">${sc.id || ''}</span>
+        </div>`);
       });
-
-      timelineBlocks.innerHTML = scenes
-        .map((sc, i) => {
-          const col = BLOCK_COLORS[i % BLOCK_COLORS.length];
-          const pct = ((Number(sc.duration) || 3) / total) * 100;
-          return `
-            <div class="tl-block" style="width:${pct.toFixed(3)}%;background:linear-gradient(180deg, ${col}B8, ${col}55);" title="#${i + 1} ${sc.type} (${(Number(sc.duration) || 0).toFixed(2)}s)">
-              <span class="tl-block-type">#${i + 1} ${sc.type}</span>
-              <span class="tl-block-id">${sc.id || ''}</span>
-            </div>
-          `;
-        })
-        .join('');
-
+      el.sceneList.innerHTML = listHtml.join('');
+      el.timelineBlocks.innerHTML = blockHtml.join('');
       drawBeatTimeline();
     }
 
     function updateActiveSceneHighlight(t) {
       const scenes = (studio.plan && studio.plan.scenes) || [];
-      let active = 0;
-      for (let i = 0; i < scenes.length; i += 1) {
-        const end = scenes[i].end !== undefined ? scenes[i].end : (scenes[i].start || 0) + (scenes[i].duration || 3);
-        if (t < end || i === scenes.length - 1) {
-          active = i;
-          break;
-        }
-      }
+      const active = Math.max(0, scenes.findIndex((sc, i) => t < (sc.end ?? (sc.start || 0) + (sc.duration || 3)) || i === scenes.length - 1));
       if (active !== studio.activeSceneIdx) {
         studio.activeSceneIdx = active;
         const sc = scenes[active];
-        metaSceneEl.textContent = sc ? `#${active + 1} ${sc.type}` : 'Scene 1';
-        sceneListEl.querySelectorAll('.scene-item').forEach((el, idx) => {
-          el.classList.toggle('active', idx === active);
-        });
+        el.metaScene.textContent = sc ? `#${active + 1} ${sc.type}` : 'Scene 1';
+        el.sceneList.querySelectorAll('.scene-item').forEach((node, i) => node.classList.toggle('active', i === active));
       }
     }
 
     function seekTo(timeSec, syncAudio = false) {
       const t = Math.max(0, Math.min(studio.totalDuration, Number(timeSec) || 0));
       studio.currentTime = t;
-      timecodeEl.textContent = `${formatTimecode(t, studio.fps)} / ${formatTimecode(studio.totalDuration, studio.fps)}`;
-      const pct = studio.totalDuration > 0 ? (t / studio.totalDuration) * 100 : 0;
-      playheadEl.style.left = `${pct.toFixed(3)}%`;
+      el.timecode.textContent = `${formatTimecode(t, studio.fps)} / ${formatTimecode(studio.totalDuration, studio.fps)}`;
+      el.playhead.style.left = `${(studio.totalDuration > 0 ? (t / studio.totalDuration) * 100 : 0).toFixed(3)}%`;
       updateActiveSceneHighlight(t);
 
-      const win = playerFrame.contentWindow;
-      if (win && typeof win.__CODEPOP_SEEK__ === 'function') {
-        win.__CODEPOP_SEEK__(t);
-      }
-
+      const win = el.playerFrame.contentWindow;
+      if (win && typeof win.__CODEPOP_SEEK__ === 'function') win.__CODEPOP_SEEK__(t);
       if (syncAudio && studio.audioReady && studio.audioEnabled) {
         try {
-          if (Math.abs((audioEl.currentTime || 0) - t) > 0.08) {
-            audioEl.currentTime = t;
-          }
+          if (Math.abs((el.studioAudio.currentTime || 0) - t) > 0.08) el.studioAudio.currentTime = t;
         } catch {}
       }
     }
 
     function stopPlayback() {
       studio.playing = false;
-      playBtn.textContent = '▶ Play';
+      el.playBtn.textContent = '▶ Play';
       if (studio.rafId) {
         cancelAnimationFrame(studio.rafId);
         studio.rafId = 0;
       }
-      try {
-        audioEl.pause();
-      } catch {}
+      try { el.studioAudio.pause(); } catch {}
     }
 
     function tickPlayback() {
       if (!studio.playing) return;
-      let nextTime;
-      if (studio.audioEnabled && studio.audioReady && !audioEl.paused && !audioEl.ended) {
-        nextTime = audioEl.currentTime;
-      } else {
-        nextTime = studio.playStartOffset + (performance.now() - studio.playStartPerf) / 1000;
-      }
-
+      const nextTime = studio.audioEnabled && studio.audioReady && !el.studioAudio.paused && !el.studioAudio.ended
+        ? el.studioAudio.currentTime
+        : studio.playStartOffset + (performance.now() - studio.playStartPerf) / 1000;
       if (nextTime >= studio.totalDuration) {
         seekTo(studio.totalDuration, false);
-        stopPlayback();
-        return;
+        return stopPlayback();
       }
-
       seekTo(nextTime, false);
       studio.rafId = requestAnimationFrame(tickPlayback);
     }
 
     async function startPlayback() {
-      if (studio.currentTime >= studio.totalDuration - 0.04) {
-        studio.currentTime = 0;
-      }
+      if (studio.currentTime >= studio.totalDuration - 0.04) studio.currentTime = 0;
       studio.playing = true;
-      playBtn.textContent = '⏸ Pause';
+      el.playBtn.textContent = '⏸ Pause';
       studio.playStartPerf = performance.now();
       studio.playStartOffset = studio.currentTime;
-
       if (studio.audioEnabled && studio.audioReady) {
         try {
-          audioEl.currentTime = studio.currentTime;
-          await audioEl.play();
+          el.studioAudio.currentTime = studio.currentTime;
+          await el.studioAudio.play();
         } catch {}
       }
       studio.rafId = requestAnimationFrame(tickPlayback);
     }
 
+    function stepSeek(targetTime) {
+      stopPlayback();
+      seekTo(targetTime, true);
+    }
+
     async function waitForPlayerReady() {
-      if (studio.playerLoaded && playerFrame.contentWindow && typeof playerFrame.contentWindow.__CODEPOP_INIT__ === 'function') {
-        return;
-      }
+      const ready = () => el.playerFrame.contentWindow && typeof el.playerFrame.contentWindow.__CODEPOP_INIT__ === 'function';
+      if (studio.playerLoaded && ready()) return;
       await new Promise((resolve) => {
         const check = () => {
-          if (playerFrame.contentWindow && typeof playerFrame.contentWindow.__CODEPOP_INIT__ === 'function') {
+          if (ready()) {
             studio.playerLoaded = true;
             resolve();
           } else {
             setTimeout(check, 40);
           }
         };
-        playerFrame.addEventListener('load', check, { once: true });
+        el.playerFrame.addEventListener('load', check, { once: true });
         check();
       });
     }
 
     async function loadStudioData(preserveTime = false) {
       const prevTime = preserveTime ? studio.currentTime : 0;
-      const wasPlaying = studio.playing;
-      if (wasPlaying) stopPlayback();
+      if (studio.playing) stopPlayback();
 
       const [sbRes, audioRes] = await Promise.all([
         fetch(`/api/storyboard?t=${Date.now()}`),
@@ -1364,187 +593,116 @@
       studio.fps = Number(plan.meta && plan.meta.fps) || 60;
       studio.totalDuration = Math.max(0.1, Number(plan.totalDuration) || 3);
 
-      storyTitleEl.textContent = (plan.meta && plan.meta.title) || 'Untitled Storyboard';
-      metaFpsEl.textContent = `${studio.fps} fps`;
-      metaBpmEl.textContent = `${Math.round(audioMeta.bpm || 124)} BPM`;
+      el.storyTitle.textContent = (plan.meta && plan.meta.title) || 'Untitled Storyboard';
+      el.metaFps.textContent = `${studio.fps} fps`;
+      el.metaBpm.textContent = `${Math.round(audioMeta.bpm || 124)} BPM`;
+      el.themeSelect.value = THEME_LIST.includes(getActiveTheme()) ? getActiveTheme() : 'candy-pop';
+      el.styleSelect.value = STYLE_LIST.includes(getActiveStyle()) ? getActiveStyle() : 'kinetic-neon';
 
-      const activeTheme = getActiveTheme();
-      themeSelect.value = THEME_LIST.includes(activeTheme) ? activeTheme : 'candy-pop';
-      const activeStyle = getActiveStyle();
-      styleSelect.value = STYLE_LIST.includes(activeStyle) ? activeStyle : 'kinetic-neon';
-
-      if (studio.jsonDrawerOpen && !studio.jsonDirty) {
-        jsonEditor.value = JSON.stringify(toEditableStoryboard(plan), null, 2);
-        validateEditorJson();
-      }
-
+      if (studio.jsonDrawerOpen && !studio.jsonDirty) syncEditorFromPlan();
       layoutStageShell();
       renderSceneUI();
 
       studio.audioReady = false;
-      if (audioMeta.hasAudio !== false) {
-        audioEl.src = `/api/audio.wav?t=${Date.now()}`;
-        audioEl.oncanplay = () => {
-          studio.audioReady = true;
-        };
-        audioEl.onerror = () => {
-          studio.audioReady = false;
-        };
-      }
+      if (audioMeta.hasAudio !== false) el.studioAudio.src = `/api/audio.wav?t=${Date.now()}`;
 
       await waitForPlayerReady();
-      await playerFrame.contentWindow.__CODEPOP_INIT__({
-        plan,
-        beatEnergy: audioMeta.beatEnergy || [],
-        bpm: audioMeta.bpm || 124,
-        assetBaseUrl: '/assets/',
-        overrideTheme: studio.overrideTheme,
-        overrideStyle: studio.overrideStyle,
-        overrideAspect: studio.overrideAspect,
+      await el.playerFrame.contentWindow.__CODEPOP_INIT__({
+        plan, beatEnergy: audioMeta.beatEnergy || [], bpm: audioMeta.bpm || 124, assetBaseUrl: '/assets/',
+        overrideTheme: studio.overrideTheme, overrideStyle: studio.overrideStyle, overrideAspect: studio.overrideAspect,
       });
 
       const urlT = Number(new URLSearchParams(window.location.search).get('t'));
       const defaultSeek = Number.isFinite(urlT) && window.location.search.includes('t=')
         ? Math.max(0, Math.min(urlT, studio.totalDuration))
         : Math.min(1.4, studio.totalDuration * 0.15);
-      const initialSeek = preserveTime ? Math.min(prevTime, studio.totalDuration) : defaultSeek;
-      seekTo(initialSeek, true);
+      seekTo(preserveTime ? Math.min(prevTime, studio.totalDuration) : defaultSeek, true);
     }
 
-    // Event bindings
-    playBtn.addEventListener('click', () => {
-      if (studio.playing) stopPlayback();
-      else startPlayback();
-    });
-    restartBtn.addEventListener('click', () => {
-      stopPlayback();
-      seekTo(0, true);
-    });
-    stepBackBtn.addEventListener('click', () => {
-      stopPlayback();
-      seekTo(studio.currentTime - 1 / studio.fps, true);
-    });
-    stepFwdBtn.addEventListener('click', () => {
-      stopPlayback();
-      seekTo(studio.currentTime + 1 / studio.fps, true);
-    });
-    audioToggle.addEventListener('click', () => {
-      studio.audioEnabled = !studio.audioEnabled;
-      audioToggle.classList.toggle('active', studio.audioEnabled);
-      audioToggle.textContent = studio.audioEnabled ? '🔊 Audio' : '🔇 Muted';
-      audioEl.muted = !studio.audioEnabled;
-      if (!studio.audioEnabled) {
-        try { audioEl.pause(); } catch {}
-      }
-    });
+    el.studioAudio.oncanplay = () => { studio.audioReady = true; };
+    el.studioAudio.onerror = () => { studio.audioReady = false; };
 
-    document.querySelectorAll('#aspect-switcher .seg-btn').forEach((btn) => {
-      btn.addEventListener('click', () => setAspect(btn.dataset.aspect));
-    });
+    [
+      [el.playBtn, () => (studio.playing ? stopPlayback() : startPlayback())],
+      [el.restartBtn, () => stepSeek(0)],
+      [el.stepBackBtn, () => stepSeek(studio.currentTime - 1 / studio.fps)],
+      [el.stepFwdBtn, () => stepSeek(studio.currentTime + 1 / studio.fps)],
+      [el.safeToggle, toggleSafeZone],
+      [el.editJsonBtn, () => setJsonDrawer(!studio.jsonDrawerOpen)],
+      [el.closeJsonBtn, () => setJsonDrawer(false)],
+      [el.snapshotBtn, captureSnapshotPng],
+      [el.saveJsonBtn, saveEditorJson],
+      [el.reloadBtn, () => { studio.jsonDirty = false; loadStudioData(true); }],
+      [el.audioToggle, () => {
+        studio.audioEnabled = !studio.audioEnabled;
+        el.audioToggle.classList.toggle('active', studio.audioEnabled);
+        el.audioToggle.textContent = studio.audioEnabled ? '🔊 Audio' : '🔇 Muted';
+        el.studioAudio.muted = !studio.audioEnabled;
+        if (!studio.audioEnabled) { try { el.studioAudio.pause(); } catch {} }
+      }],
+      [el.formatJsonBtn, () => {
+        const parsed = validateEditorJson();
+        if (parsed) {
+          el.jsonEditor.value = JSON.stringify(parsed, null, 2);
+          showToast('Formatted JSON');
+        }
+      }],
+      [el.sceneList, (e) => {
+        const btn = e.target.closest('.scene-item');
+        if (btn) seekTo((Number(btn.dataset.start) || 0) + 0.01, true);
+      }],
+    ].forEach(([node, fn]) => node.addEventListener('click', fn));
 
-    themeSelect.addEventListener('change', () => setTheme(themeSelect.value));
-    styleSelect.addEventListener('change', () => setStyle(styleSelect.value));
-    safeToggle.addEventListener('click', toggleSafeZone);
-    editJsonBtn.addEventListener('click', () => setJsonDrawer(!studio.jsonDrawerOpen));
-    closeJsonBtn.addEventListener('click', () => setJsonDrawer(false));
-    snapshotBtn.addEventListener('click', captureSnapshotPng);
-    reloadBtn.addEventListener('click', () => {
-      studio.jsonDirty = false;
-      loadStudioData(true);
-    });
+    document.querySelectorAll('#aspect-switcher .seg-btn').forEach((btn) => btn.addEventListener('click', () => setAspect(btn.dataset.aspect)));
+    el.themeSelect.addEventListener('change', () => setTheme(el.themeSelect.value));
+    el.styleSelect.addEventListener('change', () => setStyle(el.styleSelect.value));
+    el.jsonEditor.addEventListener('input', () => { studio.jsonDirty = true; validateEditorJson(); });
 
-    jsonEditor.addEventListener('input', () => {
-      studio.jsonDirty = true;
-      validateEditorJson();
-    });
-    formatJsonBtn.addEventListener('click', () => {
-      const parsed = validateEditorJson();
-      if (parsed) {
-        jsonEditor.value = JSON.stringify(parsed, null, 2);
-        showToast('Formatted JSON');
-      }
-    });
-    saveJsonBtn.addEventListener('click', saveEditorJson);
-
-    // Timeline Scrubbing (click + drag)
     let scrubbing = false;
-    function scrubFromEvent(e) {
-      const rect = timelineTrack.getBoundingClientRect();
-      const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-      seekTo(frac * studio.totalDuration, true);
-    }
-    timelineTrack.addEventListener('pointerdown', (e) => {
+    const scrubFromEvent = (e) => {
+      const rect = el.timelineTrack.getBoundingClientRect();
+      seekTo(Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))) * studio.totalDuration, true);
+    };
+    el.timelineTrack.addEventListener('pointerdown', (e) => {
       scrubbing = true;
       if (studio.playing) stopPlayback();
-      timelineTrack.setPointerCapture(e.pointerId);
+      el.timelineTrack.setPointerCapture(e.pointerId);
       scrubFromEvent(e);
     });
-    timelineTrack.addEventListener('pointermove', (e) => {
-      if (scrubbing) scrubFromEvent(e);
-    });
-    timelineTrack.addEventListener('pointerup', () => {
-      scrubbing = false;
-    });
+    el.timelineTrack.addEventListener('pointermove', (e) => { if (scrubbing) scrubFromEvent(e); });
+    el.timelineTrack.addEventListener('pointerup', () => { scrubbing = false; });
 
-    // Global Keyboard Shortcuts
+    const cycleNext = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
+    const keyActions = {
+      home: () => stepSeek(0),
+      end: () => stepSeek(studio.totalDuration),
+      s: toggleSafeZone,
+      t: () => setTheme(cycleNext(THEME_LIST, getActiveTheme())),
+      y: () => setStyle(cycleNext(STYLE_LIST, getActiveStyle())),
+      '1': () => setAspect('9:16'),
+      '2': () => setAspect('16:9'),
+      '3': () => setAspect('1:1'),
+    };
     window.addEventListener('keydown', (e) => {
-      // Ctrl+S / Cmd+S saves live JSON when editor is open
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && key === 's') {
         if (studio.jsonDrawerOpen) {
           e.preventDefault();
           saveEditorJson();
         }
         return;
       }
-
       if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-
       if (e.code === 'Space') {
         e.preventDefault();
         if (studio.playing) stopPlayback();
         else startPlayback();
-      } else if (e.code === 'ArrowLeft') {
+      } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
         e.preventDefault();
-        stopPlayback();
-        const delta = e.shiftKey ? 1 : 1 / studio.fps;
-        seekTo(studio.currentTime - delta, true);
-      } else if (e.code === 'ArrowRight') {
+        stepSeek(studio.currentTime + (e.code === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 1 / studio.fps));
+      } else if (keyActions[key]) {
         e.preventDefault();
-        stopPlayback();
-        const delta = e.shiftKey ? 1 : 1 / studio.fps;
-        seekTo(studio.currentTime + delta, true);
-      } else if (e.code === 'Home') {
-        e.preventDefault();
-        stopPlayback();
-        seekTo(0, true);
-      } else if (e.code === 'End') {
-        e.preventDefault();
-        stopPlayback();
-        seekTo(studio.totalDuration, true);
-      } else if (e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        toggleSafeZone();
-      } else if (e.key.toLowerCase() === 't') {
-        e.preventDefault();
-        const cur = getActiveTheme();
-        const idx = THEME_LIST.indexOf(cur);
-        const next = THEME_LIST[(idx + 1) % THEME_LIST.length];
-        setTheme(next);
-      } else if (e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        const cur = getActiveStyle();
-        const idx = STYLE_LIST.indexOf(cur);
-        const next = STYLE_LIST[(idx + 1) % STYLE_LIST.length];
-        setStyle(next);
-      } else if (e.key === '1') {
-        e.preventDefault();
-        setAspect('9:16');
-      } else if (e.key === '2') {
-        e.preventDefault();
-        setAspect('16:9');
-      } else if (e.key === '3') {
-        e.preventDefault();
-        setAspect('1:1');
+        keyActions[key]();
       }
     });
 
@@ -1553,47 +711,26 @@
       drawBeatTimeline();
     });
 
-    // Expose helper hook for automated Studio screenshot capture if needed
-    window.__CODEPOP_STUDIO__ = {
-      seek: (t) => seekTo(t, false),
-      setTheme,
-      setStyle,
-      setAspect,
-      toggleSafeZone,
-      setJsonDrawer,
-    };
+    window.__CODEPOP_STUDIO__ = { seek: (t) => seekTo(t, false), setTheme, setStyle, setAspect, toggleSafeZone, setJsonDrawer };
 
-    // SSE Hot Reload from /api/events
-    function connectSse() {
+    (function connectSse() {
+      const setSse = (offline, label) => {
+        el.ssePill.classList.toggle('offline', offline);
+        el.sseText.textContent = label;
+      };
       try {
         const es = new EventSource('/api/events');
-        es.onopen = () => {
-          ssePill.classList.remove('offline');
-          sseText.textContent = 'Live Sync';
-        };
-        const handleReload = () => {
-          loadStudioData(true).catch(() => {});
-        };
-        es.addEventListener('reload', handleReload);
-        es.onmessage = (ev) => {
-          if (!ev.data || String(ev.data).includes('reload')) {
-            handleReload();
-          }
-        };
-        es.onerror = () => {
-          ssePill.classList.add('offline');
-          sseText.textContent = 'Reconnecting...';
-        };
+        es.onopen = () => setSse(false, 'Live Sync');
+        const reload = () => loadStudioData(true).catch(() => {});
+        es.addEventListener('reload', reload);
+        es.onmessage = (ev) => { if (!ev.data || String(ev.data).includes('reload')) reload(); };
+        es.onerror = () => setSse(true, 'Reconnecting...');
       } catch {
-        ssePill.classList.add('offline');
-        sseText.textContent = 'Offline';
+        setSse(true, 'Offline');
       }
-    }
+    }());
 
-    loadStudioData(false).catch((err) => {
-      storyTitleEl.textContent = `Load error: ${err.message}`;
-    });
-    connectSse();
+    loadStudioData(false).catch((err) => { el.storyTitle.textContent = `Load error: ${err.message}`; });
   </script>
 </body>
 </html>
