@@ -5,6 +5,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `whip-pan`, `mask-wipe` and `zoom-blur` transitions, all driven by `timeSec` alone: a 0.2 s lateral pan with a sine-shaped motion blur, a hard-edged `clip-path` reveal, and a push-in that settles out of a 14 px defocus. `examples/transition-lab.json` demos all three in a 14.6 s 9:16 clip.
+
 ## [1.2.0] - 2026-12-09
 
 ### Added

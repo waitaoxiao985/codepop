@@ -305,6 +305,33 @@
           overlayHtml: veilOp > 0.005 ? div(`${INSET}background:${theme.bgAlt};opacity:${veilOp.toFixed(3)};`) : '',
         };
       },
+      'whip-pan': ({ u, theme, width }) => {
+        const ease = easeOutCubic(u);
+        const blur = 18 * Math.sin(Math.PI * u);
+        return {
+          transform: `translate3d(${lerp(width * 0.18, 0, ease).toFixed(1)}px,0,0)`,
+          filter: `blur(${blur.toFixed(2)}px)`,
+          opacity: clamp(0.55 + ease * 0.45, 0, 1),
+          overlayHtml: div(`${INSET}background:linear-gradient(90deg, transparent, ${theme.accent2}, transparent);opacity:${(Math.sin(Math.PI * u) * 0.18).toFixed(3)};`),
+        };
+      },
+      'zoom-blur': ({ u, theme }) => {
+        const ease = easeOutCubic(u);
+        return {
+          transform: `scale(${lerp(1.18, 1, ease).toFixed(4)})`,
+          filter: `blur(${lerp(14, 0, ease).toFixed(2)}px)`,
+          opacity: clamp(0.25 + ease * 0.75, 0, 1),
+          overlayHtml: div(`${INSET}background:radial-gradient(circle at 50% 50%, transparent 40%, ${theme.bgAlt} 100%);opacity:${(Math.pow(1 - u, 2) * 0.2).toFixed(3)};`),
+        };
+      },
+      'mask-wipe': ({ u, theme }) => {
+        const ease = easeInOutCubic(u);
+        return {
+          clipPath: `inset(0 ${((1 - ease) * 100).toFixed(2)}% 0 0)`,
+          transform: `scale(${lerp(1.02, 1, easeOutCubic(u)).toFixed(4)})`,
+          overlayHtml: div(`${ABS}top:0;bottom:0;left:${(ease * 100).toFixed(1)}%;width:16px;background:linear-gradient(180deg,${theme.accent},${theme.accent2});box-shadow:0 0 40px ${theme.accent2};opacity:${((1 - u) * 0.85).toFixed(3)};`),
+        };
+      },
       flash: ({ lt }) => ({
         transform: `scale(${lerp(1.03, 1, easeOutCubic(clamp(lt / 0.22, 0, 1))).toFixed(4)})`,
         overlayHtml: div(`${INSET}background:#FFFFFF;opacity:${lerp(0.95, 0, easeOutCubic(clamp((lt - 0.03) / 0.18, 0, 1))).toFixed(3)};`),
@@ -318,7 +345,7 @@
     function applySceneTransition(scene, index, lt, duration, theme) {
       const rawTr = String(scene.transition || '').toLowerCase();
       const tr = index === 0 && (!rawTr || rawTr === 'none') ? 'pop-zoom' : (rawTr || 'pop-zoom');
-      const enterDur = tr === 'none' ? 0 : (['iris-circle', 'curtain-split', 'blur-morph'].includes(tr) ? 0.34 : (tr === 'flash' || tr === 'flash-burst' ? 0.22 : 0.28));
+      const enterDur = tr === 'none' ? 0 : (['iris-circle', 'curtain-split', 'blur-morph', 'mask-wipe'].includes(tr) ? 0.34 : (tr === 'flash' || tr === 'flash-burst' ? 0.22 : (tr === 'whip-pan' ? 0.2 : 0.28)));
       let res = { transform: '', filter: '', clipPath: '', opacity: 1, overlayHtml: '' };
       if (tr !== 'none' && lt < enterDur && TRANSITION_RENDERERS[tr]) {
         res = { ...res, ...TRANSITION_RENDERERS[tr]({ lt, u: clamp(lt / enterDur, 0, 1), index, theme, width: state.width, height: state.height }) };

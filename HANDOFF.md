@@ -1,5 +1,5 @@
-1. 进度：P0 性能全部落地（GPU 浏览器 / 质量三档 / 硬件编码 / 多浏览器并发 / `bench`），`npm test` 42/42，工作区待提交。
-2. 改动：`browser.mjs` 加 `browserGpu` 与 software 回退；`renderer.mjs` 加 `QUALITY_PRESETS`、`pickHardwareEncoder`、`resolveConcurrency('auto')`，并把截帧改成「每个 worker 独占一个浏览器进程」；新增 `src/bench.mjs` 与 `bench` 子命令。
-3. 下一步：研究 Opus 级转场/蒙太奇语汇并落到场景库；评估 worker_threads 进一步提速。
-4. 卡点与失败法：单浏览器多页面会被 CDP 截图串行化，必须多进程；`auto` = 核心数/4 夹 2–4。
+1. 进度：v1.2.0 已发布；新增 `whip-pan` / `mask-wipe` / `zoom-blur` 三种转场与 `examples/transition-lab.json`，`npm test` 42/42。
+2. 改动：`schema.mjs` 转场增至 13 种，`player.html` 的 `TRANSITION_RENDERERS` 用 `timeSec` 纯函数实现三者；调研产出 `docs/research/opus-grade-motion.md` 与 `render-speed.md`。
+3. 下一步：按 opus-grade-motion 的排序做「节奏导演器」（bpm/beats/montage 密度）与 `textMotion`。
+4. 卡点与失败法：CDP 截图 ~50ms/帧硬地板，多页面不并行；5× 路径是 canvas+WebCodecs，但需重做 DOM 场景。
 5. 已知 Bug：无。

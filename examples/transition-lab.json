@@ -1,0 +1,124 @@
+{
+  "meta": {
+    "title": "CodePop Transition Lab — whip-pan / mask-wipe / zoom-blur",
+    "aspect": "9:16",
+    "fps": 30,
+    "theme": "cyber-neon",
+    "style": "kinetic-neon",
+    "bgm": "cyber-120",
+    "showCaptions": true,
+    "showWaveform": false,
+    "showProgress": true,
+    "brand": "codepop"
+  },
+  "scenes": [
+    {
+      "id": "lab-hook",
+      "type": "hook-burst",
+      "duration": 2.4,
+      "transition": "none",
+      "sfx": ["whoosh"],
+      "caption": "新转场：whip-pan / mask-wipe / zoom-blur",
+      "props": {
+        "badge": "TRANSITION LAB",
+        "headline": "切得狠，才像剪过",
+        "subheadline": "三种电影级转场 · 纯 timeSec 函数 · 零依赖",
+        "stickers": ["⚡", "🎬", "✨"]
+      }
+    },
+    {
+      "id": "lab-whip",
+      "type": "bento-cards",
+      "duration": 2.4,
+      "transition": "whip-pan",
+      "sfx": ["whoosh"],
+      "caption": "whip-pan：0.2s 横摇 + 18px 运动模糊",
+      "props": {
+        "badge": "01 · WHIP PAN",
+        "title": "横摇带模糊",
+        "subtitle": "0.2s · 位移 18% · blur 峰值 18px",
+        "cards": [
+          { "title": "快", "desc": "0.2 秒完成换场", "tag": "SPEED", "icon": "⚡", "accent": "#2CF6B3" },
+          { "title": "糊", "desc": "sin 曲线制造速度感", "tag": "BLUR", "icon": "💨", "accent": "#FF3B9A" }
+        ]
+      }
+    },
+    {
+      "id": "lab-mask",
+      "type": "timeline-steps",
+      "duration": 2.4,
+      "transition": "mask-wipe",
+      "sfx": ["click"],
+      "caption": "mask-wipe：硬边揭示下一镜",
+      "props": {
+        "badge": "02 · MASK WIPE",
+        "title": "硬边揭开",
+        "subtitle": "clip-path inset 由 100% 收到 0",
+        "steps": [
+          { "step": "01", "title": "遮罩", "desc": "clip-path inset", "icon": "code", "accent": "#FFD23F" },
+          { "step": "02", "title": "推入", "desc": "easeInOutCubic", "icon": "sparkle", "accent": "#2CF6B3" },
+          { "step": "03", "title": "落定", "desc": "scale 1.02 → 1", "icon": "rocket", "accent": "#60A5FA" }
+        ]
+      }
+    },
+    {
+      "id": "lab-zoom",
+      "type": "code-diff",
+      "duration": 2.4,
+      "transition": "zoom-blur",
+      "sfx": ["drop"],
+      "caption": "zoom-blur：推镜 + 散焦收束",
+      "props": {
+        "badge": "03 · ZOOM BLUR",
+        "title": "推镜收束",
+        "filename": "transition.json",
+        "lang": "JSON",
+        "beforeLines": [
+          "\"transition\": \"pop-zoom\"",
+          "\"duration\": 0.28"
+        ],
+        "afterLines": [
+          "\"transition\": \"zoom-blur\"",
+          "\"duration\": 0.28"
+        ],
+        "summary": "scale 1.18 → 1 · blur 14 → 0"
+      }
+    },
+    {
+      "id": "lab-combo",
+      "type": "bento-cards",
+      "duration": 2.4,
+      "transition": "whip-pan",
+      "sfx": ["whoosh"],
+      "caption": "连用：快切之后必须给一个 hold",
+      "props": {
+        "badge": "RHYTHM",
+        "title": "快—停—更快",
+        "subtitle": "连续三个短切后留 1.5s 长镜",
+        "cards": [
+          { "title": "0.4s", "desc": "强调镜头", "tag": "BEAT", "icon": "🥁", "accent": "#FF3B9A" },
+          { "title": "1.2s", "desc": "过渡镜头", "tag": "BEAT", "icon": "🎯", "accent": "#FFD23F" },
+          { "title": "2.8s", "desc": "信息镜头", "tag": "BEAT", "icon": "📼", "accent": "#2CF6B3" }
+        ]
+      }
+    },
+    {
+      "id": "lab-outro",
+      "type": "cta-finale",
+      "duration": 2.6,
+      "transition": "zoom-blur",
+      "sfx": ["sparkle"],
+      "caption": "CodePop v1.2 · 更快的渲染，更像剪过的转场",
+      "props": {
+        "badge": "MIT · v1.2",
+        "logo": "video",
+        "title": "CodePop",
+        "subtitle": "Zero-Dependency Kinetic Video Engine",
+        "command": "npx skills add waitaoxiao985/codepop",
+        "badges": ["0 Dependencies", "13 Transitions", "19 Scenes"],
+        "repo": "github.com/waitaoxiao985/codepop",
+        "cta": "Star on GitHub"
+      }
+    }
+  ]
+}

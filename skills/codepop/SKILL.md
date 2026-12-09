@@ -110,7 +110,7 @@ Follow these rules strictly when authoring or refining storyboards:
 2. **Never stack 4+ dense card scenes in a row**: insert a `chapter-cover` (`1.5–2.2s`) or `kinetic-quote` breather to reset visual pacing.
 3. **Vary `scene.layout` across adjacent scenes**: alternate `"center"`, `"split-left"`, `"split-right"`, and `"editorial"` (especially in `16:9` and `1:1`) so two consecutive scenes never share the same silhouette.
 4. **Ban generic AI filler copy**: strictly forbid empty slogans like `"Clean modular pipeline"`, `"Ready out of the box"`, or `"开启全新体验"`. Every headline, card, diff, and caption must cite real filenames, commands, numbers, benchmarks, or concrete diffs observed in the repo.
-5. **Vary `transition` intentionally**: use all 10 transitions purposefully (`pop-zoom`, `glitch`, `flash-drop`, `flash`, `flash-burst`, `wipe-slide`, `iris-circle`, `curtain-split`, `blur-morph`, `none`) to match editorial cuts instead of spamming one effect everywhere.
+5. **Vary `transition` intentionally**: use all 13 transitions purposefully (`pop-zoom`, `glitch`, `flash-drop`, `flash`, `flash-burst`, `wipe-slide`, `whip-pan`, `mask-wipe`, `zoom-blur`, `iris-circle`, `curtain-split`, `blur-morph`, `none`) to match editorial cuts instead of spamming one effect everywhere. `whip-pan` (0.2s lateral blur) and `zoom-blur` read as real edits; `mask-wipe` reveals the next scene behind a hard edge.
 6. **Pacing, Voiceover & Safe Zones**:
    - Target **30–50s** across **6–10 scenes** (including visual breathers).
    - Keep `voiceover` crisp (~10–22 EN words or ~14–32 ZH chars, ~3–4.5s). CodePop trims `edge-tts` speech, expands scene durations in `0.25s` steps so speech never clips, and ducks BGM to ~`0.30`.
@@ -156,7 +156,7 @@ Follow these rules strictly when authoring or refining storyboards:
 
 - **`aspect`**: `"9:16"` (`1080x1920`), `"16:9"` (`1920x1080`), `"1:1"` (`1080x1080`)
 - **`bgm`**: `"pop-128"` | `"cyber-120"` | `"lofi-88"` | `"arcade-136"` | `"none"`
-- **`transition`** (all 8): `"pop-zoom"` | `"glitch"` | `"flash-drop"` | `"wipe-slide"` | `"iris-circle"` | `"curtain-split"` | `"blur-morph"` | `"none"`
+- **`transition`** (all 13): `"pop-zoom"` | `"glitch"` | `"flash-drop"` | `"wipe-slide"` | `"whip-pan"` | `"mask-wipe"` | `"zoom-blur"` | `"iris-circle"` | `"curtain-split"` | `"blur-morph"` | `"flash"` | `"flash-burst"` | `"none"`
 - **`scene.layout`**: `"center"` | `"split-left"` | `"split-right"` | `"editorial"` *(optional on all existing and layout-aware scenes)*
 - **`sfx`**: `"pop"`, `"boing"`, `"whoosh"`, `"drop"`, `"click"`, `"sparkle"`, `"ding"`, `"glitch"`, `"alarm"` (string or `{ "time": number, "type": string, "gain"?: number }`)
 - **Recommended `edge-tts` voices**: `zh-CN-YunxiNeural` (`+18%`), `zh-CN-XiaoxiaoNeural` (`+14%`), `en-US-AndrewNeural` (`+12%`), `en-US-AvaNeural` (`+10%`)

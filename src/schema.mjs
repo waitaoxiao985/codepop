@@ -16,6 +16,7 @@ export const VALID_SCENE_TYPES = Object.freeze([
 ]);
 export const VALID_TRANSITIONS = Object.freeze([
   'pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle', 'curtain-split', 'blur-morph', 'flash', 'flash-burst',
+  'whip-pan', 'zoom-blur', 'mask-wipe',
 ]);
 export const VALID_THEMES = Object.freeze(['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade']);
 export const VALID_STYLES = Object.freeze(['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora']);

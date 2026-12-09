@@ -3,9 +3,14 @@
 
 ## todo
 - [ ] 新增多流派示例分镜并同步文档
-- [ ] 研究 Opus 级转场/蒙太奇语汇并沉淀为场景能力
+- [ ] 节奏导演器：`meta.bpm` / `scene.beats` / montage 卡片疏密分布
+- [ ] `props.textMotion` 词级 stagger 与行级遮罩揭示
+- [ ] 评估 canvas + WebCodecs 第二渲染器（调研结论：唯一 5× 路径）
 
 ## done
+- [x] 新增 `whip-pan` / `mask-wipe` / `zoom-blur` 转场与 `examples/transition-lab.json` 演示片
+- [x] 产出 `docs/research/opus-grade-motion.md`（动效语汇）与 `docs/research/render-speed.md`（提速路径）
+- [x] 渲染提速调研：产出 `docs/research/render-speed.md`（CDP 截图地板 / WebCodecs / ffmpeg / 并发实测与性价比排序）
 - [x] P0 渲染提速：GPU 浏览器 + software 回退、`draft/standard/delivery` 三档、硬件 H.264 自动检测、每 worker 独立浏览器进程、`codepop bench`（实测 37s 竖屏成片 46s 出片）
 - [x] CLI 暴露 `--quality` / `--gpu` / `--browser-gpu` / `--concurrency auto` 并同步 README/SKILL/CONTRIBUTING
 - [x] 浏览器 GPU 启动模式 + 软件回退：`resolveBrowserGpuMode` / `buildBrowserArgs` / `CdpBrowser.launch({ browserGpu })`，新增 `tests/browser-gpu.test.mjs`（perf/browser-gpu）

@@ -117,12 +117,13 @@ test('schema constants match v1.1 presets, 19 scenes, 10 transitions, styles, la
   assert.deepEqual([...VALID_BGMS], ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'none']);
   assert.deepEqual([...VALID_BGMS], [...BGM_STYLES]);
   assert.deepEqual([...VALID_SFX_TYPES], [...SFX_TYPES]);
-  assert.equal(VALID_TRANSITIONS.length, 10);
+  assert.equal(VALID_TRANSITIONS.length, 13);
   assert.deepEqual(
     [...VALID_TRANSITIONS].sort(),
     [
       'pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle',
       'curtain-split', 'blur-morph', 'flash', 'flash-burst',
+      'whip-pan', 'zoom-blur', 'mask-wipe',
     ].sort(),
   );
 });
@@ -159,8 +160,8 @@ test('validateStoryboard accepts montage with two cards and rejects missing or e
   }
 });
 
-test('validateStoryboard accepts flash and flash-burst transitions while rejecting unknown names', () => {
-  for (const transition of ['flash', 'flash-burst']) {
+test('validateStoryboard accepts flash, flash-burst and the editorial transitions while rejecting unknown names', () => {
+  for (const transition of ['flash', 'flash-burst', 'whip-pan', 'zoom-blur', 'mask-wipe']) {
     const res = validateStoryboard({
       meta: { theme: 'candy-pop' },
       scenes: [{ type: 'hook-burst', duration: 2, transition }],
