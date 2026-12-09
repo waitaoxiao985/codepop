@@ -56,13 +56,20 @@ node bin/codepop.mjs doctor
 
 # Analyze any repo and render MP4 + highlight GIF + subtitles in one go
 node bin/codepop.mjs from-repo /path/to/repo --aspect 9:16 \
-  --render output/promo.mp4 --gif output/promo.gif --srt output/promo.srt
+  --template launch-reel --render output/promo.mp4 --gif output/promo.gif --srt output/promo.srt
 
 # Or preview and tweak live at http://127.0.0.1:4321
 node bin/codepop.mjs preview promo.json --audio
 ```
 
 No `npm install` required. More ready-to-render storyboards live in [`examples/`](./examples).
+
+## What's New in v1.1
+
+- **One-command releases**: `npm run release -- patch|minor|major` bumps the version, updates `CHANGELOG.md`, commits, tags and pushes; the tag triggers a GitHub Release, and Studio plus the badge above pick up the new version automatically.
+- **Crisper output**: video renders supersample at 1.25x by default (pass `--supersample 1` to opt out) so text and thin strokes stay sharp.
+- **More punch**: `flash` / `flash-burst` transitions, a `drawOn` hand-drawn stroke effect used by `hook-burst` and `cta-finale`, the `montage` hard-cut card scene, and an optional `meta.chapterTag` HUD strip.
+- **Repo templates**: `from-repo --template launch-reel|deep-dive|release-notes|benchmark-battle|quick-tip` (plus `auto`), and five visual styles via `--style`.
 
 ## Storyboard JSON
 
@@ -80,13 +87,13 @@ No `npm install` required. More ready-to-render storyboards live in [`examples/`
 }
 ```
 
-19 scene types, 5 themes, 5 procedural BGM styles, 9 SFX and 10 transitions are available — run `codepop --help` or browse [`examples/`](./examples).
+19 scene types, 5 themes, 5 BGM options (4 procedural styles plus `none`), 9 SFX and 10 transitions are available — run `codepop --help` or browse [`examples/`](./examples).
 
 ## CLI
 
 | Command | What it does |
 | :--- | :--- |
-| `from-repo [dir]` | Analyze a repo and generate a ready-to-render storyboard (`--aspect`, `--theme`, `--lang`, `--out`, `--render`). |
+| `from-repo [dir]` | Analyze a repo and generate a ready-to-render storyboard (`--aspect`, `--theme`, `--style`, `--lang`, `--template`, `--out`, `--render`). |
 | `preview <storyboard>` | Launch Studio with SSE hot reload (`--port`, `--audio`). |
 | `render <storyboard>` | Export MP4, compact GIF, `.srt` or PNG stills (`--out`, `--gif`, `--srt`, `--stills`, `--no-vo`, `--concurrency`, `--supersample`; video supersampling defaults to 1.25x). |
 | `validate <storyboard>` | Check the schema and print scene timings. |
@@ -127,4 +134,4 @@ npm test
 npm run validate:examples
 ```
 
-See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for architecture rules. [MIT](./LICENSE) © 2026 waitaoxiao985
+See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for architecture rules and the release process. [MIT](./LICENSE) © 2026 waitaoxiao985

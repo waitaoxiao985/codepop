@@ -1,10 +1,11 @@
 ## doing
-- [ ] [待确认] 扩充 `examples/` 与 `README*` 的范围（新增几个流派示例）
+- [ ] [待确认] 扩充 `examples/` 的范围（新增几个流派示例）
 
 ## todo
 - [ ] 新增多流派示例分镜并同步文档
 
 ## done
+- [x] 刷新中英 README 对齐 v1.1：校准场景/转场/BGM 表述，补超采样、`flash` 转场、`drawOn`、`montage`、`chapterTag`、发版流程（分支 `docs/readme-refresh`）
 - [x] 补建 v1.1.0 GitHub Release，验证 shields 徽章实时显示 `v1.1.0`
 - [x] 版本号自动显示与发版自动化：Studio 注入 `package.json` 版本、README shields 徽章、`npm run release` 脚本、tag 触发 Release workflow
 - [x] 新增 `montage` 硬切卡片场景（poster/neon/film）与 `meta.chapterTag` 章节标签/计数条

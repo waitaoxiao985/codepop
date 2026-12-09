@@ -1,5 +1,5 @@
-1. 进度：版本号自动显示 + 一键发版已完成并推送（`8fa1d00`），v1.1.0 Release 已补建，徽章实时显示 `v1.1.0`。
-2. 改动：Studio 注入 `package.json` 版本；README 用 shields `github/v/release` 徽章；`npm run release` 脚本 + tag 触发 Release workflow。
-3. 下一步：下次发版直接 `npm run release -- patch|minor|major`；示例扩充仍待确认范围。
-4. 卡点与失败法：workflow 只对 push tag 生效，旧 tag 需 `gh release create` 补建；CHANGELOG 标题必须严格 `## [X.Y.Z]`。
+1. 进度：`docs/readme-refresh` 分支已按 v1.1 实际能力刷新中英 README，待合并。
+2. 改动：BGM 统一表述为「5 种选项（4 套风格 + `none`）」；新增 v1.1 小节（发版、超采样、`flash` 转场、`drawOn`、`montage`、`chapterTag`、模板/风格）；CLI 参数对齐。
+3. 下一步：合并后 Unreleased 段待下次发版带出；示例扩充范围待确认。
+4. 卡点与失败法：BGM 第 5 项是 `none`，README 用「5 种选项（4 套风格 + `none`）」避免歧义；`v1.1.0` Release 无视频资产，展示链接仍指向 `v1.0.0`。
 5. 已知 Bug：无。

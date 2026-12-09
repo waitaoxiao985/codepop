@@ -56,13 +56,20 @@ node bin/codepop.mjs doctor
 
 # 分析任意仓库，一次导出 MP4 + 预览 GIF + 字幕
 node bin/codepop.mjs from-repo /path/to/repo --aspect 9:16 \
-  --render output/promo.mp4 --gif output/promo.gif --srt output/promo.srt
+  --template launch-reel --render output/promo.mp4 --gif output/promo.gif --srt output/promo.srt
 
 # 或在 http://127.0.0.1:4321 实时预览与调整
 node bin/codepop.mjs preview promo.json --audio
 ```
 
 无需 `npm install`。更多可直接渲染的分镜见 [`examples/`](./examples)。
+
+## v1.1 新特性
+
+- **一条命令发版**：`npm run release -- patch|minor|major` 自动改版本号、更新 `CHANGELOG.md`、commit、打 tag 并 push；tag 触发 GitHub Release，Studio 顶栏和上方徽章会自动显示最新版本。
+- **画面更清晰**：视频默认 1.25x 超采样（`--supersample 1` 可关闭），文字与细线条更锐利。
+- **节奏更带劲**：新增 `flash` / `flash-burst` 转场、`hook-burst` 与 `cta-finale` 用到的 `drawOn` 手绘描边、`montage` 硬切卡片场景，以及可选的 `meta.chapterTag` 章节条。
+- **仓库模板**：`from-repo --template launch-reel|deep-dive|release-notes|benchmark-battle|quick-tip`（默认 `auto`），并可用 `--style` 切换 5 套视觉风格。
 
 ## 分镜 JSON
 
@@ -80,15 +87,15 @@ node bin/codepop.mjs preview promo.json --audio
 }
 ```
 
-内置 19 种场景、5 套主题、5 套程序化 BGM、9 种音效与 10 种转场 —— 运行 `codepop --help` 或浏览 [`examples/`](./examples)。
+内置 19 种场景、5 套主题、5 种 BGM 选项（4 套程序化风格 + `none`）、9 种音效与 10 种转场 —— 运行 `codepop --help` 或浏览 [`examples/`](./examples)。
 
 ## 命令行
 
 | 命令 | 作用 |
 | :--- | :--- |
-| `from-repo [dir]` | 分析仓库并生成可直接渲染的分镜（`--aspect`、`--theme`、`--lang`、`--out`、`--render`）。 |
+| `from-repo [dir]` | 分析仓库并生成可直接渲染的分镜（`--aspect`、`--theme`、`--style`、`--lang`、`--template`、`--out`、`--render`）。 |
 | `preview <storyboard>` | 启动带 SSE 热重载的 Studio（`--port`、`--audio`）。 |
-| `render <storyboard>` | 导出 MP4、紧凑 GIF、`.srt` 字幕或 PNG 关键帧（`--out`、`--gif`、`--srt`、`--stills`、`--no-vo`、`--concurrency`）。 |
+| `render <storyboard>` | 导出 MP4、紧凑 GIF、`.srt` 字幕或 PNG 关键帧（`--out`、`--gif`、`--srt`、`--stills`、`--no-vo`、`--concurrency`、`--supersample`；视频默认 1.25x 超采样）。 |
 | `validate <storyboard>` | 校验分镜格式并打印时间轴。 |
 | `init [file.json]` | 生成入门分镜模板。 |
 | `install-skill` | 安装内置的 AI Agent Skill。 |
@@ -127,4 +134,4 @@ npm test
 npm run validate:examples
 ```
 
-架构约束见 [`CONTRIBUTING.md`](./CONTRIBUTING.md)。[MIT](./LICENSE) © 2026 waitaoxiao985
+架构约束与发版流程见 [`CONTRIBUTING.md`](./CONTRIBUTING.md)。[MIT](./LICENSE) © 2026 waitaoxiao985
