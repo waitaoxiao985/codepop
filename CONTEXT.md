@@ -36,10 +36,10 @@
   - **交付节奏**：先完成全栈引擎改造、更新单测并渲染 1 条对比演示 Demo（MP4 + `--stills` PNG）供视觉验收，确认效果后再补全多示例与 README 文档。
 
 ## 5. 当前真实状态（2026-12-10）
-- **Git 基线**：`main` 比 `origin/main` 领先 2 个提交（v1.6 功能提交 + 发版准备提交），**尚未推送**；已发布的最新 tag 为 `v1.5.0`。
+- **Git 基线**：`main == origin/main`，最新提交 `b3e865e`（v1.6.0 发布），tag `v1.6.0` 已推送；工作区干净。
 - **验证健康度**：
   - `npm test`：65/65 用例全部通过（含真实 CDP / WebCodecs 渲染端到端测试）。
   - `npm run validate:examples`：8 个示例分镜全部校验通过（含 `vibe-paper-fold.json --strict` 字幕 lint 零告警）。
   - `"dependencies": {}`，零 npm 依赖。
 - **本地忽略产物**：`output/`（已写入 `.gitignore`）含预生成的成片与关键帧拼图。
-- **下一阶段目标**：用户确认后执行 `npm run release -- minor`（改版本号、归档 CHANGELOG、commit、打 tag 并 push）发布 `v1.6.0`。
+- **下一阶段目标**：扩展 WebCodecs Canvas 渲染器覆盖更多高频内置场景（或分段混渲），以及新增多流派示例分镜。

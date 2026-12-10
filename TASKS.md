@@ -1,10 +1,11 @@
 ## doing
-- [ ] [待确认] 执行 `npm run release -- minor` 发布 `v1.6.0`（会改版本号、归档 CHANGELOG、commit、打 tag 并 push）
-
-## todo
 - [ ] 扩展 WebCodecs Canvas 渲染器至更多高频内置场景（或分段混渲）
 
+## todo
+- [ ] 新增多流派示例分镜并同步文档
+
 ## done
+- [x] 发布 `v1.6.0`（`b3e865e` + tag `v1.6.0`，已推送至 `origin/main`；发版脚本内 `npm test` 65/65 通过）
 - [x] v1.6 提交与发版准备：用户审片通过后提交功能改动（`ab0e340`）；同步中英 README 至 v1.6、CHANGELOG 写入 1.6.0 条目、`validate:examples` 纳入 `vibe-paper-fold.json --strict`（8/8）、更新 CONTEXT 状态
 - [x] v1.6 电影级融合升级全栈落地：5 套电影世界（`vibe-nocturne`/`vibe-gilded`/`vibe-fable`/`vibe-editorial`/`vibe-ink`）、房间化 `plate` 与物理材质套件、`createLogCamera` 对数缩放相机、15 种转场（新增真跨镜 `dissolve`/`zoom-through`）及 CDP/WebCodecs/Studio 同步
 - [x] v1.6 节拍音频与 Anti-Slop 质检：`createBeatGrid`、`musicKey` 调内乐器、`rotate` 拟音轮换、`scene.hush` 数字静音、旁白 `-10dB` 呼吸 Ducking、`lintScriptSubtitles`、`audit --script`（`FLOOD`/`HOOK`）与 `render --det` 乱序确定性验真
