@@ -5,6 +5,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `type: "custom"` open DIY scene runtime (`src/web/custom-runtime.mjs`) supporting **WebGL GLSL fragment shaders** (auto-bound `u_time`, `u_globalTime`, `u_duration`, `u_progress`, `u_beat`, `u_bpm`, `u_resolution`, `u_accent`/`u_accent2`/`u_accent3`/`u_bg`, plus custom `uniforms`), **Canvas 2D** (`draw(g, ctx)`), and **DOM/SVG** (`render(ctx)` or inline `props.html`) in any combination, with `fullBleed`/`hideBg`/`hideFx`, built-in `ctx.kit`, safe relative `.mjs` validation, and Studio directory hot-reload. Added `examples/custom-lab.json` and `examples/custom-scenes/*.mjs`.
+
 ## [1.3.0] - 2026-12-10
 
 ### Added
