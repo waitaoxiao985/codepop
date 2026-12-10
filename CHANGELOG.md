@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-10
+
 ### Added
 - **Cinema worlds & look** (`src/web/cinema-look.mjs`): 5 worlds (`vibe-nocturne` / `vibe-gilded` / `vibe-fable` / `vibe-editorial` / `vibe-ink`) enabled with `meta.cinema: true` or tuned via `meta.cinema.world` + halation / grain / vignette / warm. Ships a cached room `plate`, a physical material kit (brass ring, paper texture, loupe, cutaway, silhouette, comet, bokeh, light shafts, starfield), a log-scale camera (`createLogCamera`) and 3 cinema caption styles (`cinema-serif` / `cinema-gilded` / `cinema-bilingual`).
 - **Cross-scene transitions**: `dissolve` and `zoom-through` render the outgoing and incoming scenes together during the overlap (15 transitions total), kept in sync across the CDP player, WebCodecs player and Studio.
