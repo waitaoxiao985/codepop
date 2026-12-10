@@ -38,9 +38,9 @@ Most programmatic video stacks ask you to install a 400 MB React/Webpack/Puppete
 | :--- | :---: | :---: | :---: | :---: |
 | Zero npm dependencies | **0** | React + Webpack | Vite + TS | Python + LaTeX |
 | Repo → video in one command | **Built-in** | Manual | Manual | Manual |
-| Animated SVG, code diff, device mockups | **19 presets** | DIY React | Canvas API | Python scripts |
+| Animated SVG, code diff, device mockups | **20 presets** | DIY React | Canvas API | Python scripts |
 | Live Studio + JSON editor | **Built-in** | Remotion Studio | Motion Canvas UI | External |
-| Copyright-free BGM + SFX | **5 + 9** | Bring your own | Bring your own | Bring your own |
+| Copyright-free BGM + SFX | **5 + 19** | Bring your own | Bring your own | Bring your own |
 | Voiceover-driven timeline reflow | **Built-in** | Manual | Manual | Manual |
 | Douyin / Reels 9:16 safe zone | **Built-in** | Manual | Manual | Manual |
 | Bundled AI agent skill | **Yes** | — | — | — |
@@ -64,12 +64,13 @@ node bin/codepop.mjs preview promo.json --audio
 
 No `npm install` required. More ready-to-render storyboards live in [`examples/`](./examples).
 
-## What's New in v1.1
+## What's New in v1.6
 
-- **One-command releases**: `npm run release -- patch|minor|major` bumps the version, updates `CHANGELOG.md`, commits, tags and pushes; the tag triggers a GitHub Release, and Studio plus the badge above pick up the new version automatically.
-- **Crisper output**: video renders supersample at 1.25x by default (pass `--supersample 1` to opt out) so text and thin strokes stay sharp.
-- **More punch**: `flash` / `flash-burst` transitions, a `drawOn` hand-drawn stroke effect used by `hook-burst` and `cta-finale`, the `montage` hard-cut card scene, and an optional `meta.chapterTag` HUD strip.
-- **Repo templates**: `from-repo --template launch-reel|deep-dive|release-notes|benchmark-battle|quick-tip` (plus `auto`), and five visual styles via `--style`.
+- **Cinema worlds**: `meta.cinema: true` (or `meta.cinema.world`) turns on 5 looks — `vibe-nocturne`, `vibe-gilded`, `vibe-fable`, `vibe-editorial`, `vibe-ink` — with halation, film grain, vignette, warmth, a log-scale camera, a cached room plate and a physical material kit. See `examples/vibe-paper-fold.json` for a dual-aspect 16:9 & 9:16 sample.
+- **Cross-scene transitions**: `dissolve` and `zoom-through` render both scenes during the overlap; 15 transitions in total.
+- **Beat-grid audio**: `meta.musicKey` keeps every instrument in key, `sfx[].rotate` cycles foley variants, `scene.hush` inserts silence slots, and narration ducks BGM by a strict -10 dB.
+- **Anti-Slop QA**: `codepop audit <mp4> --script storyboard.json` scores a render 0–100 (dark frames, freezes, pops, accent flood, 3-second hook, subtitle lint); `validate --strict` and `render --det` check subtitles and byte-level determinism.
+- **Earlier releases**: render speed-ups (`--quality`, `--gpu`, `--browser-gpu`, `bench`), the Rhythm Director (`meta.bpm`), `custom` DIY scenes and the WebCodecs engine (`--engine`). Full history in [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Storyboard JSON
 
@@ -87,7 +88,7 @@ No `npm install` required. More ready-to-render storyboards live in [`examples/`
 }
 ```
 
-19 scene types, 5 themes, 5 BGM options (4 procedural styles plus `none`), 9 SFX and 10 transitions are available (`aspect`: `9:16` = `1080×2060`, `16:9` = `1920×1080`, `1:1` = `1080×1080`) — run `codepop --help` or browse [`examples/`](./examples).
+20 scene types (including `montage` and the `custom` DIY canvas), 5 themes, 5 visual styles, 5 cinema worlds, 6 BGM options (5 procedural styles plus `none`), 19 SFX and 15 transitions are available (`aspect`: `9:16` = `1080×2060`, `16:9` = `1920×1080`, `1:1` = `1080×1080`) — run `codepop --help` or browse [`examples/`](./examples).
 
 ## CLI
 
@@ -95,9 +96,10 @@ No `npm install` required. More ready-to-render storyboards live in [`examples/`
 | :--- | :--- |
 | `from-repo [dir]` | Analyze a repo and generate a ready-to-render storyboard (`--aspect`, `--theme`, `--style`, `--lang`, `--template`, `--out`, `--render`). |
 | `preview <storyboard>` | Launch Studio with SSE hot reload (`--port`, `--audio`). |
-| `render <storyboard>` | Export MP4, compact GIF, `.srt` or PNG stills (`--out`, `--gif`, `--srt`, `--stills`, `--no-vo`, `--quality`, `--gpu`, `--browser-gpu`, `--concurrency`, `--supersample`; video supersampling defaults to 1.25x). |
+| `render <storyboard>` | Export MP4, compact GIF, `.srt` or PNG stills (`--out`, `--gif`, `--srt`, `--stills`, `--sheet`, `--motion`, `--sfx-only`, `--no-vo`, `--quality`, `--gpu`, `--browser-gpu`, `--engine`, `--concurrency`, `--supersample`, `--det`; video supersampling defaults to 1.25x). |
 | `bench <storyboard>` | Measure per-frame capture time at several concurrency levels (`--frames`, `--concurrency`) to tune `render`. |
-| `validate <storyboard>` | Check the schema and print scene timings. |
+| `audit <mp4>` | Score a rendered video 0–100 and list visual/Anti-Slop issues (`--script`, `--json`, `--strict`). |
+| `validate <storyboard>` | Check the schema, print scene timings and lint subtitles (`--strict`). |
 | `init [file.json]` | Scaffold a starter storyboard. |
 | `install-skill` | Install the bundled AI agent skill. |
 | `doctor` | Check Node, browser, ffmpeg and `edge-tts`. |
@@ -109,6 +111,7 @@ No `npm install` required. More ready-to-render storyboards live in [`examples/`
 | `--quality` | `draft` \| `standard` \| `delivery` | Encoding preset and CRF: `draft` = `ultrafast`/28 for iteration, `standard` (default) = `medium`/16 (current look), `delivery` = `slow`/14 for final exports. |
 | `--gpu` | flag | Encode with NVENC / QSV / AMF / VideoToolbox; falls back to `libx264` when no hardware encoder is available. |
 | `--browser-gpu` | `auto` \| `hardware` \| `software` | Browser GPU mode (default `auto`: hardware on Windows/macOS, software on Linux and CI; `hardware` falls back to `software` if launch fails). |
+| `--engine` | `auto` \| `cdp` \| `webcodecs` | Render engine. `webcodecs` draws eligible scenes on a canvas and encodes H.264 in-page (measured 145 fps at `1080×2060`); `auto` (default) uses it only when every scene is eligible and falls back to CDP otherwise. |
 | `--concurrency` | `auto` \| `1`–`24` | Parallel capture workers; each worker owns its own browser process (default `auto`: a quarter of the CPU cores, clamped to 2–4). |
 | `bench <storyboard>` | `--frames`, `--concurrency 1,2,4,6` | Times per-frame capture at each concurrency level so you can pick the fastest value. |
 
@@ -135,10 +138,12 @@ codepop/
 │   ├── schema.mjs           # Validation, normalization, voiceover timeline reflow
 │   ├── from-repo.mjs        # Repo analyzer → storyboard
 │   ├── browser.mjs          # Chrome/Edge CDP frame capture
-│   ├── renderer.mjs         # ffmpeg MP4 / GIF / SRT export
+│   ├── renderer.mjs         # ffmpeg MP4 / GIF / SRT export, --det verifier
+│   ├── webcodecs.mjs        # Canvas + WebCodecs H.264 engine
+│   ├── audit.mjs            # Visual QA & Anti-Slop audit
 │   ├── studio.mjs           # Studio server (HTTP + SSE)
 │   ├── audio/               # BGM/SFX synthesis + edge-tts voiceover
-│   └── web/                 # Themes, spring physics, 19 scene renderers, player & Studio UI
+│   └── web/                 # Themes, spring physics, 20 scene renderers, cinema look, players & Studio UI
 ├── examples/                # Ready-to-render storyboards
 ├── skills/codepop/          # Universal AI agent skill
 └── tests/                   # node:test suites
