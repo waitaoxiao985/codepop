@@ -5,6 +5,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- In-page **Canvas + WebCodecs H.264 render engine** (`--engine auto|cdp|webcodecs`, `src/webcodecs.mjs`, `src/web/canvas-scenes.mjs`, `src/web/webcodecs-player.html`): renders eligible scenes (`hook-burst`, `montage`, and pure Canvas/WebGL `custom` scenes) directly into a 2D/WebGL canvas compositor, encodes H.264 Annex-B in-page with automatic AVC Level selection (`avc1.640028` / `avc1.640033`), streams raw binary chunks (zero base64), and muxes into MP4 via `ffmpeg -c:v copy` (measured **145.2 fps** at `1080×2060`, cutting a 12 s render from `19.88 s` across 4 browsers to `5.42 s` on 1 browser). Automatically falls back to CDP under `--engine auto` when DOM scenes are present. Added `examples/webcodecs-speed-lab.json`.
+
 ## [1.4.1] - 2026-12-10
 
 ### Changed
