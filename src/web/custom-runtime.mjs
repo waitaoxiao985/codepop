@@ -9,6 +9,73 @@ import {
   escapeHtml, resolveAsset, alphaColor, renderIcon, renderSparkleStar,
   renderStyleTag, renderCardFrame, renderMotionText, renderHandCircle, renderHandUnderline,
 } from './scene-kit.mjs';
+import * as rhythmMod from './rhythm.mjs';
+import { CINEMA_LOOK, resolveCinemaConfig, applyHalation } from './cinema-look.mjs';
+
+export { CINEMA_LOOK };
+
+export function createSafeBeatGrid(bpm = 120, beatOffset = 0) {
+  const safeBpm = Number.isFinite(Number(bpm)) && Number(bpm) > 0 ? Number(bpm) : 120;
+  const offset = Number.isFinite(Number(beatOffset)) ? Number(beatOffset) : 0;
+  if (typeof rhythmMod.createBeatGrid === 'function') {
+    return rhythmMod.createBeatGrid(safeBpm, offset);
+  }
+  const beatSec = 60 / safeBpm;
+  const barSec = beatSec * 4;
+  const round4 = (v) => Math.round(v * 10000) / 10000;
+  return Object.freeze({
+    bpm: safeBpm,
+    offset,
+    beatSec,
+    barSec,
+    bar: (n = 0) => round4(offset + Number(n || 0) * barSec),
+    beat: (n = 0) => round4(offset + Number(n || 0) * beatSec),
+    half: (n = 0) => round4(offset + Number(n || 0) * beatSec * 0.5),
+    e8: (n = 0) => round4(offset + Number(n || 0) * beatSec * 0.5),
+    snap: (sec = 0, div = 0.5) => {
+      const step = beatSec * (Number(div) > 0 ? Number(div) : 0.5);
+      return round4(offset + Math.round((Number(sec || 0) - offset) / step) * step);
+    },
+    phase: (sec = 0) => {
+      const rel = (Number(sec || 0) - offset) / beatSec;
+      return ((rel % 1) + 1) % 1;
+    },
+  });
+}
+
+export function resolveActiveCinema(metaCinema) {
+  if (!metaCinema) return null;
+  if (typeof metaCinema === 'object' && metaCinema.enabled === false) return null;
+  return resolveCinemaConfig(metaCinema);
+}
+
+export function buildCustomSceneContext(ctx = {}, overrides = {}) {
+  const scene = ctx.scene || {};
+  const props = scene.props || {};
+  const meta = ctx.meta && typeof ctx.meta === 'object' ? ctx.meta : {};
+  const beatVal = Number.isFinite(Number(ctx.beatEnergy))
+    ? clamp(Number(ctx.beatEnergy), 0, 1)
+    : (Number.isFinite(Number(ctx.beat)) ? clamp(Number(ctx.beat), 0, 1) : 0);
+  const bpm = Number.isFinite(Number(ctx.bpm)) && Number(ctx.bpm) > 0
+    ? Number(ctx.bpm)
+    : (Number.isFinite(Number(meta.bpm)) && Number(meta.bpm) > 0 ? Number(meta.bpm) : 124);
+  const beatOffset = Number.isFinite(Number(meta.beatOffset)) ? Number(meta.beatOffset) : 0;
+  const beatGrid = ctx.beatGrid || createSafeBeatGrid(bpm, beatOffset);
+  const cinema = ctx.cinema !== undefined ? ctx.cinema : resolveActiveCinema(meta.cinema);
+  return {
+    ...ctx,
+    props,
+    meta,
+    bpm,
+    beat: beatVal,
+    beatEnergy: beatVal,
+    beatGrid,
+    cinema,
+    kit: CUSTOM_KIT,
+    look: CINEMA_LOOK,
+    ...overrides,
+  };
+}
 
 export function hexToRgb01(color, fallback = [1, 1, 1]) {
   if (typeof color !== 'string') return fallback;
@@ -41,6 +108,7 @@ export function normalizeCustomModuleExports(mod) {
   if (typeof mod.default === 'function') {
     return {
       render: mod.render || mod.default,
+      drawUnder: mod.drawUnder,
       draw: mod.draw,
       fragmentShader: mod.fragmentShader,
       shader: mod.shader,
@@ -50,6 +118,7 @@ export function normalizeCustomModuleExports(mod) {
   const def = mod.default && typeof mod.default === 'object' ? mod.default : {};
   return {
     render: mod.render || def.render,
+    drawUnder: mod.drawUnder || def.drawUnder,
     draw: mod.draw || def.draw,
     fragmentShader: mod.fragmentShader ?? def.fragmentShader,
     shader: mod.shader || def.shader,
@@ -183,6 +252,8 @@ export function createCustomSceneHost({ hostEl, glCanvas, canvas2d, domEl }) {
   let glCtrl = null;
   let glChecked = false;
   const ctx2d = canvas2d.getContext('2d');
+  let glowCanvas = null;
+  let glowCtx = null;
 
   return {
     hide() {
@@ -193,7 +264,7 @@ export function createCustomSceneHost({ hostEl, glCanvas, canvas2d, domEl }) {
       domEl.innerHTML = '';
     },
     render(ctx, moduleRegistry) {
-      const { scene, safe, theme, styleConfig, lt, duration, progress, timeSec, beat, bpm, width: stageW, height: stageH } = ctx;
+      const { scene, safe, theme, lt, duration, progress, timeSec, width: stageW, height: stageH } = ctx;
       const props = scene.props || {};
       const fullBleed = props.fullBleed === true;
       const left = fullBleed ? 0 : safe.left;
@@ -207,15 +278,14 @@ export function createCustomSceneHost({ hostEl, glCanvas, canvas2d, domEl }) {
       hostEl.style.width = `${w}px`;
       hostEl.style.height = `${h}px`;
 
-      const customCtx = {
-        ...ctx,
+      const customCtx = buildCustomSceneContext(ctx, {
         props,
         width: w,
         height: h,
         stageWidth: stageW,
         stageHeight: stageH,
-        kit: CUSTOM_KIT,
-      };
+      });
+      const cinemaCfg = customCtx.cinema;
 
       let modExports = {};
       let modError = '';
@@ -266,8 +336,9 @@ export function createCustomSceneHost({ hostEl, glCanvas, canvas2d, domEl }) {
               u_globalTime: timeSec,
               u_duration: duration,
               u_progress: progress,
-              u_beat: beat,
-              u_bpm: bpm,
+              u_beat: customCtx.beat,
+              u_beatEnergy: customCtx.beatEnergy,
+              u_bpm: customCtx.bpm,
               u_resolution: [w, h],
               u_accent: hexToRgb01(theme.accent, [1, 0.3, 0.6]),
               u_accent2: hexToRgb01(theme.accent2, [0.2, 0.9, 0.8]),
@@ -283,8 +354,10 @@ export function createCustomSceneHost({ hostEl, glCanvas, canvas2d, domEl }) {
         glCanvas.style.display = 'none';
       }
 
-      // 2) Canvas 2D layer
-      if (typeof modExports.draw === 'function' && !runtimeError) {
+      // 2) Canvas 2D layer (supports dual-layer drawUnder + draw with optional cinema halation)
+      const hasDrawUnder = typeof modExports.drawUnder === 'function';
+      const hasDraw = typeof modExports.draw === 'function';
+      if ((hasDrawUnder || hasDraw) && !runtimeError) {
         canvas2d.style.display = 'block';
         if (canvas2d.width !== w || canvas2d.height !== h) {
           canvas2d.width = w;
@@ -292,13 +365,61 @@ export function createCustomSceneHost({ hostEl, glCanvas, canvas2d, domEl }) {
         }
         ctx2d.setTransform(1, 0, 0, 1, 0, 0);
         ctx2d.clearRect(0, 0, w, h);
-        ctx2d.save();
+        const doHalation = Boolean(cinemaCfg && cinemaCfg.halation > 0);
         try {
-          modExports.draw(ctx2d, customCtx);
+          if (hasDrawUnder && hasDraw && doHalation) {
+            ctx2d.save();
+            modExports.drawUnder(ctx2d, customCtx);
+            ctx2d.restore();
+
+            if (!glowCanvas && typeof document !== 'undefined') {
+              glowCanvas = document.createElement('canvas');
+              glowCtx = glowCanvas.getContext('2d');
+            }
+            if (glowCanvas && glowCtx) {
+              if (glowCanvas.width !== w || glowCanvas.height !== h) {
+                glowCanvas.width = w;
+                glowCanvas.height = h;
+              }
+              glowCtx.setTransform(1, 0, 0, 1, 0, 0);
+              glowCtx.clearRect(0, 0, w, h);
+              glowCtx.save();
+              modExports.draw(glowCtx, customCtx);
+              glowCtx.restore();
+
+              ctx2d.save();
+              ctx2d.drawImage(glowCanvas, 0, 0);
+              ctx2d.restore();
+
+              applyHalation(ctx2d, glowCanvas, {
+                near: cinemaCfg.halation,
+                far: cinemaCfg.halation * (cinemaCfg.world.halationFarRatio ?? 0.64),
+                threshold: cinemaCfg.world.halationThreshold,
+                width: w,
+                height: h,
+              });
+            } else {
+              ctx2d.save();
+              modExports.draw(ctx2d, customCtx);
+              ctx2d.restore();
+            }
+          } else {
+            ctx2d.save();
+            if (hasDrawUnder) modExports.drawUnder(ctx2d, customCtx);
+            if (hasDraw) modExports.draw(ctx2d, customCtx);
+            ctx2d.restore();
+            if (doHalation && hasDraw && !hasDrawUnder) {
+              applyHalation(ctx2d, canvas2d, {
+                near: cinemaCfg.halation,
+                far: cinemaCfg.halation * (cinemaCfg.world.halationFarRatio ?? 0.64),
+                threshold: cinemaCfg.world.halationThreshold,
+                width: w,
+                height: h,
+              });
+            }
+          }
         } catch (e) {
           runtimeError = `Canvas draw() Error: ${e instanceof Error ? e.message : String(e)}`;
-        } finally {
-          ctx2d.restore();
         }
       } else {
         canvas2d.style.display = 'none';

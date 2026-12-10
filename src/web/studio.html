@@ -42,6 +42,7 @@
     .tool-btn.active { background: rgba(44, 246, 179, 0.16); border-color: var(--accent3); color: var(--accent3); }
     .tool-btn.primary { border-color: transparent; }
     .theme-select { background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .theme-select.cinema-active { border-color: rgba(255, 210, 63, 0.72); color: #FFE8A3; background: rgba(255, 210, 63, 0.12); }
     .sse-pill { padding: 4px 10px; font-size: 11px; }
     .sse-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent3); box-shadow: 0 0 8px var(--accent3); }
     .sse-pill.offline { background: rgba(245, 101, 101, 0.12); border-color: rgba(245, 101, 101, 0.4); color: var(--danger); }
@@ -130,6 +131,7 @@
         </div>
         <select id="theme-select" class="theme-select" title="Live Theme Switcher (Key T)"></select>
         <select id="style-select" class="theme-select" title="Live Style Switcher (Key Y)"></select>
+        <select id="cinema-select" class="theme-select" title="Live Cinema World Switcher (Key C)"></select>
         <button id="safe-toggle" class="tool-btn" title="Toggle Douyin 9:16 Safe-Zone Guide (Key S)">📐 Safe Zone</button>
         <button id="edit-json-btn" class="tool-btn" title="Open Live Storyboard JSON Editor">{ } Edit JSON</button>
         <button id="snapshot-btn" class="tool-btn" title="Download Current Frame Snapshot PNG">📷 Snapshot PNG</button>
@@ -182,6 +184,7 @@
           <span id="timecode" class="timecode">00:00.00 / 00:00.00</span>
         </div>
         <div class="meta-badges">
+          <span id="meta-cinema" class="meta-chip accent" style="display:none;"></span>
           <span id="meta-scene" class="meta-chip accent">Scene 1</span>
           <span id="meta-fps" class="meta-chip">60 fps</span>
           <span id="meta-bpm" class="meta-chip">124 BPM</span>
@@ -203,24 +206,32 @@
   <audio id="studio-audio" preload="auto"></audio>
 
   <script type="module">
+    import * as cinemaLookMod from './cinema-look.mjs';
+
     const ASPECT_DIMENSIONS = { '9:16': { width: 1080, height: 2060 }, '16:9': { width: 1920, height: 1080 }, '1:1': { width: 1080, height: 1080 } };
     const THEME_LIST = ['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade'];
     const STYLE_LIST = ['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora'];
+    const FALLBACK_CINEMA_WORLDS = ['vibe-nocturne', 'vibe-gilded', 'vibe-fable', 'vibe-editorial', 'vibe-ink'];
+    const CINEMA_WORLD_LIST = Array.from(new Set([
+      ...(Array.isArray(cinemaLookMod.CINEMA_WORLD_NAMES) ? cinemaLookMod.CINEMA_WORLD_NAMES : []),
+      ...FALLBACK_CINEMA_WORLDS,
+    ]));
+    const CINEMA_OPTIONS = ['off', ...CINEMA_WORLD_LIST];
     const DEFAULT_STYLE_BY_THEME = { 'candy-pop': 'kinetic-neon', 'cyber-neon': 'kinetic-neon', 'chalk-3b1b': 'swiss-editorial', 'studio-light': 'keynote-aurora', 'sunset-arcade': 'neo-brutal' };
     const BLOCK_COLORS = ['#FF3B9A', '#6366F1', '#0EA5E9', '#10B981', '#F59E0B', '#A855F7', '#EC4899', '#14B8A6', '#F97316', '#3B82F6', '#2CEAA3', '#FF5E7E'];
     const SHORTCUTS = [
       [['Space'], 'Play'], [['←', '→'], '±1f'], [['Shift', '←', '→'], '±1s'], [['Home', 'End'], 'Jump'],
-      [['S'], 'Safe Zone'], [['T'], 'Theme'], [['Y'], 'Style'], [['1', '2', '3'], 'Aspect'], [['Ctrl', 'S'], 'Save JSON'],
+      [['S'], 'Safe Zone'], [['T'], 'Theme'], [['Y'], 'Style'], [['C'], 'Cinema'], [['1', '2', '3'], 'Aspect'], [['Ctrl', 'S'], 'Save JSON'],
     ];
 
     const el = {};
     [
       'player-frame', 'viewport-area', 'stage-shell', 'safe-guide', 'toast', 'story-title',
-      'theme-select', 'style-select', 'safe-toggle', 'edit-json-btn', 'snapshot-btn',
+      'theme-select', 'style-select', 'cinema-select', 'safe-toggle', 'edit-json-btn', 'snapshot-btn',
       'reload-btn', 'sse-pill', 'sse-text', 'json-drawer', 'json-editor', 'json-status',
       'format-json-btn', 'save-json-btn', 'close-json-btn', 'scene-list', 'scene-count',
       'play-btn', 'restart-btn', 'step-back-btn', 'step-fwd-btn', 'audio-toggle', 'timecode',
-      'meta-scene', 'meta-fps', 'meta-bpm', 'meta-res', 'timeline-track', 'timeline-blocks',
+      'meta-cinema', 'meta-scene', 'meta-fps', 'meta-bpm', 'meta-res', 'timeline-track', 'timeline-blocks',
       'beat-canvas', 'playhead', 'shortcut-items', 'studio-audio',
     ].forEach((id) => {
       el[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = document.getElementById(id);
@@ -232,6 +243,12 @@
     };
     fillSelect(el.themeSelect, 'Theme', THEME_LIST);
     fillSelect(el.styleSelect, 'Style', STYLE_LIST);
+    el.cinemaSelect.innerHTML = CINEMA_OPTIONS.map((v) => {
+      if (v === 'off') return '<option value="off">Cinema: Off</option>';
+      const rawLabel = cinemaLookMod.CINEMA_WORLDS?.[v]?.label || v;
+      const shortLabel = rawLabel.replace(/^vibe[-\s]+/i, '').split(/[-\s]+/).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+      return `<option value="${v}">Cinema: ${shortLabel}</option>`;
+    }).join('');
     el.shortcutItems.innerHTML = SHORTCUTS.map(([keys, desc]) =>
       `<span class="shortcut-item">${keys.map((k) => `<kbd>${k}</kbd>`).join('')}${desc}</span>`).join('');
 
@@ -239,7 +256,7 @@
       plan: null, audioMeta: { bpm: 124, beatEnergy: [], hasAudio: false },
       currentTime: 0, totalDuration: 1, fps: 60, playing: false, rafId: 0,
       playStartPerf: 0, playStartOffset: 0, audioEnabled: true, audioReady: false,
-      overrideTheme: null, overrideStyle: null, overrideAspect: null,
+      overrideTheme: null, overrideStyle: null, overrideAspect: null, overrideCinema: null,
       showSafeGuide: false, jsonDrawerOpen: false, jsonDirty: false,
       activeSceneIdx: -1, playerLoaded: false, toastTimer: 0,
     };
@@ -264,6 +281,20 @@
       if (studio.overrideStyle) return studio.overrideStyle;
       const ms = studio.plan && studio.plan.meta && studio.plan.meta.style;
       return ms && STYLE_LIST.includes(ms) ? ms : (DEFAULT_STYLE_BY_THEME[getActiveTheme()] || 'kinetic-neon');
+    }
+    function getActiveCinema() {
+      if (studio.overrideCinema) return studio.overrideCinema;
+      const c = studio.plan && studio.plan.meta && studio.plan.meta.cinema;
+      if (!c || (typeof c === 'object' && c.enabled === false)) return 'off';
+      const w = typeof c === 'object' && typeof c.world === 'string' ? c.world.trim().toLowerCase() : 'vibe-nocturne';
+      return CINEMA_WORLD_LIST.includes(w) ? w : 'vibe-nocturne';
+    }
+    function syncCinemaUi() {
+      const active = getActiveCinema();
+      el.cinemaSelect.value = CINEMA_OPTIONS.includes(active) ? active : 'off';
+      el.cinemaSelect.classList.toggle('cinema-active', active !== 'off');
+      el.metaCinema.style.display = active === 'off' ? 'none' : '';
+      el.metaCinema.textContent = active === 'off' ? '' : `🎬 ${active}`;
     }
 
     function setJsonStatus(text, invalid = false) {
@@ -331,9 +362,15 @@
     }
 
     function setPreviewOption(key, val) {
-      if ((key === 'aspect' && !ASPECT_DIMENSIONS[val]) || (key === 'theme' && !THEME_LIST.includes(val)) || (key === 'style' && !STYLE_LIST.includes(val))) return;
+      if (
+        (key === 'aspect' && !ASPECT_DIMENSIONS[val])
+        || (key === 'theme' && !THEME_LIST.includes(val))
+        || (key === 'style' && !STYLE_LIST.includes(val))
+        || (key === 'cinema' && !CINEMA_OPTIONS.includes(val))
+      ) return;
       studio[`override${key[0].toUpperCase()}${key.slice(1)}`] = val;
       if (key === 'aspect') layoutStageShell();
+      else if (key === 'cinema') syncCinemaUi();
       else el[`${key}Select`].value = val;
       const win = el.playerFrame.contentWindow;
       if (win && typeof win.__CODEPOP_UPDATE_OPTIONS__ === 'function') win.__CODEPOP_UPDATE_OPTIONS__({ [key]: val });
@@ -343,6 +380,7 @@
     const setAspect = (v) => setPreviewOption('aspect', v);
     const setTheme = (v) => setPreviewOption('theme', v);
     const setStyle = (v) => setPreviewOption('style', v);
+    const setCinema = (v) => setPreviewOption('cinema', v);
 
     function toggleSafeZone() {
       studio.showSafeGuide = !studio.showSafeGuide;
@@ -375,31 +413,56 @@
         const doc = el.playerFrame.contentDocument;
         const stageNode = doc && doc.getElementById('stage');
         const fxNode = doc && doc.getElementById('fx-canvas');
+        const cinemaMainNode = doc && doc.getElementById('cinema-main-canvas');
         if (!stageNode) throw new Error('Player stage not ready');
 
         const dims = ASPECT_DIMENSIONS[getActiveAspect()] || ASPECT_DIMENSIONS['9:16'];
         const outCanvas = Object.assign(document.createElement('canvas'), dims);
         const ctx = outCanvas.getContext('2d');
-        const clone = stageNode.cloneNode(true);
-        clone.querySelector('#fx-canvas')?.remove();
-        const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${dims.width}" height="${dims.height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${dims.width}px;height:${dims.height}px;font-family:'Microsoft YaHei','PingFang SC','Segoe UI',system-ui,sans-serif;">${new XMLSerializer().serializeToString(clone)}</div></foreignObject></svg>`;
-        const svgUrl = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' }));
-        try {
-          const img = await new Promise((resolve, reject) => {
-            const node = new Image();
-            node.onload = () => resolve(node);
-            node.onerror = reject;
-            node.src = svgUrl;
-          });
-          ctx.drawImage(img, 0, 0, dims.width, dims.height);
-        } catch {
-          ctx.fillStyle = '#090B0F';
-          ctx.fillRect(0, 0, dims.width, dims.height);
-        } finally {
-          URL.revokeObjectURL(svgUrl);
-        }
 
-        if (fxNode && fxNode.width > 0) ctx.drawImage(fxNode, 0, 0, dims.width, dims.height);
+        if (cinemaMainNode && cinemaMainNode.style.display !== 'none' && cinemaMainNode.width > 0) {
+          ctx.drawImage(cinemaMainNode, 0, 0, dims.width, dims.height);
+        } else {
+          const cinemaBgNode = doc && doc.getElementById('cinema-bg-canvas');
+          if (cinemaBgNode && cinemaBgNode.style.display !== 'none' && cinemaBgNode.width > 0) {
+            ctx.drawImage(cinemaBgNode, 0, 0, dims.width, dims.height);
+          }
+          const clone = stageNode.cloneNode(true);
+          for (const sel of ['#fx-canvas', '#cinema-bg-canvas', '#cinema-post-canvas', '#cinema-grain-canvas', '#cinema-main-canvas']) {
+            clone.querySelector(sel)?.remove();
+          }
+          const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${dims.width}" height="${dims.height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${dims.width}px;height:${dims.height}px;font-family:'Microsoft YaHei','PingFang SC','Segoe UI',system-ui,sans-serif;">${new XMLSerializer().serializeToString(clone)}</div></foreignObject></svg>`;
+          const svgUrl = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' }));
+          try {
+            const img = await new Promise((resolve, reject) => {
+              const node = new Image();
+              node.onload = () => resolve(node);
+              node.onerror = reject;
+              node.src = svgUrl;
+            });
+            ctx.drawImage(img, 0, 0, dims.width, dims.height);
+          } catch {
+            if (!cinemaBgNode || cinemaBgNode.style.display === 'none') {
+              ctx.fillStyle = '#090B0F';
+              ctx.fillRect(0, 0, dims.width, dims.height);
+            }
+          } finally {
+            URL.revokeObjectURL(svgUrl);
+          }
+
+          if (fxNode && fxNode.style.display !== 'none' && fxNode.width > 0) ctx.drawImage(fxNode, 0, 0, dims.width, dims.height);
+          const cinemaPostNode = doc && doc.getElementById('cinema-post-canvas');
+          if (cinemaPostNode && cinemaPostNode.style.display !== 'none' && cinemaPostNode.width > 0) {
+            ctx.drawImage(cinemaPostNode, 0, 0, dims.width, dims.height);
+          }
+          const cinemaGrainNode = doc && doc.getElementById('cinema-grain-canvas');
+          if (cinemaGrainNode && cinemaGrainNode.style.display !== 'none' && cinemaGrainNode.width > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'overlay';
+            ctx.drawImage(cinemaGrainNode, 0, 0, dims.width, dims.height);
+            ctx.restore();
+          }
+        }
         const pngBlob = await new Promise((resolve) => outCanvas.toBlob(resolve, 'image/png'));
         if (!pngBlob) throw new Error('PNG encoding failed');
         triggerBlobDownload(pngBlob, filename);
@@ -598,6 +661,7 @@
       el.metaBpm.textContent = `${Math.round(audioMeta.bpm || 124)} BPM`;
       el.themeSelect.value = THEME_LIST.includes(getActiveTheme()) ? getActiveTheme() : 'candy-pop';
       el.styleSelect.value = STYLE_LIST.includes(getActiveStyle()) ? getActiveStyle() : 'kinetic-neon';
+      syncCinemaUi();
 
       if (studio.jsonDrawerOpen && !studio.jsonDirty) syncEditorFromPlan();
       layoutStageShell();
@@ -610,7 +674,8 @@
       await el.playerFrame.contentWindow.__CODEPOP_INIT__({
         plan, beatEnergy: audioMeta.beatEnergy || [], bpm: audioMeta.bpm || 124, assetBaseUrl: '/assets/',
         cacheBust: Date.now(),
-        overrideTheme: studio.overrideTheme, overrideStyle: studio.overrideStyle, overrideAspect: studio.overrideAspect,
+        overrideTheme: studio.overrideTheme, overrideStyle: studio.overrideStyle,
+        overrideAspect: studio.overrideAspect, overrideCinema: studio.overrideCinema,
       });
 
       const urlT = Number(new URLSearchParams(window.location.search).get('t'));
@@ -657,6 +722,7 @@
     document.querySelectorAll('#aspect-switcher .seg-btn').forEach((btn) => btn.addEventListener('click', () => setAspect(btn.dataset.aspect)));
     el.themeSelect.addEventListener('change', () => setTheme(el.themeSelect.value));
     el.styleSelect.addEventListener('change', () => setStyle(el.styleSelect.value));
+    el.cinemaSelect.addEventListener('change', () => setCinema(el.cinemaSelect.value));
     el.jsonEditor.addEventListener('input', () => { studio.jsonDirty = true; validateEditorJson(); });
 
     let scrubbing = false;
@@ -680,6 +746,7 @@
       s: toggleSafeZone,
       t: () => setTheme(cycleNext(THEME_LIST, getActiveTheme())),
       y: () => setStyle(cycleNext(STYLE_LIST, getActiveStyle())),
+      c: () => setCinema(cycleNext(CINEMA_OPTIONS, getActiveCinema())),
       '1': () => setAspect('9:16'),
       '2': () => setAspect('16:9'),
       '3': () => setAspect('1:1'),
@@ -712,7 +779,7 @@
       drawBeatTimeline();
     });
 
-    window.__CODEPOP_STUDIO__ = { seek: (t) => seekTo(t, false), setTheme, setStyle, setAspect, toggleSafeZone, setJsonDrawer };
+    window.__CODEPOP_STUDIO__ = { seek: (t) => seekTo(t, false), setTheme, setStyle, setAspect, setCinema, toggleSafeZone, setJsonDrawer };
 
     (function connectSse() {
       const setSse = (offline, label) => {

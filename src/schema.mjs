@@ -3,10 +3,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   VALID_PACES, BGM_DEFAULT_BPM, PACE_PROFILES,
-  roundTime, resolveEffectiveBpm, getPaceProfile, snapDurationToBeat, computeMontageTotalBeats,
+  roundTime, resolveEffectiveBpm, getPaceProfile, snapDurationToBeat, computeMontageTotalBeats, createBeatGrid,
 } from './web/rhythm.mjs';
 
-export { VALID_PACES, BGM_DEFAULT_BPM, PACE_PROFILES };
+export { VALID_PACES, BGM_DEFAULT_BPM, PACE_PROFILES, createBeatGrid };
 
 export const ASPECT_PRESETS = Object.freeze({
   '9:16': Object.freeze({ width: 1080, height: 2060 }),
@@ -22,17 +22,31 @@ export const VALID_SCENE_TYPES = Object.freeze([
 ]);
 export const VALID_TRANSITIONS = Object.freeze([
   'pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle', 'curtain-split', 'blur-morph', 'flash', 'flash-burst',
-  'whip-pan', 'zoom-blur', 'mask-wipe',
+  'whip-pan', 'zoom-blur', 'mask-wipe', 'dissolve', 'zoom-through',
 ]);
 export const VALID_THEMES = Object.freeze(['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade']);
 export const VALID_STYLES = Object.freeze(['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora']);
 export const VALID_BG_PATTERNS = Object.freeze(['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);
-export const VALID_CAPTION_STYLES = Object.freeze(['pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal']);
+export const VALID_CAPTION_STYLES = Object.freeze([
+  'pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal',
+  'cinema-serif', 'cinema-gilded', 'cinema-bilingual',
+]);
 export const VALID_HUD_STYLES = Object.freeze(['pill', 'minimal', 'editorial', 'terminal']);
 export const VALID_SCENE_LAYOUTS = Object.freeze(['center', 'split-left', 'split-right', 'editorial']);
 export const VALID_TEMPLATES = Object.freeze(['auto', 'launch-reel', 'deep-dive', 'release-notes', 'benchmark-battle', 'quick-tip']);
-export const VALID_BGMS = Object.freeze(['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'none']);
-export const VALID_SFX_TYPES = Object.freeze(['pop', 'boing', 'whoosh', 'drop', 'click', 'sparkle', 'ding', 'glitch', 'alarm']);
+export const VALID_BGMS = Object.freeze(['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'ambient-drone', 'none']);
+export const VALID_CINEMA_WORLDS = Object.freeze([
+  'vibe-nocturne', 'vibe-gilded', 'vibe-fable', 'vibe-editorial', 'vibe-ink',
+]);
+export const VALID_SUBTITLE_TONES = Object.freeze(['gold', 'red', 'normal']);
+export const VALID_SFX_TYPES = Object.freeze([
+  'pop', 'boing', 'whoosh', 'drop', 'click', 'sparkle', 'ding', 'glitch', 'alarm',
+  'chime', 'swell', 'tick', 'bell', 'pluck', 'soft-piano', 'hush', 'page', 'gear', 'sub-drop',
+]);
+export const VALID_MUSIC_KEYS = Object.freeze([
+  'C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B',
+  'Cm', 'C#m', 'Dm', 'D#m', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'A#m', 'Bbm', 'Bm',
+]);
 export const VALID_TEXT_MOTION_UNITS = Object.freeze(['word', 'line', 'char']);
 export const VALID_TEXT_MOTION_PRESETS = Object.freeze(['word-cascade', 'line-mask']);
 
@@ -44,8 +58,17 @@ export const DEFAULT_STYLE_BY_THEME = Object.freeze({
   'sunset-arcade': 'neo-brutal',
 });
 
+export const CINEMA_WORLD_DEFAULTS = Object.freeze({
+  'vibe-nocturne': Object.freeze({ captionStyle: 'cinema-bilingual', halation: 0.55, grain: 0.045, vignette: 0.52, warm: 0.15 }),
+  'vibe-gilded': Object.freeze({ captionStyle: 'cinema-gilded', halation: 0.42, grain: 0.04, vignette: 0.62, warm: 0.35 }),
+  'vibe-fable': Object.freeze({ captionStyle: 'cinema-serif', halation: 0.25, grain: 0.035, vignette: 0.38, warm: 0.25 }),
+  'vibe-editorial': Object.freeze({ captionStyle: 'cinema-serif', halation: 0.12, grain: 0.025, vignette: 0.18, warm: 0.12 }),
+  'vibe-ink': Object.freeze({ captionStyle: 'cinema-serif', halation: 0.15, grain: 0.03, vignette: 0.22, warm: 0.18 }),
+});
+
 const DEFAULT_META = Object.freeze({
   title: 'Untitled CodePop', aspect: '9:16', fps: 60, theme: 'candy-pop', bgm: 'pop-128',
+  musicKey: 'F',
   voice: 'zh-CN-YunxiNeural', voiceRate: '+16%',
   showCaptions: true, showWaveform: true, showProgress: true, brand: '',
 });
@@ -55,9 +78,10 @@ const META_ENUMS = [
   ['aspect', Object.keys(ASPECT_PRESETS)], ['theme', VALID_THEMES], ['style', VALID_STYLES],
   ['bgPattern', VALID_BG_PATTERNS], ['captionStyle', VALID_CAPTION_STYLES],
   ['hudStyle', VALID_HUD_STYLES], ['bgm', VALID_BGMS], ['pace', VALID_PACES],
+  ['musicKey', VALID_MUSIC_KEYS],
 ];
 const META_STRINGS = ['title', 'voice', 'voiceRate', 'brand'];
-const META_BOOLS = ['showCaptions', 'showWaveform', 'showProgress', 'cutOnBeat'];
+const META_BOOLS = ['showCaptions', 'showWaveform', 'showProgress', 'cutOnBeat', 'snapSubtitlesToBeat'];
 const SCENE_ENUMS = [['transition', VALID_TRANSITIONS], ['layout', VALID_SCENE_LAYOUTS]];
 
 const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -170,6 +194,83 @@ function validateTextMotionField(errors, label, tm) {
   }
 }
 
+function validateBgmFileField(errors, bgmFile) {
+  if (typeof bgmFile !== 'string' || bgmFile.trim() === '' || bgmFile.includes('\0')) {
+    errors.push('meta.bgmFile must be a non-empty relative audio path (.mp3, .m4a, .wav, .ogg, .flac)');
+    return;
+  }
+  const clean = bgmFile.trim().replace(/\\/g, '/');
+  if (/^(?:[a-z]+:|\/)/i.test(clean) || clean.split('/').includes('..') || !/\.(?:mp3|m4a|wav|ogg|flac)$/i.test(clean)) {
+    errors.push(`meta.bgmFile "${bgmFile}" must be a safe relative audio path (.mp3, .m4a, .wav, .ogg, .flac)`);
+  }
+}
+
+function validateCinemaField(errors, cinema) {
+  if (typeof cinema === 'boolean') return;
+  if (!isPlainObject(cinema)) {
+    errors.push('meta.cinema must be a boolean or an object');
+    return;
+  }
+  if (cinema.world !== undefined) checkEnum(errors, 'meta.cinema.world', cinema.world, VALID_CINEMA_WORLDS);
+  for (const field of ['halation', 'grain', 'vignette']) {
+    if (cinema[field] !== undefined && (!isFiniteNum(cinema[field]) || cinema[field] < 0)) {
+      errors.push(`meta.cinema.${field} must be a non-negative finite number (got ${cinema[field]})`);
+    }
+  }
+  if (cinema.warm !== undefined && (!isFiniteNum(cinema.warm) || cinema.warm < 0 || cinema.warm > 1)) {
+    errors.push(`meta.cinema.warm must be a finite number between 0 and 1 (got ${cinema.warm})`);
+  }
+}
+
+function validateTransitionOptionsField(errors, label, opts) {
+  if (!isPlainObject(opts)) {
+    errors.push(`${label}.transitionOptions must be an object`);
+    return;
+  }
+  if (opts.durationSec !== undefined && (!isFiniteNum(opts.durationSec) || opts.durationSec <= 0)) {
+    errors.push(`${label}.transitionOptions.durationSec must be a positive finite number`);
+  }
+  if (opts.direction !== undefined && (typeof opts.direction !== 'string' || opts.direction.trim() === '')) {
+    errors.push(`${label}.transitionOptions.direction must be a non-empty string`);
+  }
+  if (opts.blurPx !== undefined && (!isFiniteNum(opts.blurPx) || opts.blurPx < 0)) {
+    errors.push(`${label}.transitionOptions.blurPx must be a non-negative finite number`);
+  }
+  if (opts.scale !== undefined && (!isFiniteNum(opts.scale) || opts.scale <= 0)) {
+    errors.push(`${label}.transitionOptions.scale must be a positive finite number`);
+  }
+}
+
+function validateSubtitlesField(errors, label, subtitles) {
+  if (!Array.isArray(subtitles)) {
+    errors.push(`${label}.subtitles must be an array`);
+    return;
+  }
+  subtitles.forEach((sub, idx) => {
+    const subLabel = `${label}.subtitles[${idx}]`;
+    if (!isPlainObject(sub)) {
+      errors.push(`${subLabel} must be an object`);
+      return;
+    }
+    const startVal = sub.start !== undefined ? sub.start : sub.startSec;
+    const endVal = sub.end !== undefined ? sub.end : sub.endSec;
+    const validStart = isFiniteNum(startVal) && startVal >= 0;
+    if (!validStart) errors.push(`${subLabel}.start must be a non-negative finite number`);
+    if (!isFiniteNum(endVal) || (validStart ? endVal <= startVal : endVal <= 0)) {
+      errors.push(`${subLabel}.end must be a finite number greater than start`);
+    }
+    if (typeof sub.text !== 'string') errors.push(`${subLabel}.text must be a string`);
+    if (sub.en !== undefined && typeof sub.en !== 'string') errors.push(`${subLabel}.en must be a string`);
+    if (sub.big !== undefined && typeof sub.big !== 'boolean' && (!isFiniteNum(sub.big) || sub.big <= 0)) {
+      errors.push(`${subLabel}.big must be a boolean or positive finite number`);
+    }
+    if (sub.tone !== undefined) checkEnum(errors, `${subLabel}.tone`, sub.tone, VALID_SUBTITLE_TONES);
+    if (sub.y !== undefined && !isFiniteNum(sub.y)) errors.push(`${subLabel}.y must be a finite number`);
+  });
+}
+
+const NOTE_NAME_RE = /^[A-Ga-g][#b]?-?\d$/;
+
 function validateSfxField(errors, label, sfx) {
   if (typeof sfx === 'string') return checkEnum(errors, `${label}.sfx`, sfx, VALID_SFX_TYPES);
   if (!Array.isArray(sfx)) return errors.push(`${label}.sfx must be an array or string`);
@@ -178,13 +279,56 @@ function validateSfxField(errors, label, sfx) {
       checkEnum(errors, `${label}.sfx[${idx}]`, entry, VALID_SFX_TYPES);
     } else if (isPlainObject(entry)) {
       checkEnum(errors, `${label}.sfx[${idx}].type`, entry.type, VALID_SFX_TYPES);
-      for (const field of ['time', 'gain']) {
+      for (const field of ['time', 'timeSec', 'atBeat', 'atBar', 'gain']) {
         if (entry[field] !== undefined && (!isFiniteNum(entry[field]) || entry[field] < 0)) {
           errors.push(`${label}.sfx[${idx}].${field} must be a non-negative finite number`);
         }
       }
+      for (const field of ['durationSec', 'duration']) {
+        if (entry[field] !== undefined && (!isFiniteNum(entry[field]) || entry[field] <= 0)) {
+          errors.push(`${label}.sfx[${idx}].${field} must be a positive finite number`);
+        }
+      }
+      if (entry.rotate !== undefined && typeof entry.rotate !== 'boolean') {
+        errors.push(`${label}.sfx[${idx}].rotate must be a boolean`);
+      }
+      if (entry.key !== undefined) {
+        checkEnum(errors, `${label}.sfx[${idx}].key`, entry.key, VALID_MUSIC_KEYS);
+      }
+      if (entry.note !== undefined) {
+        const okNum = isFiniteNum(entry.note) && Number.isInteger(entry.note);
+        const okStr = typeof entry.note === 'string' && NOTE_NAME_RE.test(entry.note.trim());
+        if (!okNum && !okStr) {
+          errors.push(`${label}.sfx[${idx}].note must be a pitch string (e.g. "F4", "C5") or integer scale degree`);
+        }
+      }
     } else {
       errors.push(`${label}.sfx[${idx}] must be a valid SFX string or { time?, type, gain? } object`);
+    }
+  });
+}
+
+function validateHushField(errors, label, hush) {
+  const list = Array.isArray(hush) ? hush : isPlainObject(hush) ? [hush] : null;
+  if (!list) {
+    errors.push(`${label}.hush must be an object { timeSec, durationSec? } or an array of hush entries`);
+    return;
+  }
+  list.forEach((entry, idx) => {
+    const hLabel = Array.isArray(hush) ? `${label}.hush[${idx}]` : `${label}.hush`;
+    if (!isPlainObject(entry)) {
+      errors.push(`${hLabel} must be an object`);
+      return;
+    }
+    for (const field of ['timeSec', 'time', 'atBeat', 'atBar']) {
+      if (entry[field] !== undefined && (!isFiniteNum(entry[field]) || entry[field] < 0)) {
+        errors.push(`${hLabel}.${field} must be a non-negative finite number`);
+      }
+    }
+    for (const field of ['durationSec', 'duration']) {
+      if (entry[field] !== undefined && (!isFiniteNum(entry[field]) || entry[field] <= 0)) {
+        errors.push(`${hLabel}.${field} must be a positive finite number`);
+      }
     }
   });
 }
@@ -205,6 +349,14 @@ export function validateStoryboard(raw) {
     if (meta.beatOffset !== undefined && (!isFiniteNum(meta.beatOffset) || meta.beatOffset < 0)) {
       errors.push(`meta.beatOffset must be a non-negative finite number (got ${meta.beatOffset})`);
     }
+    if (meta.bgmFile !== undefined) validateBgmFileField(errors, meta.bgmFile);
+    if (meta.bgmOffset !== undefined && (!isFiniteNum(meta.bgmOffset) || meta.bgmOffset < 0)) {
+      errors.push(`meta.bgmOffset must be a non-negative finite number (got ${meta.bgmOffset})`);
+    }
+    if (meta.bgmGain !== undefined && (!isFiniteNum(meta.bgmGain) || meta.bgmGain < 0 || meta.bgmGain > 2)) {
+      errors.push(`meta.bgmGain must be a finite number between 0 and 2 (got ${meta.bgmGain})`);
+    }
+    if (meta.cinema !== undefined) validateCinemaField(errors, meta.cinema);
     validateDescriptors(errors, meta, 'meta', { enums: META_ENUMS, strings: META_STRINGS, bools: META_BOOLS });
   }
   if (!Array.isArray(raw.scenes) || raw.scenes.length === 0) {
@@ -228,10 +380,13 @@ export function validateStoryboard(raw) {
       errors.push(`${label}.beats must be a positive finite number (got ${scene.beats})`);
     }
     validateDescriptors(errors, scene, label, { enums: SCENE_ENUMS, strings: ['voiceover'] });
+    if (scene.transitionOptions !== undefined) validateTransitionOptionsField(errors, label, scene.transitionOptions);
     if (scene.sfx !== undefined) validateSfxField(errors, label, scene.sfx);
+    if (scene.hush !== undefined) validateHushField(errors, label, scene.hush);
     if (scene.caption !== undefined && typeof scene.caption !== 'string' && scene.caption !== false) {
       errors.push(`${label}.caption must be a string or false`);
     }
+    if (scene.subtitles !== undefined) validateSubtitlesField(errors, label, scene.subtitles);
     if (scene.props !== undefined && !isPlainObject(scene.props)) errors.push(`${label}.props must be an object`);
     if (isPlainObject(scene.props) && scene.props.textMotion !== undefined) {
       validateTextMotionField(errors, `${label}.props.textMotion`, scene.props.textMotion);
@@ -261,10 +416,64 @@ export function validateStoryboard(raw) {
   return { valid: errors.length === 0, errors };
 }
 
-function normalizeSfxList(rawSfx) {
+function resolveBeatTimedSec(entry, beatGrid, sceneIndex) {
+  if (isFiniteNum(entry.timeSec)) return roundTime(entry.timeSec);
+  if (isFiniteNum(entry.time)) return roundTime(entry.time);
+  if (isFiniteNum(entry.atBar)) {
+    return (entry.absolute || sceneIndex === 0)
+      ? beatGrid.bar(entry.atBar)
+      : roundTime(entry.atBar * (60 / beatGrid.bpm) * 4);
+  }
+  if (isFiniteNum(entry.atBeat)) {
+    return (entry.absolute || sceneIndex === 0)
+      ? beatGrid.beat(entry.atBeat)
+      : roundTime(entry.atBeat * (60 / beatGrid.bpm));
+  }
+  return undefined;
+}
+
+function normalizeSfxList(rawSfx, beatGrid, sceneIndex) {
   if (typeof rawSfx === 'string') return [rawSfx];
   if (!Array.isArray(rawSfx)) return [];
-  return rawSfx.map((item) => (isPlainObject(item) ? { ...item } : item));
+  return rawSfx.map((item) => {
+    if (!isPlainObject(item)) return item;
+    const next = { ...item };
+    const resolvedTime = resolveBeatTimedSec(item, beatGrid, sceneIndex);
+    if (resolvedTime !== undefined) {
+      next.time = resolvedTime;
+      next.timeSec = resolvedTime;
+    }
+    next.rotate = item.rotate !== undefined ? Boolean(item.rotate) : true;
+    const rawDur = isFiniteNum(item.durationSec) ? item.durationSec : isFiniteNum(item.duration) ? item.duration : undefined;
+    if (rawDur !== undefined) {
+      next.durationSec = roundTime(rawDur);
+    } else if (String(item.type || '').trim().toLowerCase() === 'hush') {
+      next.durationSec = 2.2;
+    }
+    return next;
+  });
+}
+
+function normalizeHushList(rawHush, beatGrid, sceneIndex) {
+  const list = Array.isArray(rawHush) ? rawHush : isPlainObject(rawHush) ? [rawHush] : null;
+  if (!list) return undefined;
+  return list.map((entry) => {
+    const t = resolveBeatTimedSec(entry, beatGrid, sceneIndex) ?? 0;
+    const rawDur = isFiniteNum(entry.durationSec) ? entry.durationSec : isFiniteNum(entry.duration) ? entry.duration : 2.2;
+    const next = { time: t, timeSec: t, durationSec: roundTime(rawDur) };
+    if (entry.absolute) next.absolute = true;
+    return next;
+  });
+}
+
+function normalizeTransitionOptions(rawOpts) {
+  if (!isPlainObject(rawOpts)) return undefined;
+  const out = {};
+  if (isFiniteNum(rawOpts.durationSec)) out.durationSec = roundTime(rawOpts.durationSec);
+  if (typeof rawOpts.direction === 'string' && rawOpts.direction.trim() !== '') out.direction = rawOpts.direction.trim();
+  if (isFiniteNum(rawOpts.blurPx)) out.blurPx = roundTime(rawOpts.blurPx);
+  if (isFiniteNum(rawOpts.scale)) out.scale = roundTime(rawOpts.scale);
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps, theme, bgm, style } = {}) {
@@ -296,6 +505,21 @@ export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps,
   const resolvedBpm = resolveEffectiveBpm(m.bpm, resolvedBgm);
   const resolvedCutOnBeat = m.cutOnBeat !== undefined ? m.cutOnBeat : m.pace !== undefined;
   const resolvedBeatOffset = isFiniteNum(m.beatOffset) && m.beatOffset > 0 ? roundTime(m.beatOffset) : 0;
+  const beatGrid = createBeatGrid(resolvedBpm, resolvedBeatOffset);
+  const cinemaActive = m.cinema === true || isPlainObject(m.cinema);
+  let normalizedCinema = null;
+  if (cinemaActive) {
+    const rawCinema = isPlainObject(m.cinema) ? m.cinema : {};
+    const world = rawCinema.world ?? 'vibe-nocturne';
+    const worldDef = CINEMA_WORLD_DEFAULTS[world] || CINEMA_WORLD_DEFAULTS['vibe-nocturne'];
+    normalizedCinema = {
+      world,
+      halation: rawCinema.halation !== undefined ? rawCinema.halation : worldDef.halation,
+      grain: rawCinema.grain !== undefined ? rawCinema.grain : worldDef.grain,
+      vignette: rawCinema.vignette !== undefined ? rawCinema.vignette : worldDef.vignette,
+      warm: rawCinema.warm !== undefined ? rawCinema.warm : worldDef.warm,
+    };
+  }
   const meta = {
     ...Object.fromEntries(Object.entries(DEFAULT_META).map(([k, v]) => [k, m[k] ?? v])),
     title: m.title ?? (typeof raw.title === 'string' ? raw.title : DEFAULT_META.title),
@@ -309,7 +533,21 @@ export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps,
     if (m[optKey] !== undefined) meta[optKey] = m[optKey];
   }
   if (m.beatOffset !== undefined) meta.beatOffset = resolvedBeatOffset;
+  if (m.snapSubtitlesToBeat !== undefined) meta.snapSubtitlesToBeat = m.snapSubtitlesToBeat;
   if (m.chapterTag !== undefined) meta.chapterTag = m.chapterTag === true;
+  if (m.bgmFile !== undefined) meta.bgmFile = m.bgmFile.trim();
+  if (m.bgmOffset !== undefined) meta.bgmOffset = roundTime(m.bgmOffset);
+  if (m.bgmGain !== undefined) meta.bgmGain = m.bgmGain;
+  if (normalizedCinema) {
+    meta.cinema = normalizedCinema;
+    if (m.showProgress === undefined) meta.showProgress = false;
+    if (m.showWaveform === undefined) meta.showWaveform = false;
+    if (m.captionStyle === undefined) {
+      meta.captionStyle = (CINEMA_WORLD_DEFAULTS[normalizedCinema.world] || CINEMA_WORLD_DEFAULTS['vibe-nocturne']).captionStyle;
+    }
+  } else if (m.cinema === false) {
+    meta.cinema = false;
+  }
 
   const beatDur = 60 / resolvedBpm;
   const paceProfile = getPaceProfile(meta.pace);
@@ -348,13 +586,41 @@ export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps,
     const normalizedScene = {
       id, type: scene.type, layout: scene.layout ?? 'center', duration, start: 0, end: 0,
       transition: scene.transition ?? (index === 0 ? 'none' : 'pop-zoom'),
-      sfx: normalizeSfxList(scene.sfx), voiceover, caption,
+      sfx: normalizeSfxList(scene.sfx, beatGrid, index), voiceover, caption,
       props: isPlainObject(scene.props) ? structuredClone(scene.props) : {},
     };
+    const transitionOptions = normalizeTransitionOptions(scene.transitionOptions);
+    if (transitionOptions) normalizedScene.transitionOptions = transitionOptions;
+    const normalizedHush = normalizeHushList(scene.hush, beatGrid, index);
+    if (normalizedHush) normalizedScene.hush = normalizedHush;
     if (hasExplicitBeats) normalizedScene.beats = roundTime(scene.beats);
+    if (Array.isArray(scene.subtitles)) {
+      normalizedScene.subtitles = scene.subtitles.map((sub) => {
+        const sVal = roundTime(sub.start !== undefined ? sub.start : sub.startSec);
+        const eVal = roundTime(sub.end !== undefined ? sub.end : sub.endSec);
+        const entry = { start: sVal, end: eVal, startSec: sVal, endSec: eVal, text: sub.text };
+        if (sub.en !== undefined) entry.en = sub.en;
+        if (sub.big !== undefined) entry.big = sub.big;
+        if (sub.tone !== undefined) entry.tone = sub.tone;
+        if (sub.y !== undefined) entry.y = sub.y;
+        return entry;
+      });
+    }
     return normalizedScene;
   });
-  return { meta, ...buildTimeline(normalizedScenes), baseDir: path.resolve(baseDir || process.cwd()) };
+  const timeline = buildTimeline(normalizedScenes);
+  if (meta.snapSubtitlesToBeat === true) {
+    for (const sc of timeline.scenes) {
+      if (!Array.isArray(sc.subtitles) || sc.subtitles.length === 0) continue;
+      sc.subtitles = sc.subtitles.map((sub) => {
+        const absSnapped = beatGrid.snap(sc.start + sub.start, 0.5);
+        const snappedStart = roundTime(Math.max(0, absSnapped - sc.start));
+        const snappedEnd = sub.end > snappedStart + 0.05 ? sub.end : roundTime(snappedStart + Math.max(0.2, sub.end - sub.start));
+        return { ...sub, start: snappedStart, startSec: snappedStart, end: snappedEnd, endSec: snappedEnd };
+      });
+    }
+  }
+  return { meta, ...timeline, baseDir: path.resolve(baseDir || process.cwd()) };
 }
 
 export function reflowTimeline(plan, voDurationMap = {}) {
@@ -403,4 +669,115 @@ export async function loadStoryboardFile(filePath, overrides = {}) {
     raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
   }
   return normalizeStoryboard(raw, { ...overrides, baseDir: overrides?.baseDir || path.dirname(absPath) });
+}
+
+const SUBTITLE_STRIP_MARKUP_RE = /\{!|\{|\}/g;
+const SUBTITLE_PUNCT_WS_RE = /[\s，。、；：？！「」『』《》（）【】“”‘’—…·,.;:?!'"()\[\]-]/g;
+const SUBTITLE_EMDASH_RE = /——|—/g;
+
+function stripSubtitleMarkup(text) {
+  return String(text ?? '').replace(SUBTITLE_STRIP_MARKUP_RE, '');
+}
+
+function countEffectiveSubtitleChars(text) {
+  return Array.from(stripSubtitleMarkup(text).replace(SUBTITLE_PUNCT_WS_RE, '')).length;
+}
+
+/**
+ * Static readability linter for scene.subtitles (and cinema-mode caption fallbacks).
+ * Checks: (1) line length (>20 landscape / >14 portrait), (2) reading speed (>5.5 chars/s),
+ * (3) intra-scene adjacent subtitle gap (<0.2s), (4) film-wide em-dash count (>3).
+ */
+export function lintScriptSubtitles(project) {
+  const warnings = [];
+  const meta = isPlainObject(project?.meta) ? project.meta : {};
+  const preset = ASPECT_PRESETS[meta.aspect || DEFAULT_META.aspect] || ASPECT_PRESETS['9:16'];
+  const width = isFiniteNum(meta.width) && meta.width > 0 ? meta.width : preset.width;
+  const height = isFiniteNum(meta.height) && meta.height > 0 ? meta.height : preset.height;
+  const isPortrait = height > width;
+  const maxLineChars = isPortrait ? 14 : 20;
+  const cinemaActive = meta.cinema === true || isPlainObject(meta.cinema);
+
+  let count = 0;
+  let maxCharsPerSec = 0;
+  let totalChars = 0;
+  let totalDur = 0;
+  let emDashCount = 0;
+
+  const scenes = Array.isArray(project?.scenes) ? project.scenes : [];
+  scenes.forEach((scene, sceneIdx) => {
+    if (!isPlainObject(scene)) return;
+    const sceneLabel = typeof scene.id === 'string' && scene.id.trim() ? scene.id.trim() : `scene-${sceneIdx + 1}`;
+    let entries = [];
+    if (Array.isArray(scene.subtitles) && scene.subtitles.length > 0) {
+      entries = scene.subtitles.filter(isPlainObject).map((sub) => ({
+        start: isFiniteNum(sub.start) ? sub.start : (isFiniteNum(sub.startSec) ? sub.startSec : 0),
+        end: isFiniteNum(sub.end) ? sub.end : (isFiniteNum(sub.endSec) ? sub.endSec : 0),
+        text: typeof sub.text === 'string' ? sub.text : '',
+      }));
+    } else if (cinemaActive && typeof scene.caption === 'string' && scene.caption.trim() !== '') {
+      const dur = isFiniteNum(scene.duration) && scene.duration > 0 ? scene.duration : DEFAULT_SCENE_DURATION;
+      entries = [{ start: 0, end: dur, text: scene.caption }];
+    }
+
+    let prevEnd = null;
+    entries.forEach((entry, subIdx) => {
+      count += 1;
+      const visible = stripSubtitleMarkup(entry.text);
+      const emMatches = visible.match(SUBTITLE_EMDASH_RE);
+      if (emMatches) emDashCount += emMatches.length;
+
+      const lines = visible.split(/\r?\n/);
+      let cueChars = 0;
+      lines.forEach((line, lineIdx) => {
+        const lineChars = countEffectiveSubtitleChars(line);
+        cueChars += lineChars;
+        if (lineChars > maxLineChars) {
+          const lineTag = lines.length > 1 ? ` line ${lineIdx + 1}` : '';
+          warnings.push(
+            `[subtitle-length] scene "${sceneLabel}" subtitle #${subIdx + 1}${lineTag}: ${lineChars} chars exceeds ${isPortrait ? 'portrait' : 'landscape'} limit (${maxLineChars})`,
+          );
+        }
+      });
+
+      const dur = entry.end - entry.start;
+      if (dur > 0 && cueChars > 0) {
+        const cps = cueChars / dur;
+        if (cps > maxCharsPerSec) maxCharsPerSec = cps;
+        totalChars += cueChars;
+        totalDur += dur;
+        if (cps > 5.5) {
+          warnings.push(
+            `[subtitle-speed] scene "${sceneLabel}" subtitle #${subIdx + 1}: ${cps.toFixed(2)} chars/s exceeds 5.5 chars/s (${cueChars} chars in ${dur.toFixed(2)}s)`,
+          );
+        }
+      }
+
+      if (prevEnd !== null) {
+        const gap = entry.start - prevEnd;
+        if (gap < 0.2 - 1e-6) {
+          warnings.push(
+            `[subtitle-gap] scene "${sceneLabel}" subtitle #${subIdx + 1}: gap ${gap.toFixed(3)}s after previous subtitle is < 0.2s`,
+          );
+        }
+      }
+      prevEnd = entry.end;
+    });
+  });
+
+  if (emDashCount > 3) {
+    warnings.push(`[subtitle-emdash] film uses ${emDashCount} em-dashes (——/—), exceeding limit of 3`);
+  }
+
+  return {
+    warnings,
+    stats: {
+      count,
+      maxCharsPerSec: Math.round(maxCharsPerSec * 100) / 100,
+      avgCharsPerSec: totalDur > 0 ? Math.round((totalChars / totalDur) * 100) / 100 : 0,
+      emDashCount,
+      isPortrait,
+      maxLineChars,
+    },
+  };
 }

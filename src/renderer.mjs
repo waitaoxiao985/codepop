@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsPromises from 'node:fs/promises';
 import http from 'node:http';
@@ -8,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { loadStoryboardFile, normalizeStoryboard, reflowTimeline } from './schema.mjs';
 import { CdpBrowser, findBrowserExecutable } from './browser.mjs';
 import { checkAudioTools, prepareAudioBundle } from './audio/voiceover.mjs';
+import { buildContactSheet } from './audit.mjs';
 import { resolveAssetPath, resolveSafeFile, safeRemoveDir, sendFile } from './utils.mjs';
 import {
   RENDER_ENGINES, WEBCODECS_BUILTIN_SCENES, pickAvcCodec, resolveWebCodecsBitrate,
@@ -230,19 +232,346 @@ function formatSrtTimestamp(seconds) {
   return `${pad(h)}:${pad(m)}:${pad(s)},${pad(totalMs % 1000, 3)}`;
 }
 
+function stripCinemaMarkup(str) {
+  return String(str || '').replace(/\{!?([^}]*)\}/g, '$1');
+}
+
 export function formatSrt(plan) {
   const blocks = [];
   let cueIndex = 1;
   for (const scene of plan?.scenes || []) {
-    const rawText = [scene?.caption, scene?.voiceover].find((v) => typeof v === 'string' && v.trim());
-    if (!rawText) continue;
     const start = Number.isFinite(scene.start) ? scene.start : 0;
     const dur = Number.isFinite(scene.duration) && scene.duration > 0 ? scene.duration : 1;
     const end = Number.isFinite(scene.end) && scene.end > start ? scene.end : start + dur;
+    if (Array.isArray(scene?.subtitles) && scene.subtitles.length > 0) {
+      for (const sub of scene.subtitles) {
+        const zh = stripCinemaMarkup(sub?.text).trim();
+        const en = typeof sub?.en === 'string' ? sub.en.trim() : '';
+        const text = [zh, en].filter(Boolean).join('\n');
+        if (!text) continue;
+        const s0 = start + Math.max(0, Number(sub.start) || 0);
+        const s1 = start + Math.max(Number(sub.start) || 0, Number(sub.end) || dur);
+        blocks.push(`${cueIndex++}\n${formatSrtTimestamp(s0)} --> ${formatSrtTimestamp(s1)}\n${text}`);
+      }
+      continue;
+    }
+    const rawText = [scene?.caption, scene?.voiceover].find((v) => typeof v === 'string' && v.trim());
+    if (!rawText) continue;
     const text = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join('\n');
     blocks.push(`${cueIndex++}\n${formatSrtTimestamp(start)} --> ${formatSrtTimestamp(end)}\n${text}`);
   }
   return blocks.length > 0 ? `${blocks.join('\n\n')}\n` : '';
+}
+
+export function computeSheetTimestamps(sheet, totalDuration) {
+  const dur = Math.max(0.05, Number(totalDuration) || 0.05);
+  const maxTime = Math.max(0, dur - 0.001);
+  if (Array.isArray(sheet)) {
+    const list = sheet.map(Number).filter((v) => Number.isFinite(v) && v >= 0);
+    if (list.length === 0) throw new Error('sheet timestamps array must contain at least one non-negative number');
+    return list.map((v) => Math.round(Math.min(v, maxTime) * 1000) / 1000);
+  }
+  const n = Math.round(Number(sheet));
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`Invalid sheet value "${sheet}": expected a positive integer or array of timestamps`);
+  const count = Math.min(64, n);
+  return Array.from({ length: count }, (_, i) => {
+    const t = Math.min(maxTime, ((i + 0.5) / count) * dur);
+    return Math.round(t * 1000) / 1000;
+  });
+}
+
+export function computeMotionTimestamps(motion, totalDuration) {
+  const dur = Math.max(0.05, Number(totalDuration) || 0.05);
+  const maxTime = Math.max(0, dur - 0.001);
+  let start, end, frames = 12;
+  if (Array.isArray(motion) && motion.length >= 2) {
+    start = Number(motion[0]);
+    end = Number(motion[1]);
+    if (motion[2] !== undefined) frames = Number(motion[2]);
+  } else if (motion && typeof motion === 'object') {
+    start = Number(motion.start);
+    end = Number(motion.end);
+    if (motion.frames !== undefined) frames = Number(motion.frames);
+  } else {
+    throw new Error('Invalid motion value: expected [t0, t1] or { start, end, frames? }');
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) {
+    throw new Error(`Invalid motion range [${start}, ${end}]: expected 0 <= start <= end`);
+  }
+  const count = Math.max(2, Math.min(48, Math.round(Number.isFinite(frames) && frames > 0 ? frames : 12)));
+  const s = Math.min(maxTime, Math.max(0, start));
+  const e = Math.min(maxTime, Math.max(s, end));
+  return Array.from({ length: count }, (_, i) => {
+    const t = s + (i / (count - 1)) * (e - s);
+    return Math.round(t * 1000) / 1000;
+  });
+}
+
+function createMulberry32(seed) {
+  let a = (seed >>> 0) || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Deterministic Fisher-Yates shuffle driven by a fixed 32-bit seed.
+ */
+export function seededShuffle(items, seed = 0xC0DE0001) {
+  const arr = Array.from(items || []);
+  const rand = createMulberry32(seed);
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+/**
+ * Pick 6-8 deterministic timestamps covering opening, transitions (cuts), middle, and end.
+ */
+export function computeDeterminismTimestamps(plan, count = 8) {
+  const dur = Math.max(0.05, Number(plan?.totalDuration) || 0.05);
+  const fps = Math.max(1, Number(plan?.meta?.fps) || 30);
+  const maxTime = Math.max(0, dur - 0.001);
+  const targetCount = Math.max(2, Math.min(8, Math.round(Number(count) || 8)));
+  const quantize = (sec) => {
+    const clamped = Math.max(0, Math.min(maxTime, sec));
+    const snapped = Math.round(clamped * fps) / fps;
+    return Math.round(Math.min(maxTime, Math.max(0, snapped)) * 1000) / 1000;
+  };
+
+  const candidates = [];
+  const pushUnique = (sec) => {
+    const q = quantize(sec);
+    if (!candidates.some((v) => Math.abs(v - q) < 0.015)) candidates.push(q);
+  };
+
+  // Start & end anchors
+  pushUnique(0);
+  pushUnique(Math.min(maxTime, Math.max(0.15, Math.min(0.6, dur * 0.08))));
+  pushUnique(Math.max(0, maxTime - Math.min(0.25, dur * 0.05)));
+
+  // Scene transitions (cuts) — prioritize points right inside transitions
+  const rawCuts = Array.isArray(plan?.cuts) && plan.cuts.length > 0
+    ? plan.cuts
+    : Array.isArray(plan?.scenes)
+      ? plan.scenes.slice(1).map((s) => Number(s.start)).filter(Number.isFinite)
+      : [];
+  const maxCutSamples = Math.min(3, Math.max(1, targetCount - 4));
+  if (rawCuts.length > 0) {
+    for (let k = 0; k < maxCutSamples; k++) {
+      const cutIdx = Math.min(rawCuts.length - 1, Math.floor(((k + 0.5) * rawCuts.length) / maxCutSamples));
+      const cut = rawCuts[cutIdx];
+      pushUnique(Math.min(maxTime, cut + 0.12));
+    }
+  }
+
+  // Fill remaining slots evenly across the timeline
+  for (let slots = targetCount; candidates.length < targetCount && slots <= targetCount + 6; slots++) {
+    for (let i = 1; i < slots && candidates.length < targetCount; i++) {
+      pushUnique((i / slots) * dur);
+    }
+  }
+
+  return candidates.slice(0, targetCount).sort((a, b) => a - b);
+}
+
+/**
+ * Out-of-order byte-level determinism verifier (`--det`).
+ * Seeks 6-8 timestamps in two distinct seeded random orders (Pass A and Pass B)
+ * through the active rendering pipeline (WebCodecs or CDP), hashing each PNG frame with SHA-256.
+ * Throws with detailed diff timestamps on any mismatch; prints `[det] PASS` when all match.
+ */
+export async function verifyDeterminism(scriptPathOrOpts, maybeOpts = {}) {
+  const opts = typeof scriptPathOrOpts === 'string'
+    ? { ...(maybeOpts || {}), storyboardPath: scriptPathOrOpts }
+    : (scriptPathOrOpts || {});
+  const {
+    storyboardPath, rawStoryboard, plan: prebuiltPlan = null,
+    beatEnergy: prebuiltBeatEnergy = null, bpm: prebuiltBpm = null,
+    baseDir, aspect, fps, theme, style, bgm,
+    enableVo = false, engine = 'auto', browserGpu = 'auto',
+    sampleCount = 8, seedA = 0xC0DE0001, seedB = 0xC0DE0002,
+    onProgress, silent = false, throwOnMismatch = true,
+  } = opts;
+
+  if (!prebuiltPlan && !rawStoryboard && !storyboardPath) {
+    throw new Error('verifyDeterminism requires a scriptPath, storyboardPath, rawStoryboard, or plan');
+  }
+
+  let tempDir = null;
+  let staticServer = null;
+  let browser = null;
+  let page = null;
+
+  try {
+    let finalPlan = prebuiltPlan;
+    let beatEnergy = Array.isArray(prebuiltBeatEnergy) ? prebuiltBeatEnergy : null;
+    let bpm = Number.isFinite(Number(prebuiltBpm)) ? Number(prebuiltBpm) : null;
+
+    if (!finalPlan) {
+      const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
+      const plan = rawStoryboard
+        ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm })
+        : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm });
+      tempDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-det-'));
+      const audioBundle = await prepareAudioBundle(plan, { outDir: tempDir, enableVo, reflowTimeline, exportSfxOnly: false });
+      finalPlan = audioBundle?.plan || plan;
+      beatEnergy = Array.isArray(audioBundle?.beatEnergy) ? audioBundle.beatEnergy : [];
+      bpm = audioBundle?.bpm || finalPlan?.meta?.bpm || 128;
+    } else {
+      beatEnergy = beatEnergy || [];
+      bpm = bpm || finalPlan?.meta?.bpm || 128;
+    }
+
+    const { width, height } = finalPlan.meta;
+    const engineDecision = resolveRenderEngine(engine, finalPlan);
+    const useWcPage = engineDecision.engine === 'webcodecs';
+    const timestamps = computeDeterminismTimestamps(finalPlan, sampleCount);
+    const indices = timestamps.map((_, i) => i);
+    const orderA = seededShuffle(indices, seedA);
+    let orderB = seededShuffle(indices, seedB);
+    if (indices.length >= 2) {
+      const sameOrder = orderA.every((v, i) => v === orderB[i]);
+      if (sameOrder) orderB = [...orderA].reverse();
+      if (orderB[0] === orderA[orderA.length - 1]) {
+        orderB = [...orderB.slice(1), orderB[0]];
+      }
+    }
+
+    onProgress?.({ phase: 'det', message: `Verifying determinism across ${timestamps.length} timestamps (${useWcPage ? 'webcodecs' : 'cdp'})...` });
+    const detBrowserGpu = browserGpu === 'hardware' ? 'hardware' : 'software';
+    staticServer = await startStaticServer({ webDir: WEB_DIR, baseDir: finalPlan.baseDir });
+    browser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width, height, browserGpu: detBrowserGpu });
+    page = await browser.createPage({ width, height, deviceScaleFactor: 1 });
+
+    const initPayloadJson = JSON.stringify({
+      plan: finalPlan, beatEnergy, bpm, assetBaseUrl: '/assets/', overrideStyle: style || null,
+    });
+
+    let usedEngine = 'cdp';
+    if (useWcPage) {
+      await page.goto(`${staticServer.baseUrl}/webcodecs-player.html`);
+      const wcRes = await page.evaluate(`(async () => {
+        if (typeof window.__CODEPOP_WC_INIT__ !== 'function' || typeof window.__CODEPOP_SEEK__ !== 'function') {
+          return { ok: false, error: 'webcodecs-player.html missing __CODEPOP_WC_INIT__ or __CODEPOP_SEEK__' };
+        }
+        return await window.__CODEPOP_WC_INIT__(${initPayloadJson});
+      })()`);
+      if (wcRes?.ok) {
+        usedEngine = 'webcodecs';
+      } else if (engine === 'webcodecs') {
+        throw new Error(`WebCodecs determinism init failed: ${wcRes?.error || 'unknown error'}`);
+      }
+    }
+
+    if (usedEngine !== 'webcodecs') {
+      await page.goto(`${staticServer.baseUrl}/player.html`);
+      const initResult = await page.evaluate(`(async () => {
+        if (typeof window.__CODEPOP_INIT__ !== 'function') throw new Error('player.html did not expose window.__CODEPOP_INIT__');
+        return await window.__CODEPOP_INIT__(${initPayloadJson});
+      })()`);
+      if (initResult && initResult.ok === false) {
+        throw new Error(`Player initialization failed: ${initResult.error || 'unknown error'}`);
+      }
+    }
+
+    const captureHash = async (t) => {
+      await page.evaluate(`(async () => {
+        await window.__CODEPOP_SEEK__(${t});
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
+      const pngBuf = await page.screenshot({ format: 'png', optimizeForSpeed: false });
+      return crypto.createHash('sha256').update(pngBuf).digest('hex');
+    };
+
+    const hashesA = new Array(timestamps.length);
+    const hashesB = new Array(timestamps.length);
+    const totalSteps = timestamps.length * 2;
+    let step = 0;
+
+    for (const idx of orderA) {
+      hashesA[idx] = await captureHash(timestamps[idx]);
+      step += 1;
+      onProgress?.({ phase: 'det', frame: step, totalFrames: totalSteps, percent: Math.round((step / totalSteps) * 100), message: 'Pass A' });
+    }
+    for (const idx of orderB) {
+      hashesB[idx] = await captureHash(timestamps[idx]);
+      step += 1;
+      onProgress?.({ phase: 'det', frame: step, totalFrames: totalSteps, percent: Math.round((step / totalSteps) * 100), message: 'Pass B' });
+    }
+
+    const frames = timestamps.map((time, idx) => ({
+      index: idx,
+      time,
+      passAOrder: orderA.indexOf(idx),
+      passBOrder: orderB.indexOf(idx),
+      hashA: hashesA[idx],
+      hashB: hashesB[idx],
+      match: hashesA[idx] === hashesB[idx],
+    }));
+    const diffs = frames.filter((f) => !f.match);
+    const matched = frames.length - diffs.length;
+    const report = {
+      ok: diffs.length === 0,
+      engine: usedEngine,
+      width,
+      height,
+      total: frames.length,
+      matched,
+      timestamps,
+      orderA: orderA.map((i) => timestamps[i]),
+      orderB: orderB.map((i) => timestamps[i]),
+      diffs,
+      frames,
+    };
+
+    if (diffs.length > 0) {
+      const diffSummary = diffs
+        .map((d) => `t=${d.time.toFixed(3)}s (A#${d.passAOrder}:${d.hashA.slice(0, 12)} != B#${d.passBOrder}:${d.hashB.slice(0, 12)})`)
+        .join(', ');
+      const message = `[det] FAIL (${matched}/${frames.length} frames matched; ${diffs.length} non-deterministic): ${diffSummary}`;
+      if (throwOnMismatch) {
+        const err = new Error(message);
+        err.detReport = report;
+        throw err;
+      }
+      return report;
+    }
+
+    const passLine = `[det] PASS (${frames.length}/${frames.length} frames byte-identical)`;
+    if (!silent) console.log(passLine);
+    onProgress?.({ phase: 'det', message: `PASS (${frames.length}/${frames.length} frames byte-identical)` });
+    return report;
+  } finally {
+    await page?.close().catch(() => {});
+    await browser?.close().catch(() => {});
+    await staticServer?.close().catch(() => {});
+    if (tempDir) await safeRemoveDir(tempDir, 6, 150);
+  }
+}
+
+async function muxSfxOnlyMp4({ ffmpegBin, mp4Path, sfxOnlyWavPath, outPath, audioBitrate = '192k' }) {
+  const absOut = path.resolve(outPath);
+  await fsPromises.mkdir(path.dirname(absOut), { recursive: true });
+  await runCommandProcess(ffmpegBin, [
+    '-y', '-loglevel', 'error',
+    '-i', mp4Path,
+    '-i', sfxOnlyWavPath,
+    '-map', '0:v:0', '-map', '1:a:0',
+    '-c:v', 'copy',
+    '-c:a', 'aac', '-b:a', audioBitrate, '-ar', '48000',
+    '-shortest',
+    '-movflags', '+faststart',
+    absOut,
+  ]);
+  return absOut;
 }
 
 function buildHighlightSegments(plan) {
@@ -454,7 +783,8 @@ export async function renderVideo({
   storyboardPath, rawStoryboard, baseDir, outPath, aspect, fps, theme, style, bgm,
   enableVo = true, concurrency = 'auto', format = 'jpeg', quality = 90,
   gifPath = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
-  srtPath = null, stills = [], onProgress, supersample = 1.25,
+  srtPath = null, stills = [], sheet = null, motion = null, sfxOnlyOut = null,
+  onProgress, supersample = 1.25, verifyDet = false,
   qualityPreset = 'standard', gpuEncoder = false, browserGpu = 'auto', engine = 'auto',
 } = {}) {
   if (!rawStoryboard && !storyboardPath) throw new Error('renderVideo requires either storyboardPath or rawStoryboard');
@@ -462,6 +792,11 @@ export async function renderVideo({
   const plan = rawStoryboard
     ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm })
     : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm });
+
+  const isSheetMode = sheet !== null && sheet !== undefined && sheet !== false;
+  const isMotionMode = !isSheetMode && motion !== null && motion !== undefined && motion !== false;
+  const isStillsMode = !isSheetMode && !isMotionMode && Array.isArray(stills) && stills.length > 0;
+  const isAnyCaptureMode = isSheetMode || isMotionMode || isStillsMode;
 
   const tempDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-render-'));
   let staticServer = null;
@@ -471,9 +806,12 @@ export async function renderVideo({
 
   try {
     onProgress?.({ phase: 'audio', message: enableVo ? 'Synthesizing voiceover, BGM & beat energy...' : 'Synthesizing BGM & beat energy...' });
-    const audioBundle = await prepareAudioBundle(plan, { outDir: tempDir, enableVo, reflowTimeline });
+    const audioBundle = await prepareAudioBundle(plan, {
+      outDir: tempDir, enableVo, reflowTimeline, exportSfxOnly: Boolean(sfxOnlyOut && !isAnyCaptureMode),
+    });
     const finalPlan = audioBundle?.plan || plan;
     const wavPath = audioBundle?.wavPath || null;
+    const sfxOnlyWavPath = audioBundle?.sfxOnlyWavPath || null;
     const beatEnergy = Array.isArray(audioBundle?.beatEnergy) ? audioBundle.beatEnergy : [];
     const bpm = audioBundle?.bpm || finalPlan?.meta?.bpm || 128;
     const voSummary = audioBundle?.voSummary ?? null;
@@ -500,13 +838,28 @@ export async function renderVideo({
 
     const { width, height, fps: finalFps } = finalPlan.meta;
     const totalFrames = Math.max(1, Math.ceil(finalPlan.totalDuration * finalFps));
-    const isStillsMode = Array.isArray(stills) && stills.length > 0;
-    const engineDecision = isStillsMode
-      ? { engine: 'cdp', requested: engine, reason: 'stills capture uses CDP' }
+    const captureTimestamps = isSheetMode
+      ? computeSheetTimestamps(sheet, finalPlan.totalDuration)
+      : isMotionMode
+        ? computeMotionTimestamps(motion, finalPlan.totalDuration)
+        : isStillsMode
+          ? stills
+          : [];
+    const engineDecision = isAnyCaptureMode
+      ? { engine: 'cdp', requested: engine, reason: 'stills/sheet/motion capture uses CDP' }
       : resolveRenderEngine(engine, finalPlan);
 
+    let detResult = null;
+    if (verifyDet) {
+      const detOpts = typeof verifyDet === 'object' && verifyDet !== null ? verifyDet : {};
+      detResult = await verifyDeterminism({
+        plan: finalPlan, beatEnergy, bpm, style, engine, browserGpu, onProgress,
+        ...detOpts,
+      });
+    }
+
     // Fast path: WebCodecs in-page H.264 Annex-B encoder + zero-reencode ffmpeg mux
-    if (!isStillsMode && engineDecision.engine === 'webcodecs') {
+    if (!isAnyCaptureMode && engineDecision.engine === 'webcodecs') {
       const absOutPath = path.resolve(outPath || path.join('output', 'codepop.mp4'));
       await fsPromises.mkdir(path.dirname(absOutPath), { recursive: true });
       const h264Path = path.join(tempDir, 'video.h264');
@@ -572,6 +925,14 @@ export async function renderVideo({
           audioBitrate: qualitySetting.audioBitrate, audioFilter,
         });
 
+        let finalSfxOnlyPath = null;
+        if (sfxOnlyOut && sfxOnlyWavPath && fs.existsSync(sfxOnlyWavPath)) {
+          onProgress?.({ phase: 'mux', message: 'Muxing SFX-only MP4 (-c:v copy)...' });
+          finalSfxOnlyPath = await muxSfxOnlyMp4({
+            ffmpegBin, mp4Path: absOutPath, sfxOnlyWavPath, outPath: sfxOnlyOut, audioBitrate: qualitySetting.audioBitrate,
+          });
+        }
+
         let finalGifPath = null;
         if (gifPath) {
           onProgress?.({ phase: 'gif', message: gifFull ? 'Generating full 2-pass palette GIF...' : 'Generating compact highlight GIF...' });
@@ -584,6 +945,7 @@ export async function renderVideo({
         return {
           srtPath: finalSrtPath, duration: finalPlan.totalDuration, width, height, fps: finalFps, voSummary,
           captureWidth: width, captureHeight: height, outPath: absOutPath, gifPath: finalGifPath,
+          sfxOnlyPath: finalSfxOnlyPath, determinism: detResult,
           frames: totalFrames, sizeBytes: stat.size,
           engine: 'webcodecs', codec: wcStats.codec, encodeFps: wcStats.encodeFps,
         };
@@ -598,11 +960,11 @@ export async function renderVideo({
       }
     }
 
-    const ss = isStillsMode ? 1 : Math.min(2, Math.max(1, Number(supersample) || 1));
+    const ss = isAnyCaptureMode ? 1 : Math.min(2, Math.max(1, Number(supersample) || 1));
     const captureWidth = Math.round(width * ss);
     const captureHeight = Math.round(height * ss);
     const requestedWorkers = resolveConcurrency(concurrency);
-    const workerCount = Math.min(requestedWorkers, isStillsMode ? stills.length : totalFrames);
+    const workerCount = Math.min(requestedWorkers, isAnyCaptureMode ? captureTimestamps.length : totalFrames);
 
     staticServer = await startStaticServer({ webDir: WEB_DIR, baseDir: finalPlan.baseDir });
     const browserCount = Math.min(workerCount, MAX_BROWSER_INSTANCES);
@@ -618,26 +980,74 @@ export async function renderVideo({
     for (const entry of launched) browsers.push(entry.value);
 
     const initPayloadJson = JSON.stringify({ plan: finalPlan, beatEnergy, bpm, assetBaseUrl: '/assets/', overrideStyle: style || null });
+    const useWcCanvasPage = isAnyCaptureMode
+      && engine !== 'cdp'
+      && inspectWebCodecsEligibility(finalPlan).eligible
+      && Boolean(finalPlan?.meta?.cinema || engine === 'webcodecs');
     const initExpr = `(async () => {
       if (typeof window.__CODEPOP_INIT__ !== 'function') throw new Error('player.html did not expose window.__CODEPOP_INIT__');
       return await window.__CODEPOP_INIT__(${initPayloadJson});
+    })()`;
+    const wcInitExpr = `(async () => {
+      if (typeof window.__CODEPOP_WC_INIT__ !== 'function' || typeof window.__CODEPOP_SEEK__ !== 'function') {
+        return { ok: false, fallback: true };
+      }
+      return await window.__CODEPOP_WC_INIT__(${initPayloadJson});
     })()`;
 
     const createdPages = await Promise.all(Array.from({ length: workerCount }, async (_, index) => {
       const page = await browsers[index % browserCount].createPage({ width, height, deviceScaleFactor: ss });
       pages.push(page);
+      if (useWcCanvasPage) {
+        await page.goto(`${staticServer.baseUrl}/webcodecs-player.html`);
+        const wcRes = await page.evaluate(wcInitExpr);
+        if (wcRes?.ok) return page;
+      }
       await page.goto(`${staticServer.baseUrl}/player.html`);
       const initResult = await page.evaluate(initExpr);
       if (initResult && initResult.ok === false) throw new Error(`Player initialization failed: ${initResult.error || 'unknown error'}`);
       return page;
     }));
 
-    const baseResult = { srtPath: finalSrtPath, duration: finalPlan.totalDuration, width, height, fps: finalFps, voSummary, captureWidth, captureHeight };
+    const baseResult = { srtPath: finalSrtPath, duration: finalPlan.totalDuration, width, height, fps: finalFps, voSummary, captureWidth, captureHeight, determinism: detResult };
+    if (isSheetMode || isMotionMode) {
+      const modeName = isMotionMode ? 'motion' : 'sheet';
+      const framesDir = path.join(tempDir, `${modeName}-frames`);
+      const { writtenFiles } = await renderStills({
+        createdPages, stills: captureTimestamps, outPath: framesDir, totalDuration: finalPlan.totalDuration, onProgress,
+      });
+      const defaultFileName = isMotionMode ? 'motion.png' : 'sheet.png';
+      let targetOut = outPath ? path.resolve(outPath) : path.resolve('output', defaultFileName);
+      if (!/\.(png|jpe?g|webp)$/i.test(targetOut)) targetOut = path.join(targetOut, defaultFileName);
+      const ffmpegBin = (await checkAudioTools())?.ffmpeg || 'ffmpeg';
+      onProgress?.({ phase: modeName, message: `Stitching ${writtenFiles.length} frames into ${modeName} PNG...` });
+      const sheetInfo = await buildContactSheet({
+        imagePaths: writtenFiles,
+        outPath: targetOut,
+        ffmpegBin,
+        cols: isMotionMode ? 4 : Math.min(4, writtenFiles.length),
+        tileWidth: width < height ? 320 : 480,
+      });
+      const stat = await fsPromises.stat(sheetInfo.outPath);
+      return {
+        ...baseResult,
+        outPath: sheetInfo.outPath,
+        [isMotionMode ? 'motionPath' : 'sheetPath']: sheetInfo.outPath,
+        timestamps: captureTimestamps,
+        cols: sheetInfo.cols,
+        rows: sheetInfo.rows,
+        gifPath: null,
+        sfxOnlyPath: null,
+        frames: writtenFiles.length,
+        sizeBytes: stat.size,
+        mode: modeName,
+      };
+    }
     if (isStillsMode) {
       const { stillsDir, writtenFiles, totalBytes } = await renderStills({
-        createdPages, stills, outPath, totalDuration: finalPlan.totalDuration, onProgress,
+        createdPages, stills: captureTimestamps, outPath, totalDuration: finalPlan.totalDuration, onProgress,
       });
-      return { ...baseResult, outPath: stillsDir, stills: writtenFiles, gifPath: null, frames: writtenFiles.length, sizeBytes: totalBytes };
+      return { ...baseResult, outPath: stillsDir, stills: writtenFiles, gifPath: null, sfxOnlyPath: null, frames: writtenFiles.length, sizeBytes: totalBytes };
     }
 
     const absOutPath = path.resolve(outPath || path.join('output', 'codepop.mp4'));
@@ -648,6 +1058,15 @@ export async function renderVideo({
       width, height, captureWidth, captureHeight, encoder: videoEncoder, qualityPreset,
     });
 
+    let finalSfxOnlyPath = null;
+    if (sfxOnlyOut && sfxOnlyWavPath && fs.existsSync(sfxOnlyWavPath)) {
+      onProgress?.({ phase: 'mux', message: 'Muxing SFX-only MP4 (-c:v copy)...' });
+      const qualitySetting = resolveQualityPreset(qualityPreset);
+      finalSfxOnlyPath = await muxSfxOnlyMp4({
+        ffmpegBin, mp4Path: absOutPath, sfxOnlyWavPath, outPath: sfxOnlyOut, audioBitrate: qualitySetting.audioBitrate,
+      });
+    }
+
     let finalGifPath = null;
     if (gifPath) {
       onProgress?.({ phase: 'gif', message: gifFull ? 'Generating full 2-pass palette GIF...' : 'Generating compact highlight GIF...' });
@@ -657,7 +1076,7 @@ export async function renderVideo({
       });
     }
     const stat = await fsPromises.stat(absOutPath);
-    return { ...baseResult, outPath: absOutPath, gifPath: finalGifPath, frames: totalFrames, sizeBytes: stat.size, engine: 'cdp' };
+    return { ...baseResult, outPath: absOutPath, gifPath: finalGifPath, sfxOnlyPath: finalSfxOnlyPath, frames: totalFrames, sizeBytes: stat.size, engine: 'cdp' };
   } finally {
     await Promise.allSettled(pages.map((p) => p.close()));
     await Promise.allSettled(browsers.map((instance) => instance.close()));

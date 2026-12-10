@@ -36,12 +36,46 @@ function readRequestBody(req, maxBytes = 2 * 1024 * 1024) {
   });
 }
 
-function computeAudioSignature(plan) {
+export function computeAudioSignature(plan, baseDir = null) {
+  const meta = plan?.meta || {};
+  let bgmFileStamp = null;
+  if (typeof meta.bgmFile === 'string' && meta.bgmFile.trim()) {
+    const dir = baseDir || plan?.baseDir;
+    const resolved = path.isAbsolute(meta.bgmFile)
+      ? meta.bgmFile
+      : (dir ? resolveAssetPath(dir, meta.bgmFile.trim()) : null);
+    if (resolved) {
+      try {
+        const st = fs.statSync(resolved);
+        bgmFileStamp = `${st.mtimeMs}:${st.size}`;
+      } catch {}
+    }
+  }
   return JSON.stringify({
-    bgm: plan?.meta?.bgm, bpm: plan?.meta?.bpm, voice: plan?.meta?.voice, voiceRate: plan?.meta?.voiceRate,
-    totalDuration: plan?.totalDuration, cuts: plan?.cuts,
+    bgm: meta.bgm,
+    bgmFile: meta.bgmFile,
+    bgmFileStamp,
+    bgmOffset: meta.bgmOffset,
+    bgmGain: meta.bgmGain,
+    bpm: meta.bpm,
+    beatOffset: meta.beatOffset,
+    musicKey: meta.musicKey,
+    pace: meta.pace,
+    cutOnBeat: meta.cutOnBeat,
+    snapSubtitlesToBeat: meta.snapSubtitlesToBeat,
+    voice: meta.voice,
+    voiceRate: meta.voiceRate,
+    totalDuration: plan?.totalDuration,
+    cuts: plan?.cuts,
     scenes: (plan?.scenes || []).map((s) => ({
-      id: s.id, type: s.type, duration: s.duration, transition: s.transition, sfx: s.sfx, voiceover: s.voiceover,
+      id: s.id,
+      type: s.type,
+      start: s.start,
+      duration: s.duration,
+      transition: s.transition,
+      sfx: s.sfx,
+      hush: s.hush,
+      voiceover: s.voiceover,
     })),
   });
 }
@@ -161,7 +195,7 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
     if (!hasOverrides && cachedPlan && cachedStamp === stamp) return { plan: cachedAudio?.plan || cachedPlan, stamp };
     const freshPlan = await loadStoryboardFile(absStoryboardPath, overrides);
     if (!hasOverrides) {
-      const nextSig = computeAudioSignature(freshPlan);
+      const nextSig = computeAudioSignature(freshPlan, path.dirname(absStoryboardPath));
       if (cachedStamp !== stamp || (cachedAudio && cachedAudio.audioSig !== nextSig)) cachedAudio = audioBuildPromise = null;
       cachedStamp = stamp;
       cachedPlan = freshPlan;
@@ -172,7 +206,7 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
 
   async function ensureAudio() {
     const { plan, stamp } = await loadCurrentPlan();
-    const audioSig = computeAudioSignature(plan);
+    const audioSig = computeAudioSignature(plan, path.dirname(absStoryboardPath));
     if (cachedAudio?.stamp === stamp && cachedAudio?.audioSig === audioSig) return cachedAudio;
     if (audioBuildPromise) {
       const inFlight = await audioBuildPromise;

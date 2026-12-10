@@ -7,6 +7,13 @@ import {
 } from './spring.mjs';
 import { getSafeFrame, tokenizeKineticText, isHighlightToken, stripEmphasis, alphaColor } from './scene-kit.mjs';
 import { computeMontageSchedule, pickMontageSlice } from './rhythm.mjs';
+import {
+  CINEMA_CAPTION_STYLES,
+  resolveCinemaConfig,
+  drawCinemaBackdrop,
+  drawCinemaSubtitles,
+  drawChapterTagCinema,
+} from './cinema-look.mjs';
 
 function roundRectPath(g, x, y, w, h, r) {
   const rad = Math.max(0, Math.min(r, Math.min(w, h) * 0.5));
@@ -53,7 +60,13 @@ function wrapTextLines(g, text, maxW) {
   return lines.length ? lines : [''];
 }
 
-export function drawCanvasBg(g, { timeSec, beat, theme, styleConfig: sc, width: W, height: H, u }) {
+export function drawCanvasBg(g, { timeSec, beat, theme, styleConfig: sc, width: W, height: H, u, cinema }) {
+  const cinemaCfg = resolveCinemaConfig(cinema);
+  if (cinemaCfg) {
+    drawCinemaBackdrop(g, W, H, timeSec, cinemaCfg);
+    return;
+  }
+
   const pattern = sc.bgPattern || 'grid';
   const bgGrad = g.createLinearGradient(0, 0, W * 0.4, H);
   bgGrad.addColorStop(0, theme.bgAlt || theme.bg);
@@ -425,9 +438,14 @@ export function drawCanvasCaptionsAndHud(g, {
 }) {
   const u = safe.u;
   const meta = plan?.meta || {};
+  const cinemaCfg = resolveCinemaConfig(meta.cinema);
+  const rawCapStyle = typeof meta.captionStyle === 'string' ? meta.captionStyle.trim().toLowerCase() : '';
+  const cinemaCapStyle = CINEMA_CAPTION_STYLES.includes(rawCapStyle)
+    ? rawCapStyle
+    : (cinemaCfg && !rawCapStyle ? cinemaCfg.world.defaultCaptionStyle : null);
 
-  // Bottom beat waveform bars
-  if (meta.showWaveform !== false) {
+  // Bottom beat waveform bars (hidden by default in cinema mode unless explicitly enabled)
+  if (meta.showWaveform !== false && !(cinemaCfg && meta.showWaveform === undefined)) {
     const barCount = safe.isPortrait ? 28 : 40;
     const waveW = safe.width;
     const step = waveW / barCount;
@@ -442,9 +460,32 @@ export function drawCanvasCaptionsAndHud(g, {
     g.globalAlpha = 1;
   }
 
-  // Caption pill
+  // Timed cinema subtitles (voiceless narration) or scene-level caption
   const rawText = String(scene.caption || '').trim();
-  if (meta.showCaptions !== false && rawText) {
+  const hasTimedSubtitles = Array.isArray(scene.subtitles) && scene.subtitles.length > 0;
+  const subtitleOpts = {
+    width: W,
+    height: H,
+    world: cinemaCfg?.world || null,
+    isLight: cinemaCfg?.isLight,
+  };
+  if (meta.showCaptions !== false && hasTimedSubtitles) {
+    drawCinemaSubtitles(
+      g,
+      lt,
+      scene.subtitles,
+      cinemaCapStyle || cinemaCfg?.world?.defaultCaptionStyle || 'cinema-serif',
+      subtitleOpts,
+    );
+  } else if (meta.showCaptions !== false && rawText && cinemaCapStyle) {
+    drawCinemaSubtitles(
+      g,
+      lt,
+      [{ start: 0, end: duration, text: rawText, en: scene.captionEn || scene.props?.captionEn || '' }],
+      cinemaCapStyle,
+      subtitleOpts,
+    );
+  } else if (meta.showCaptions !== false && rawText) {
     const enterP = spring(lt, { stiffness: 300, damping: 18, delay: 0.04 });
     const fontSize = Math.round((safe.isPortrait ? 31 : 28) * u);
     g.save();
@@ -475,8 +516,8 @@ export function drawCanvasCaptionsAndHud(g, {
     g.restore();
   }
 
-  // Top progress bar & brand chip
-  if (meta.showProgress !== false) {
+  // Top progress bar & brand chip (hidden by default in cinema mode unless explicitly enabled)
+  if (meta.showProgress !== false && !(cinemaCfg && meta.showProgress === undefined)) {
     const barTop = Math.round((safe.isPortrait ? 20 : 18) * u);
     const sidePad = Math.round((safe.isPortrait ? 40 : 48) * u);
     const barW = W - sidePad * 2;
@@ -523,103 +564,316 @@ export function drawCanvasCaptionsAndHud(g, {
 
   // Optional chapter tag
   if (meta.chapterTag) {
-    const label = String(scene?.props?.kicker || scene.type || 'scene').toUpperCase();
-    const total = Math.max(1, (plan?.scenes || []).length);
-    const tagY = safe.captionTop - Math.round(12 * u);
+    if (cinemaCfg) {
+      drawChapterTagCinema(g, {
+        num: String(index + 1).padStart(2, '0'),
+        zh: scene?.props?.chapterZh || scene?.props?.kicker || '',
+        en: scene?.props?.chapterEn || String(scene.type || 'scene').toUpperCase(),
+        alpha: 1,
+        width: W,
+        height: H,
+        progress: clamp(lt / 0.85, 0, 1),
+        world: cinemaCfg.world,
+        isLight: cinemaCfg.isLight,
+      });
+    } else {
+      const label = String(scene?.props?.kicker || scene.type || 'scene').toUpperCase();
+      const total = Math.max(1, (plan?.scenes || []).length);
+      const tagY = safe.captionTop - Math.round(12 * u);
+      g.save();
+      g.font = `700 ${Math.round(14 * u)}px Consolas, ui-monospace, monospace`;
+      g.fillStyle = alphaColor(theme.muted || '#CBD5E1', 0.78);
+      g.textAlign = 'left';
+      g.textBaseline = 'alphabetic';
+      g.fillText(`${String(index + 1).padStart(2, '0')} · ${label}`, safe.captionLeft, tagY);
+      g.textAlign = 'right';
+      g.fillText(`STYLE ${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`, W - safe.captionRight, tagY);
+      g.restore();
+    }
+  }
+}
+
+function drawScaledCanvas(g, canvas, w, h, { scale = 1, dx = 0, dy = 0, alpha = 1, blurPx = 0 } = {}) {
+  if (!canvas || alpha <= 0.001) return;
+  g.save();
+  g.globalAlpha *= clamp(alpha, 0, 1);
+  if (blurPx > 0.4) g.filter = `blur(${blurPx.toFixed(1)}px)`;
+  if (dx !== 0 || dy !== 0 || Math.abs(scale - 1) > 1e-4) {
+    g.translate(w * 0.5 + dx, h * 0.5 + dy);
+    g.scale(scale, scale);
+    g.translate(-w * 0.5, -h * 0.5);
+  }
+  g.drawImage(canvas, 0, 0, w, h);
+  if (blurPx > 0.4) g.filter = 'none';
+  g.restore();
+}
+
+/**
+ * True cross-scene compositor supporting cinematic `'dissolve'` (crossfade + subtle breathing scale),
+ * `'zoom-through'` (outgoing zooms & fades while incoming emerges from center), plus all legacy
+ * transitions. Guarantees `overlayFn` and built-in flash/edge overlays execute strictly once per frame.
+ */
+export function compositeCrossTransition(
+  g,
+  prevCanvas,
+  currCanvas,
+  w,
+  h,
+  transition = 'dissolve',
+  progress = 1,
+  options = {},
+  overlayFn = null,
+) {
+  if (!g || !currCanvas) return;
+  const W = Math.max(1, Number(w) || Number(currCanvas.width) || 1920);
+  const H = Math.max(1, Number(h) || Number(currCanvas.height) || 1080);
+  const tr = String(transition || 'none').trim().toLowerCase();
+  const u = clamp(Number.isFinite(Number(progress)) ? Number(progress) : 1, 0, 1);
+  const opts = options && typeof options === 'object' ? options : {};
+  const theme = opts.theme || { accent: '#FF4F8B', accent2: '#38F2FF' };
+  const dir = String(opts.direction || 'left').trim().toLowerCase();
+  const blurOpt = Number.isFinite(Number(opts.blurPx)) ? Math.max(0, Number(opts.blurPx)) : null;
+  const scaleOpt = Number.isFinite(Number(opts.scale)) ? Number(opts.scale) : null;
+  const index = Number.isFinite(Number(opts.index)) ? Number(opts.index) : 1;
+  const durationSec = Number.isFinite(Number(opts.durationSec)) && Number(opts.durationSec) > 0
+    ? Number(opts.durationSec)
+    : ((tr === 'dissolve' || tr === 'zoom-through') ? 0.55 : 0.35);
+  const lt = Number.isFinite(Number(opts.lt)) ? Number(opts.lt) : u * durationSec;
+
+  const dirVec = dir === 'right' ? [-1, 0] : dir === 'up' ? [0, 1] : dir === 'down' ? [0, -1] : [1, 0];
+  let builtinOverlay = null;
+
+  if (tr === 'none' || u >= 0.999) {
+    drawScaledCanvas(g, currCanvas, W, H, { alpha: 1 });
+  } else if (tr === 'dissolve') {
+    const e = easeInOutCubic(u);
+    const breath = scaleOpt !== null ? clamp(scaleOpt - 1, -0.15, 0.25) : 0.024;
+    const midBlur = blurOpt !== null ? blurOpt * Math.sin(Math.PI * u) : 0;
+    if (prevCanvas) {
+      drawScaledCanvas(g, prevCanvas, W, H, {
+        scale: lerp(1, 1 + breath, e),
+        alpha: 1,
+        blurPx: midBlur,
+      });
+    }
+    drawScaledCanvas(g, currCanvas, W, H, {
+      scale: lerp(1 - breath * 0.7, 1, e),
+      alpha: e,
+      blurPx: midBlur * (1 - e),
+    });
+  } else if (tr === 'zoom-through') {
+    const eIn = easeInOutCubic(u);
+    const eOut = easeOutCubic(u);
+    const outScale = scaleOpt !== null && scaleOpt > 1 ? scaleOpt : 1.38;
+    const inStartScale = scaleOpt !== null && scaleOpt > 0 && scaleOpt < 1 ? scaleOpt : 0.84;
+    const outBlur = blurOpt !== null ? blurOpt * eIn : 6 * eIn;
+    if (prevCanvas) {
+      drawScaledCanvas(g, prevCanvas, W, H, {
+        scale: lerp(1, outScale, eIn),
+        alpha: 1 - smoothstep01(u * 1.15),
+        blurPx: outBlur,
+      });
+    }
+    const currAlpha = easeOutCubic(clamp((u - 0.08) / 0.92, 0, 1));
+    drawScaledCanvas(g, currCanvas, W, H, {
+      scale: lerp(inStartScale, 1, eOut),
+      alpha: prevCanvas ? currAlpha : Math.max(0.15, currAlpha),
+      blurPx: blurOpt !== null ? blurOpt * (1 - eOut) * 0.5 : 0,
+    });
+  } else if (tr === 'whip-pan') {
+    const e = easeOutCubic(u);
+    const blurPx = blurOpt !== null ? blurOpt * Math.sin(Math.PI * u) : 18 * Math.sin(Math.PI * u);
+    const spanX = dirVec[0] * W * 0.24;
+    const spanY = dirVec[1] * H * 0.24;
+    if (prevCanvas) {
+      drawScaledCanvas(g, prevCanvas, W, H, {
+        dx: lerp(0, -spanX, e),
+        dy: lerp(0, -spanY, e),
+        alpha: 1 - e,
+        blurPx,
+      });
+    }
+    drawScaledCanvas(g, currCanvas, W, H, {
+      dx: lerp(spanX, 0, e),
+      dy: lerp(spanY, 0, e),
+      alpha: prevCanvas ? clamp(0.3 + e * 0.7, 0, 1) : clamp(0.55 + e * 0.45, 0, 1),
+      blurPx,
+    });
+  } else if (tr === 'zoom-blur' || tr === 'blur-morph') {
+    const e = easeOutCubic(u);
+    const startSc = scaleOpt !== null ? scaleOpt : (tr === 'zoom-blur' ? 1.18 : 1.08);
+    const maxBlur = blurOpt !== null ? blurOpt : (tr === 'zoom-blur' ? 14 : 18);
+    if (prevCanvas) {
+      drawScaledCanvas(g, prevCanvas, W, H, {
+        scale: lerp(1, 0.96, e),
+        alpha: 1 - e,
+        blurPx: maxBlur * e * 0.7,
+      });
+    }
+    drawScaledCanvas(g, currCanvas, W, H, {
+      scale: lerp(startSc, 1, e),
+      alpha: prevCanvas ? e : clamp(0.25 + e * 0.75, 0, 1),
+      blurPx: lerp(maxBlur, 0, e),
+    });
+  } else if (tr === 'mask-wipe') {
+    const e = easeInOutCubic(u);
+    if (prevCanvas) drawScaledCanvas(g, prevCanvas, W, H, { alpha: 1 });
     g.save();
-    g.font = `700 ${Math.round(14 * u)}px Consolas, ui-monospace, monospace`;
-    g.fillStyle = alphaColor(theme.muted || '#CBD5E1', 0.78);
-    g.textAlign = 'left';
-    g.textBaseline = 'alphabetic';
-    g.fillText(`${String(index + 1).padStart(2, '0')} · ${label}`, safe.captionLeft, tagY);
-    g.textAlign = 'right';
-    g.fillText(`STYLE ${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`, W - safe.captionRight, tagY);
+    g.beginPath();
+    if (dir === 'right') g.rect(W * (1 - e), 0, W * e, H);
+    else if (dir === 'up') g.rect(0, H * (1 - e), W, H * e);
+    else if (dir === 'down') g.rect(0, 0, W, H * e);
+    else g.rect(0, 0, W * e, H);
+    g.clip();
+    g.drawImage(currCanvas, 0, 0, W, H);
+    g.restore();
+    builtinOverlay = () => {
+      g.fillStyle = alphaColor(theme.accent2 || '#38F2FF', (1 - u) * 0.85);
+      if (dir === 'right') g.fillRect(W * (1 - e) - 8, 0, 16, H);
+      else if (dir === 'up') g.fillRect(0, H * (1 - e) - 8, W, 16);
+      else if (dir === 'down') g.fillRect(0, H * e - 8, W, 16);
+      else g.fillRect(W * e - 8, 0, 16, H);
+    };
+  } else if (tr === 'iris-circle') {
+    const r = lerp(24, Math.hypot(W * 0.5, H * 0.5) + 4, easeOutCubic(u));
+    if (prevCanvas) drawScaledCanvas(g, prevCanvas, W, H, { alpha: 1 });
+    g.save();
+    g.beginPath();
+    g.arc(W * 0.5, H * 0.5, r, 0, Math.PI * 2);
+    g.clip();
+    g.drawImage(currCanvas, 0, 0, W, H);
+    g.restore();
+  } else if (tr === 'curtain-split') {
+    const e = easeInOutCubic(u);
+    drawScaledCanvas(g, currCanvas, W, H, { alpha: 1 });
+    if (prevCanvas) {
+      const shift = W * 0.5 * e;
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, Math.max(0, W * 0.5 - shift), H);
+      g.clip();
+      g.drawImage(prevCanvas, -shift, 0, W, H);
+      g.restore();
+
+      g.save();
+      g.beginPath();
+      g.rect(W * 0.5 + shift, 0, Math.max(0, W * 0.5 - shift), H);
+      g.clip();
+      g.drawImage(prevCanvas, shift, 0, W, H);
+      g.restore();
+    }
+  } else if (tr === 'flash' || tr === 'flash-burst') {
+    const sc = lerp(1.03, 1, easeOutCubic(u));
+    if (prevCanvas && u < 0.22) {
+      drawScaledCanvas(g, prevCanvas, W, H, { alpha: 1 });
+    } else {
+      drawScaledCanvas(g, currCanvas, W, H, { scale: sc, alpha: 1 });
+    }
+    builtinOverlay = () => {
+      const peak = u < 0.22 ? u / 0.22 : 1 - easeOutCubic((u - 0.22) / 0.78);
+      const op = clamp(peak * 0.95, 0, 0.95);
+      if (op > 0.01) {
+        g.fillStyle = `rgba(255,255,255,${op.toFixed(3)})`;
+        g.fillRect(0, 0, W, H);
+      }
+    };
+  } else if (tr === 'wipe-slide') {
+    const e = easeOutCubic(u);
+    const dx = dirVec[0] * W;
+    const dy = dirVec[1] * H;
+    if (prevCanvas) {
+      drawScaledCanvas(g, prevCanvas, W, H, {
+        dx: lerp(0, -dx * 0.25, e),
+        dy: lerp(0, -dy * 0.25, e),
+        alpha: 1 - e * 0.45,
+      });
+    }
+    drawScaledCanvas(g, currCanvas, W, H, {
+      dx: lerp(dx * 0.24, 0, e),
+      dy: lerp(dy * 0.24, 0, e),
+      alpha: prevCanvas ? clamp(u * 2.2, 0.2, 1) : clamp(u * 1.9, 0.15, 1),
+    });
+  } else if (tr === 'glitch') {
+    const dx = (seededRandom(Math.floor(lt * 60) + index * 31) - 0.5) * 34 * (1 - u);
+    const dy = (seededRandom(Math.floor(lt * 60) + index * 97 + 7) - 0.5) * 14 * (1 - u);
+    const active = prevCanvas && u < 0.32 ? prevCanvas : currCanvas;
+    drawScaledCanvas(g, active, W, H, { dx, dy, alpha: 1 });
+  } else if (tr === 'flash-drop') {
+    const sp = spring(lt, { stiffness: 420, damping: 16 });
+    const sc = lerp(1.12, 1, sp);
+    if (prevCanvas && u < 0.35) {
+      drawScaledCanvas(g, prevCanvas, W, H, { alpha: 1 - u / 0.35 });
+    }
+    drawScaledCanvas(g, currCanvas, W, H, {
+      scale: sc,
+      dy: lerp(-70, 0, sp),
+      alpha: 1,
+    });
+    builtinOverlay = () => {
+      const op = Math.pow(1 - u, 1.8) * 0.65;
+      if (op > 0.01) {
+        g.fillStyle = `rgba(255,255,255,${op.toFixed(3)})`;
+        g.fillRect(0, 0, W, H);
+      }
+    };
+  } else {
+    // pop-zoom default
+    const sp = spring(lt, { stiffness: 360, damping: 18 });
+    const sc = lerp(index === 0 ? 0.9 : 1.12, 1, sp);
+    if (prevCanvas) {
+      drawScaledCanvas(g, prevCanvas, W, H, {
+        scale: lerp(1, 0.96, easeOutCubic(u)),
+        alpha: 1 - easeOutCubic(u),
+      });
+    }
+    drawScaledCanvas(g, currCanvas, W, H, {
+      scale: sc,
+      alpha: clamp(u * 2.4, 0.2, 1),
+    });
+  }
+
+  if (builtinOverlay) {
+    g.save();
+    builtinOverlay();
     g.restore();
   }
+  if (typeof overlayFn === 'function') {
+    g.save();
+    overlayFn(g, u);
+    g.restore();
+  }
+}
+
+function smoothstep01(v) {
+  const x = clamp(v, 0, 1);
+  return x * x * (3 - 2 * x);
 }
 
 export function compositeSceneWithTransition(mainCtx, sceneCanvas, { scene, index, lt, duration, theme, width: W, height: H, totalScenes }) {
   const rawTr = String(scene.transition || '').toLowerCase();
   const tr = index === 0 && (!rawTr || rawTr === 'none') ? 'pop-zoom' : (rawTr || 'pop-zoom');
-  const enterDur = tr === 'none' ? 0 : (['iris-circle', 'curtain-split', 'blur-morph', 'mask-wipe'].includes(tr) ? 0.34 : (tr === 'flash' || tr === 'flash-burst' ? 0.22 : (tr === 'whip-pan' ? 0.2 : 0.28)));
+  const customDur = Number(scene?.transitionOptions?.durationSec);
+  const defaultDur = tr === 'none'
+    ? 0
+    : (tr === 'dissolve' || tr === 'zoom-through')
+      ? 0.55
+      : (['iris-circle', 'curtain-split', 'blur-morph', 'mask-wipe'].includes(tr) ? 0.34 : (tr === 'flash' || tr === 'flash-burst' ? 0.22 : (tr === 'whip-pan' ? 0.2 : 0.28)));
+  const enterDur = tr === 'none' ? 0 : (Number.isFinite(customDur) && customDur > 0 ? customDur : defaultDur);
   const u = enterDur > 0 ? clamp(lt / enterDur, 0, 1) : 1;
 
-  mainCtx.save();
-  let overlayFn = null;
-
   if (tr !== 'none' && lt < enterDur) {
-    if (tr === 'whip-pan') {
-      const e = easeOutCubic(u);
-      mainCtx.globalAlpha = clamp(0.55 + e * 0.45, 0, 1);
-      mainCtx.translate(lerp(W * 0.18, 0, e), 0);
-      const blurPx = 18 * Math.sin(Math.PI * u);
-      if (blurPx > 0.5) mainCtx.filter = `blur(${blurPx.toFixed(1)}px)`;
-    } else if (tr === 'zoom-blur' || tr === 'blur-morph') {
-      const e = easeOutCubic(u);
-      const sc = lerp(tr === 'zoom-blur' ? 1.18 : 1.08, 1, e);
-      mainCtx.globalAlpha = clamp(0.25 + e * 0.75, 0, 1);
-      mainCtx.translate(W * 0.5, H * 0.5);
-      mainCtx.scale(sc, sc);
-      mainCtx.translate(-W * 0.5, -H * 0.5);
-      const blurPx = lerp(tr === 'zoom-blur' ? 14 : 18, 0, e);
-      if (blurPx > 0.5) mainCtx.filter = `blur(${blurPx.toFixed(1)}px)`;
-    } else if (tr === 'mask-wipe') {
-      const e = easeInOutCubic(u);
-      mainCtx.beginPath();
-      mainCtx.rect(0, 0, W * e, H);
-      mainCtx.clip();
-      overlayFn = () => {
-        mainCtx.fillStyle = alphaColor(theme.accent2, (1 - u) * 0.85);
-        mainCtx.fillRect(W * e - 8, 0, 16, H);
-      };
-    } else if (tr === 'iris-circle') {
-      const r = lerp(24, Math.hypot(W * 0.5, H * 0.5) + 4, easeOutCubic(u));
-      mainCtx.beginPath();
-      mainCtx.arc(W * 0.5, H * 0.5, r, 0, Math.PI * 2);
-      mainCtx.clip();
-    } else if (tr === 'flash' || tr === 'flash-burst') {
-      const sc = lerp(1.03, 1, easeOutCubic(clamp(lt / 0.22, 0, 1)));
-      mainCtx.translate(W * 0.5, H * 0.5);
-      mainCtx.scale(sc, sc);
-      mainCtx.translate(-W * 0.5, -H * 0.5);
-      overlayFn = () => {
-        const op = lerp(0.95, 0, easeOutCubic(clamp((lt - 0.03) / 0.18, 0, 1)));
-        if (op > 0.01) {
-          mainCtx.fillStyle = `rgba(255,255,255,${op.toFixed(3)})`;
-          mainCtx.fillRect(0, 0, W, H);
-        }
-      };
-    } else if (tr === 'wipe-slide') {
-      const e = easeOutCubic(u);
-      mainCtx.globalAlpha = clamp(u * 1.9, 0.15, 1);
-      mainCtx.translate(lerp(W * 0.24, 0, e), 0);
-    } else if (tr === 'glitch') {
-      const dx = (seededRandom(Math.floor(lt * 60) + index * 31) - 0.5) * 34 * (1 - u);
-      const dy = (seededRandom(Math.floor(lt * 60) + index * 97 + 7) - 0.5) * 14 * (1 - u);
-      mainCtx.translate(dx, dy);
-    } else if (tr === 'flash-drop') {
-      const sp = spring(lt, { stiffness: 420, damping: 16 });
-      const sc = lerp(1.12, 1, sp);
-      mainCtx.translate(W * 0.5, H * 0.5 + lerp(-70, 0, sp));
-      mainCtx.scale(sc, sc);
-      mainCtx.translate(-W * 0.5, -H * 0.5);
-      overlayFn = () => {
-        const op = Math.pow(1 - u, 1.8) * 0.65;
-        if (op > 0.01) {
-          mainCtx.fillStyle = `rgba(255,255,255,${op.toFixed(3)})`;
-          mainCtx.fillRect(0, 0, W, H);
-        }
-      };
-    } else {
-      // pop-zoom / curtain-split fallback
-      const sp = spring(lt, { stiffness: 360, damping: 18 });
-      const sc = lerp(index === 0 ? 0.9 : 1.12, 1, sp);
-      mainCtx.globalAlpha = clamp(u * 2.4, 0.2, 1);
-      mainCtx.translate(W * 0.5, H * 0.5);
-      mainCtx.scale(sc, sc);
-      mainCtx.translate(-W * 0.5, -H * 0.5);
-    }
-  } else if (tr !== 'none' && duration - lt < 0.1 && index < totalScenes - 1) {
+    compositeCrossTransition(mainCtx, null, sceneCanvas, W, H, tr, u, {
+      ...(scene.transitionOptions || {}),
+      durationSec: enterDur,
+      theme,
+      index,
+      lt,
+    });
+    return;
+  }
+
+  mainCtx.save();
+  if (tr !== 'none' && duration - lt < 0.1 && index < totalScenes - 1) {
     const outU = clamp((duration - lt) / 0.1, 0, 1);
     const sc = lerp(0.975, 1, outU);
     mainCtx.globalAlpha = lerp(0.86, 1, outU);
@@ -627,13 +881,6 @@ export function compositeSceneWithTransition(mainCtx, sceneCanvas, { scene, inde
     mainCtx.scale(sc, sc);
     mainCtx.translate(-W * 0.5, -H * 0.5);
   }
-
   mainCtx.drawImage(sceneCanvas, 0, 0);
   mainCtx.restore();
-
-  if (overlayFn) {
-    mainCtx.save();
-    overlayFn();
-    mainCtx.restore();
-  }
 }

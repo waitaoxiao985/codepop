@@ -5,7 +5,10 @@ import { getTheme } from './themes.mjs';
 
 export const STYLE_NAMES = Object.freeze(['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora']);
 export const BG_PATTERNS = Object.freeze(['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);
-export const CAPTION_STYLES = Object.freeze(['pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal']);
+export const CAPTION_STYLES = Object.freeze([
+  'pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal',
+  'cinema-serif', 'cinema-gilded', 'cinema-bilingual',
+]);
 export const HUD_STYLES = Object.freeze(['pill', 'minimal', 'editorial', 'terminal']);
 
 export const DEFAULT_STYLE_BY_THEME = Object.freeze({

@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { BGM_STYLES, computeBeatEnergy, readWav, synthesizeTrack, writeWav } from './synth.mjs';
+import { BGM_STYLES, applyHushEnvelope, computeBeatEnergy, readWav, synthesizeTrack, writeWav } from './synth.mjs';
+import { resolveAssetPath } from '../utils.mjs';
 
 const execFileAsync = promisify(execFile);
 const isWin = process.platform === 'win32';
@@ -148,9 +149,13 @@ function ensureSceneTimings(plan) {
   };
 }
 
-const SFX_GAIN_MAP = { click: 0.62, alarm: 0.52, glitch: 0.52, whoosh: 0.56 };
+const SFX_GAIN_MAP = {
+  click: 0.62, tick: 0.58, alarm: 0.52, glitch: 0.52, whoosh: 0.56,
+  swell: 0.52, chime: 0.64, bell: 0.66, pluck: 0.68, 'soft-piano': 0.68,
+  page: 0.62, gear: 0.60, 'sub-drop': 0.72,
+};
 const defaultSfxGain = (type) => SFX_GAIN_MAP[String(type || '').toLowerCase()] ?? 0.72;
-const TRANSITION_SFX = { glitch: [0, 'glitch', 0.48], 'flash-drop': [0, 'drop', 0.52], 'pop-zoom': [0, 'pop', 0.46], 'wipe-slide': [-0.14, 'whoosh', 0.42] };
+const TRANSITION_SFX = { glitch: [0, 'glitch', 0.48], 'flash-drop': [0, 'sub-drop', 0.52], 'pop-zoom': [0, 'pop', 0.46], 'wipe-slide': [-0.14, 'whoosh', 0.42] };
 const clampCount = (val, min, max, fallback) => Math.max(min, Math.min(max, Array.isArray(val) ? val.length : fallback));
 
 const AUTO_SFX_RULES = {
@@ -214,12 +219,18 @@ export function collectSfxEvents(plan) {
         stringItems.push(item.trim());
       } else if (item && typeof item === 'object' && typeof item.type === 'string' && item.type.trim()) {
         hasTimedObject = true;
-        const rel = [item.time, item.at, item.offset].find(Number.isFinite) ?? 0.1;
-        sceneEvents.push({
+        const rel = [item.time, item.timeSec, item.at, item.offset].find(Number.isFinite) ?? 0.1;
+        const ev = {
           time: item.absolute ? Math.max(0, rel) : sceneStart + Math.max(0, rel),
           type: item.type.trim(),
           gain: Number.isFinite(item.gain) ? item.gain : defaultSfxGain(item.type),
-        });
+        };
+        if (item.note !== undefined) ev.note = item.note;
+        if (item.key !== undefined) ev.key = item.key;
+        if (item.rotate !== undefined) ev.rotate = Boolean(item.rotate);
+        if (Number.isFinite(item.durationSec) && item.durationSec > 0) ev.durationSec = item.durationSec;
+        else if (Number.isFinite(item.duration) && item.duration > 0) ev.durationSec = item.duration;
+        sceneEvents.push(ev);
       }
     }
 
@@ -236,6 +247,34 @@ export function collectSfxEvents(plan) {
     events.push(...sceneEvents);
   }
   return events.sort((a, b) => a.time - b.time);
+}
+
+/**
+ * Collect absolute-timed hush silence windows from both `scene.hush` shortcuts
+ * and `sfx` events of type `"hush"`.
+ */
+export function collectHushWindows(plan, sfxEvents = []) {
+  const windows = [];
+  const scenes = Array.isArray(plan?.scenes) ? plan.scenes : [];
+  for (const sc of scenes) {
+    if (!sc || !sc.hush) continue;
+    const sceneStart = Number.isFinite(sc.start) ? sc.start : 0;
+    const list = Array.isArray(sc.hush) ? sc.hush : [sc.hush];
+    for (const h of list) {
+      if (!h || typeof h !== 'object') continue;
+      const rel = [h.timeSec, h.time].find(Number.isFinite) ?? 0;
+      const start = h.absolute ? Math.max(0, rel) : sceneStart + Math.max(0, rel);
+      const durationSec = [h.durationSec, h.duration].find((v) => Number.isFinite(v) && v > 0) ?? 2.2;
+      windows.push({ start, durationSec });
+    }
+  }
+  for (const ev of Array.isArray(sfxEvents) ? sfxEvents : []) {
+    if (String(ev?.type || '').trim().toLowerCase() !== 'hush') continue;
+    const start = Number.isFinite(ev.time) ? Math.max(0, ev.time) : (Number.isFinite(ev.timeSec) ? Math.max(0, ev.timeSec) : 0);
+    const durationSec = Number.isFinite(ev.durationSec) && ev.durationSec > 0 ? ev.durationSec : 2.2;
+    windows.push({ start, durationSec });
+  }
+  return windows.sort((a, b) => a.start - b.start);
 }
 
 function normalizeMonoClip(samples, channels, srcRate, dstRate) {
@@ -278,45 +317,112 @@ function normalizeMonoClip(samples, channels, srcRate, dstRate) {
   return mono;
 }
 
-function smoothstep(x) {
-  const t = x <= 0 ? 0 : x >= 1 ? 1 : x;
-  return t * t * (3 - 2 * t);
-}
+const DUCK_FLOOR_GAIN = Math.pow(10, -10 / 20); // strict -10 dB (~0.3162)
+const DUCK_PAUSE_REBOUND_GAIN = Math.pow(10, -7 / 20); // +3 dB natural breath rebound during speech pauses (~0.4467)
+const DUCK_ATTACK_SEC = 0.08; // fast 0.08s duck down
+const DUCK_RELEASE_SEC = 0.35; // smooth 0.35s lift back up
 
-function mixVoiceoversWithDucking(bgmStereo, scenes, clipsBySceneId, sampleRate) {
+/**
+ * Mix voiceover clips over stereo BGM with strict -10 dB smooth breathing ducking:
+ * - Fast attack (0.08s) to -10 dB (~0.316) during active speech (with 30ms lookahead)
+ * - Natural +3 dB (within 2-4 dB) breath rebound during short intra-speech pauses
+ * - Slow release (0.35s) back to unity when narration finishes
+ * - Preserves absolute digital silence inside hush windows on the BGM bus
+ */
+export function mixVoiceoversWithDucking(bgmStereo, scenes, clipsBySceneId, sampleRate, { hushWindows = [] } = {}) {
   const totalFrames = Math.floor(bgmStereo.length / 2);
   const out = new Float32Array(bgmStereo.length);
-  const duck = new Float32Array(totalFrames).fill(1.0);
-  const duckFloor = 0.30;
-  const attackFrames = Math.floor(0.16 * sampleRate);
-  const releaseFrames = Math.floor(0.26 * sampleRate);
+  if (totalFrames <= 0) return out;
+
+  const sr = Math.max(8000, Math.floor(sampleRate));
+  const voBus = new Float32Array(totalFrames);
+  const inClip = new Uint8Array(totalFrames);
   const prepared = [];
 
   for (const sc of scenes) {
     const clip = clipsBySceneId.get(sc.id);
     if (!clip) continue;
-    const mono = normalizeMonoClip(clip.samples, clip.channels, clip.sampleRate, sampleRate);
-    const startFrame = Math.floor(Math.max(0, (Number(sc.start) || 0) + 0.15) * sampleRate);
+    const mono = normalizeMonoClip(clip.samples, clip.channels, clip.sampleRate, sr);
+    const startFrame = Math.floor(Math.max(0, (Number(sc.start) || 0) + 0.15) * sr);
     if (mono.length === 0 || startFrame >= totalFrames) continue;
 
-    prepared.push({ startFrame, mono });
-    const endFrame = Math.min(totalFrames, startFrame + mono.length);
-    const envStart = Math.max(0, startFrame - attackFrames);
-    const envEnd = Math.min(totalFrames, endFrame + releaseFrames);
-    for (let f = envStart; f < envEnd; f++) {
-      let g = duckFloor;
-      if (f < startFrame) g = 1.0 - (1.0 - duckFloor) * smoothstep((f - envStart) / Math.max(1, attackFrames));
-      else if (f > endFrame) g = duckFloor + (1.0 - duckFloor) * smoothstep((f - endFrame) / Math.max(1, releaseFrames));
-      if (g < duck[f]) duck[f] = g;
+    const len = Math.min(mono.length, totalFrames - startFrame);
+    prepared.push({ startFrame, mono, len });
+    for (let i = 0; i < len; i++) {
+      voBus[startFrame + i] += mono[i];
+      inClip[startFrame + i] = 1;
     }
   }
 
-  for (let f = 0; f < totalFrames; f++) {
-    out[f * 2] = bgmStereo[f * 2] * duck[f];
-    out[f * 2 + 1] = bgmStereo[f * 2 + 1] * duck[f];
+  // Short-window speech activity detector (20ms RMS, 10ms hop, 30ms lookahead, 120ms hold)
+  const hopFrames = Math.max(1, Math.floor(0.01 * sr));
+  const winFrames = Math.max(hopFrames, Math.floor(0.02 * sr));
+  const numHops = Math.ceil(totalFrames / hopFrames);
+  const activeHop = new Uint8Array(numHops);
+  const speechThresh = 0.018;
+
+  for (let h = 0; h < numHops; h++) {
+    const s = h * hopFrames;
+    const e = Math.min(totalFrames, s + winFrames);
+    let sumSq = 0;
+    for (let f = s; f < e; f++) {
+      const v = voBus[f];
+      sumSq += v * v;
+    }
+    const rms = e > s ? Math.sqrt(sumSq / (e - s)) : 0;
+    if (rms > speechThresh) activeHop[h] = 1;
   }
-  for (const { startFrame, mono } of prepared) {
-    const len = Math.min(mono.length, totalFrames - startFrame);
+
+  // Build target gain curve per hop: active speech -> -10 dB, intra-clip pause -> -7 dB (+3 dB rebound), idle -> 0 dB
+  const lookaheadHops = Math.max(1, Math.round(0.03 / 0.01));
+  const holdHops = Math.max(1, Math.round(0.12 / 0.01));
+  const targetHop = new Float32Array(numHops).fill(1.0);
+  let lastActive = -1e9;
+  for (let h = 0; h < numHops; h++) {
+    let soonActive = activeHop[h] === 1;
+    if (!soonActive) {
+      const lim = Math.min(numHops, h + lookaheadHops + 1);
+      for (let k = h + 1; k < lim; k++) {
+        if (activeHop[k] === 1) {
+          soonActive = true;
+          break;
+        }
+      }
+    }
+    if (activeHop[h] === 1) lastActive = h;
+    if (soonActive || (h - lastActive) <= holdHops) {
+      targetHop[h] = DUCK_FLOOR_GAIN;
+    } else {
+      const centerFrame = Math.min(totalFrames - 1, h * hopFrames + (hopFrames >> 1));
+      if (inClip[centerFrame] === 1) {
+        targetHop[h] = DUCK_PAUSE_REBOUND_GAIN;
+      } else {
+        targetHop[h] = 1.0;
+      }
+    }
+  }
+
+  // Smooth per-sample asymmetric envelope follower (95% settling in 0.08s attack / 0.35s release)
+  const attackAlpha = 1 - Math.exp(-1 / ((DUCK_ATTACK_SEC / 3) * sr));
+  const releaseAlpha = 1 - Math.exp(-1 / ((DUCK_RELEASE_SEC / 3) * sr));
+  const bgmDucked = new Float32Array(bgmStereo.length);
+  let gain = 1.0;
+  for (let f = 0; f < totalFrames; f++) {
+    const hopIdx = Math.min(numHops - 1, Math.floor(f / hopFrames));
+    const target = targetHop[hopIdx];
+    const alpha = target < gain ? attackAlpha : releaseAlpha;
+    gain += (target - gain) * alpha;
+    const p = f * 2;
+    bgmDucked[p] = bgmStereo[p] * gain;
+    bgmDucked[p + 1] = bgmStereo[p + 1] * gain;
+  }
+
+  if (Array.isArray(hushWindows) && hushWindows.length > 0) {
+    applyHushEnvelope(bgmDucked, hushWindows, sr);
+  }
+
+  for (let i = 0; i < bgmDucked.length; i++) out[i] = bgmDucked[i];
+  for (const { startFrame, mono, len } of prepared) {
     for (let i = 0; i < len; i++) {
       const v = mono[i] * 0.94;
       out[(startFrame + i) * 2] += v;
@@ -327,11 +433,56 @@ function mixVoiceoversWithDucking(bgmStereo, scenes, clipsBySceneId, sampleRate)
   return out;
 }
 
+async function decodeExternalBgm({ bgmPath, bgmOffset = 0, bgmGain = 0.82, duration, sampleRate, workDir, ffmpegBin }) {
+  const safeDur = Math.max(0.1, Number(duration) || 1);
+  const safeOffset = Number.isFinite(bgmOffset) && bgmOffset > 0 ? bgmOffset : 0;
+  const safeGain = Number.isFinite(bgmGain) ? Math.max(0, Math.min(2, bgmGain)) : 0.82;
+  const extWavPath = path.join(workDir, 'bgm-external.wav');
+
+  await runTool(
+    ffmpegBin,
+    [
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-stream_loop', '-1',
+      '-i', bgmPath,
+      ...(safeOffset > 0 ? ['-ss', String(safeOffset)] : []),
+      '-t', String(safeDur),
+      '-ar', String(sampleRate),
+      '-ac', '2',
+      '-c:a', 'pcm_s16le',
+      extWavPath,
+    ],
+    60000,
+  );
+  const decoded = readWav(extWavPath);
+  const totalFrames = Math.max(1, Math.ceil(safeDur * sampleRate));
+  const stereo = new Float32Array(totalFrames * 2);
+  const srcFrames = Math.floor(decoded.samples.length / Math.max(1, decoded.channels));
+  const copyFrames = Math.min(totalFrames, srcFrames);
+  const fadeIn = Math.min(totalFrames >> 3, Math.floor(0.06 * sampleRate));
+  const fadeOut = Math.min(totalFrames >> 2, Math.floor(0.35 * sampleRate));
+
+  for (let f = 0; f < copyFrames; f++) {
+    const env = f < fadeIn ? f / fadeIn : f > totalFrames - fadeOut ? (totalFrames - f) / fadeOut : 1;
+    const g = safeGain * env;
+    if (decoded.channels === 2) {
+      stereo[f * 2] = decoded.samples[f * 2] * g;
+      stereo[f * 2 + 1] = decoded.samples[f * 2 + 1] * g;
+    } else {
+      const s = decoded.samples[f * decoded.channels] * g;
+      stereo[f * 2] = s;
+      stereo[f * 2 + 1] = s;
+    }
+  }
+  return { samples: stereo, wavPath: extWavPath };
+}
+
 /**
  * Prepare complete audio bundle: optional Edge TTS voiceovers + timeline reflow +
- * procedural BGM & SFX + smooth BGM ducking + final stereo WAV output.
+ * procedural or external BGM & SFX + smooth BGM ducking + final stereo WAV output
+ * (+ optional SFX-only WAV stem without BGM).
  */
-export async function prepareAudioBundle(plan, { outDir, enableVo = true, reflowTimeline, sampleRate = 44100 } = {}) {
+export async function prepareAudioBundle(plan, { outDir, enableVo = true, reflowTimeline, sampleRate = 44100, exportSfxOnly = false } = {}) {
   const workDir = outDir || fs.mkdtempSync(path.join(os.tmpdir(), 'codepop-audio-'));
   fs.mkdirSync(workDir, { recursive: true });
 
@@ -398,19 +549,99 @@ export async function prepareAudioBundle(plan, { outDir, enableVo = true, reflow
   updatedPlan = ensureSceneTimings(updatedPlan);
 
   const bgmStyle = BGM_STYLES.includes(updatedPlan?.meta?.bgm) ? updatedPlan.meta.bgm : 'pop-128';
-  const track = synthesizeTrack({
-    duration: updatedPlan.totalDuration, style: bgmStyle, bpm: updatedPlan?.meta?.bpm,
-    cuts: updatedPlan.cuts, sfxEvents: collectSfxEvents(updatedPlan), sampleRate,
-  });
+  const musicKey = typeof updatedPlan?.meta?.musicKey === 'string' ? updatedPlan.meta.musicKey : 'F';
+  const sfxEvents = collectSfxEvents(updatedPlan);
+  const hushWindows = collectHushWindows(updatedPlan, sfxEvents);
+  const bgmFileRel = typeof updatedPlan?.meta?.bgmFile === 'string' && updatedPlan.meta.bgmFile.trim()
+    ? updatedPlan.meta.bgmFile.trim()
+    : null;
 
-  let finalSamples = track.samples;
-  let beatEnergy = track.beatEnergy;
+  let baseSamples;
+  let beatEnergy;
+  let trackBpm;
+  let cachedSfxTrack = null;
+  let extBgmSamples = null;
+
+  if (bgmFileRel) {
+    const resolvedBgmPath = resolveAssetPath(updatedPlan.baseDir || process.cwd(), bgmFileRel);
+    if (!resolvedBgmPath) {
+      throw new Error(`External BGM file not found: "${bgmFileRel}" (resolved from ${updatedPlan.baseDir || process.cwd()})`);
+    }
+    if (!tools.ffmpeg) {
+      throw new Error(`ffmpeg is required to decode external meta.bgmFile "${bgmFileRel}"`);
+    }
+    const extBgm = await decodeExternalBgm({
+      bgmPath: resolvedBgmPath,
+      bgmOffset: updatedPlan?.meta?.bgmOffset ?? 0,
+      bgmGain: updatedPlan?.meta?.bgmGain ?? 0.82,
+      duration: updatedPlan.totalDuration,
+      sampleRate,
+      workDir,
+      ffmpegBin: tools.ffmpeg,
+    });
+    if (hushWindows.length > 0) {
+      applyHushEnvelope(extBgm.samples, hushWindows, sampleRate);
+    }
+    extBgmSamples = extBgm.samples;
+    cachedSfxTrack = synthesizeTrack({
+      duration: updatedPlan.totalDuration, style: 'none', bpm: updatedPlan?.meta?.bpm,
+      musicKey, cuts: [], sfxEvents, sampleRate,
+    });
+    const len = Math.max(extBgm.samples.length, cachedSfxTrack.samples.length);
+    baseSamples = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      const v = (extBgm.samples[i] || 0) + (cachedSfxTrack.samples[i] || 0);
+      baseSamples[i] = v === 0 ? 0 : Math.tanh(v * 1.05) * 0.96;
+    }
+    beatEnergy = computeBeatEnergy(extBgm.samples, updatedPlan.totalDuration, sampleRate, 2, 30);
+    if (!beatEnergy.some((v) => v > 0)) {
+      beatEnergy = computeBeatEnergy(baseSamples, updatedPlan.totalDuration, sampleRate, 2, 30);
+    }
+    trackBpm = Number.isFinite(updatedPlan?.meta?.bpm) ? updatedPlan.meta.bpm : 120;
+  } else {
+    const track = synthesizeTrack({
+      duration: updatedPlan.totalDuration, style: bgmStyle, bpm: updatedPlan?.meta?.bpm,
+      musicKey, cuts: updatedPlan.cuts, sfxEvents, hushWindows, sampleRate,
+    });
+    baseSamples = track.samples;
+    beatEnergy = track.beatEnergy;
+    trackBpm = track.bpm;
+  }
+
+  let finalSamples = baseSamples;
   if (clipsBySceneId.size > 0) {
-    finalSamples = mixVoiceoversWithDucking(track.samples, updatedPlan.scenes, clipsBySceneId, sampleRate);
-    if (bgmStyle === 'none') beatEnergy = computeBeatEnergy(finalSamples, updatedPlan.totalDuration, sampleRate, 2, 30);
+    if (extBgmSamples && cachedSfxTrack) {
+      // Duck external BGM strictly by -10 dB while preserving hush digital silence & crisp SFX
+      const duckedExtWithVo = mixVoiceoversWithDucking(extBgmSamples, updatedPlan.scenes, clipsBySceneId, sampleRate, { hushWindows });
+      const len = Math.max(duckedExtWithVo.length, cachedSfxTrack.samples.length);
+      finalSamples = new Float32Array(len);
+      for (let i = 0; i < len; i++) {
+        const v = (duckedExtWithVo[i] || 0) + (cachedSfxTrack.samples[i] || 0);
+        finalSamples[i] = v === 0 ? 0 : Math.tanh(v * 1.04) * 0.96;
+      }
+    } else {
+      finalSamples = mixVoiceoversWithDucking(baseSamples, updatedPlan.scenes, clipsBySceneId, sampleRate);
+    }
+    if (!bgmFileRel && bgmStyle === 'none') {
+      beatEnergy = computeBeatEnergy(finalSamples, updatedPlan.totalDuration, sampleRate, 2, 30);
+    }
   }
 
   const wavPath = path.join(workDir, 'audio.wav');
   writeWav(wavPath, finalSamples, 2, sampleRate);
-  return { plan: updatedPlan, wavPath, beatEnergy, bpm: track.bpm, voSummary };
+
+  let sfxOnlyWavPath = null;
+  if (exportSfxOnly) {
+    const sfxTrack = cachedSfxTrack || synthesizeTrack({
+      duration: updatedPlan.totalDuration, style: 'none', bpm: updatedPlan?.meta?.bpm,
+      musicKey, cuts: [], sfxEvents, sampleRate,
+    });
+    const sfxOnlySamples = clipsBySceneId.size > 0
+      ? mixVoiceoversWithDucking(sfxTrack.samples, updatedPlan.scenes, clipsBySceneId, sampleRate)
+      : sfxTrack.samples;
+    sfxOnlyWavPath = path.join(workDir, 'sfx-only.wav');
+    writeWav(sfxOnlyWavPath, sfxOnlySamples, 2, sampleRate);
+  }
+
+  return { plan: updatedPlan, wavPath, sfxOnlyWavPath, beatEnergy, bpm: trackBpm, voSummary };
 }

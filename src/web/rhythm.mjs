@@ -7,6 +7,7 @@ export const BGM_DEFAULT_BPM = Object.freeze({
   'cyber-120': 120,
   'lofi-88': 88,
   'arcade-136': 136,
+  'ambient-drone': 60,
   none: 120,
 });
 
@@ -38,6 +39,62 @@ export function resolveEffectiveBpm(bpm, bgm = 'pop-128') {
 
 export function getPaceProfile(pace) {
   return PACE_PROFILES[pace] || PACE_PROFILES.standard;
+}
+
+const BEAT_GRID_UNITS = Object.freeze({
+  bar: 4,
+  half: 2,
+  beat: 1,
+  e8: 0.5,
+});
+
+/**
+ * Create a deterministic 4/4 musical beat grid shared by Node (schema/audio) and Browser (scenes).
+ * 1 bar = 4 beats; half(n) = n half-bars (2 beats); e8(n) = n eighth-notes (0.5 beat).
+ */
+export function createBeatGrid(bpm, beatOffset = 0) {
+  const safeBpm = isPosNum(bpm) ? bpm : 120;
+  const safeOffset = typeof beatOffset === 'number' && Number.isFinite(beatOffset) && beatOffset > 0
+    ? roundTime(beatOffset)
+    : 0;
+  const beatSecRaw = 60 / safeBpm;
+  const barSecRaw = beatSecRaw * 4;
+
+  const beat = (n = 0) => roundTime(safeOffset + (Number(n) || 0) * beatSecRaw);
+  const bar = (n = 0) => roundTime(safeOffset + (Number(n) || 0) * barSecRaw);
+  const half = (n = 0) => roundTime(safeOffset + (Number(n) || 0) * (beatSecRaw * 2));
+  const e8 = (n = 0) => roundTime(safeOffset + (Number(n) || 0) * (beatSecRaw * 0.5));
+
+  const snap = (sec, div = 0.5) => {
+    const t = Number.isFinite(Number(sec)) ? Number(sec) : 0;
+    const divBeats = typeof div === 'string'
+      ? (BEAT_GRID_UNITS[div.trim().toLowerCase()] ?? 0.5)
+      : (isPosNum(div) ? div : 0.5);
+    const step = beatSecRaw * divBeats;
+    const units = Math.round((t - safeOffset) / step);
+    return roundTime(Math.max(0, safeOffset + units * step));
+  };
+
+  const phase = (sec) => {
+    const t = Number.isFinite(Number(sec)) ? Number(sec) : 0;
+    const pos = (t - safeOffset) / beatSecRaw;
+    let ph = pos - Math.floor(pos);
+    if (ph < 1e-9 || ph > 1 - 1e-9) ph = 0;
+    return roundTime(ph);
+  };
+
+  return Object.freeze({
+    bpm: safeBpm,
+    offset: safeOffset,
+    beatSec: roundTime(beatSecRaw),
+    barSec: roundTime(barSecRaw),
+    bar,
+    beat,
+    half,
+    e8,
+    snap,
+    phase,
+  });
 }
 
 export function snapDurationToBeat(duration, { bpm = 120, pace = 'standard', mode = 'nearest', offset = 0 } = {}) {

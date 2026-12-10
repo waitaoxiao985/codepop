@@ -1,11 +1,14 @@
 ## doing
-- [ ] [待确认] 扩充 `examples/` 的范围（新增几个流派示例）
+- [ ] [待用户审片] 验收 v1.6 电影级双画幅旗舰样片（`output/vibe-paper-fold/` 16:9 & 9:16）并确认提交与 `v1.6.0` 发版
 
 ## todo
 - [ ] 扩展 WebCodecs Canvas 渲染器至更多高频内置场景（或分段混渲）
-- [ ] 新增多流派示例分镜并同步文档
+- [ ] 同步中英 README 与 `validate:examples` 脚本纳入 `vibe-paper-fold.json` 后发布 `v1.6.0`
 
 ## done
+- [x] v1.6 电影级融合升级全栈落地：5 套电影世界（`vibe-nocturne`/`vibe-gilded`/`vibe-fable`/`vibe-editorial`/`vibe-ink`）、房间化 `plate` 与物理材质套件、`createLogCamera` 对数缩放相机、15 种转场（新增真跨镜 `dissolve`/`zoom-through`）及 CDP/WebCodecs/Studio 同步
+- [x] v1.6 节拍音频与 Anti-Slop 质检：`createBeatGrid`、`musicKey` 调内乐器、`rotate` 拟音轮换、`scene.hush` 数字静音、旁白 `-10dB` 呼吸 Ducking、`lintScriptSubtitles`、`audit --script`（`FLOOD`/`HOOK`）与 `render --det` 乱序确定性验真
+- [x] 重构 `skills/codepop/` 导演手册与 3 份参考规范，创作并双画幅实渲旗舰样片 `examples/vibe-paper-fold.json`（16:9 & 9:16 审计均 100/100，`--det` 8/8 通过），新增 `tests/cinema-fusion.test.mjs`（全量单测 65/65 通过）
 - [x] WebCodecs 第二渲染器 MVP：`--engine auto|cdp|webcodecs`、Canvas 2D 合成器（背景/字幕/HUD/13 转场 + `hook-burst` / `montage` + 纯 Canvas/WebGL `custom`）、页内 H.264 Annex-B 编码（实测 145.2 fps，12s 1080×2060 从 19.88s 压至 5.42s）与 `-c:v copy` 无损封装
 - [x] 竖屏画幅（`9:16`）统一定死为 `1080×2060`（引擎预设、Studio/Player、安全区等比适配、单测、规则与文档同步，并实渲验证 1.25× 超采样输出）
 - [x] DIY 代码画布逃生舱 `type: "custom"`（DOM + Canvas 2D + WebGL GLSL 三模态、`ctx.kit`、`fullBleed`/`hideBg`/`hideFx`、Studio 模块热重载）与旗舰演示 `examples/custom-lab.json` 实渲验收

@@ -1,0 +1,161 @@
+{
+  "meta": {
+    "title": "一张纸对折 42 次，如何捅穿月球？",
+    "aspect": "16:9",
+    "fps": 30,
+    "cinema": {
+      "world": "vibe-gilded",
+      "halation": 0.42,
+      "grain": 0.04,
+      "vignette": 0.62,
+      "warm": 0.35
+    },
+    "captionStyle": "cinema-gilded",
+    "bgm": "ambient-drone",
+    "bgmGain": 0.72,
+    "bpm": 75,
+    "beatOffset": 0,
+    "musicKey": "F",
+    "snapSubtitlesToBeat": true,
+    "showCaptions": true,
+    "showProgress": false,
+    "showWaveform": false
+  },
+  "scenes": [
+    {
+      "id": "act1-hook",
+      "type": "custom",
+      "duration": 9.6,
+      "transition": "none",
+      "sfx": [
+        { "atBar": 0, "type": "sub-drop", "gain": 0.62, "rotate": true },
+        { "time": 0.45, "type": "page", "gain": 0.52, "rotate": true },
+        { "time": 1.45, "type": "page", "gain": 0.54, "rotate": true },
+        { "time": 2.45, "type": "page", "gain": 0.56, "rotate": true },
+        { "time": 3.6, "type": "gear", "gain": 0.42, "rotate": true },
+        { "time": 4.4, "type": "gear", "gain": 0.44, "rotate": true },
+        { "time": 5.2, "type": "gear", "gain": 0.46, "rotate": true },
+        { "atBeat": 8, "type": "bell", "note": "C5", "gain": 0.56, "rotate": true }
+      ],
+      "subtitles": [
+        { "start": 0.0, "end": 2.8, "text": "一张零点一毫米的{纸}，对折。" },
+        { "start": 3.6, "end": 6.0, "text": "直觉猜它连{一米}都不到。" },
+        { "start": 6.8, "end": 9.2, "text": "四十二折，却能{!捅穿月球}。", "big": true }
+      ],
+      "props": {
+        "module": "./scenes/vibe-paper-fold.mjs",
+        "act": "hook",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    },
+    {
+      "id": "act2-loupe",
+      "type": "custom",
+      "duration": 7.2,
+      "transition": "zoom-through",
+      "transitionOptions": {
+        "durationSec": 0.65,
+        "scale": 1.32
+      },
+      "sfx": [
+        { "atBeat": 0, "type": "swell", "gain": 0.48, "rotate": true },
+        { "atBeat": 2, "type": "gear", "gain": 0.44, "rotate": true },
+        { "atBeat": 4, "type": "pluck", "note": "A4", "gain": 0.48, "rotate": true },
+        { "atBeat": 6, "type": "pluck", "note": "C5", "gain": 0.52, "rotate": true },
+        { "atBeat": 7, "type": "soft-piano", "note": "F4", "gain": 0.46, "rotate": true }
+      ],
+      "subtitles": [
+        { "start": 0.8, "end": 3.2, "text": "前十折，它还{不及一掌}。" },
+        { "start": 4.0, "end": 6.4, "text": "放大镜下，层数每步{翻倍}。" }
+      ],
+      "props": {
+        "module": "./scenes/vibe-paper-fold.mjs",
+        "act": "loupe",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    },
+    {
+      "id": "act3-ascent",
+      "type": "custom",
+      "duration": 8.8,
+      "transition": "dissolve",
+      "transitionOptions": {
+        "durationSec": 0.65,
+        "scale": 1.03
+      },
+      "sfx": [
+        { "atBeat": 0, "type": "soft-piano", "note": "F4", "gain": 0.48, "rotate": true },
+        { "atBeat": 2, "type": "gear", "gain": 0.4, "rotate": true },
+        { "atBeat": 4, "type": "bell", "note": "A4", "gain": 0.48, "rotate": true },
+        { "atBeat": 6, "type": "swell", "gain": 0.52, "rotate": true },
+        { "atBeat": 8, "type": "sub-drop", "gain": 0.58, "rotate": true }
+      ],
+      "subtitles": [
+        { "start": 0.8, "end": 3.4, "text": "第十四折，与{你的身高}齐平。" },
+        { "start": 4.0, "end": 6.8, "text": "第二十七折，已越过{珠穆朗玛}。" }
+      ],
+      "props": {
+        "module": "./scenes/vibe-paper-fold.mjs",
+        "act": "ascent",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    },
+    {
+      "id": "act4-moon",
+      "type": "custom",
+      "duration": 7.6,
+      "transition": "zoom-through",
+      "transitionOptions": {
+        "durationSec": 0.65,
+        "scale": 1.26
+      },
+      "hush": {
+        "timeSec": 3.4,
+        "durationSec": 2.2
+      },
+      "sfx": [
+        { "atBeat": 0, "type": "soft-piano", "note": "D4", "gain": 0.46, "rotate": true },
+        { "atBeat": 3, "type": "pluck", "note": "G4", "gain": 0.44, "rotate": true },
+        { "time": 4.2, "type": "bell", "note": "F5", "gain": 0.68, "rotate": true },
+        { "time": 4.25, "type": "sub-drop", "gain": 0.72, "rotate": true }
+      ],
+      "subtitles": [
+        { "start": 0.8, "end": 3.2, "text": "第四十一折，刚过{一半路程}。" },
+        { "start": 4.4, "end": 7.2, "text": "再折一次，{!43.98万公里}。", "big": true }
+      ],
+      "props": {
+        "module": "./scenes/vibe-paper-fold.mjs",
+        "act": "moon",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    },
+    {
+      "id": "act5-callback",
+      "type": "custom",
+      "duration": 5.2,
+      "transition": "dissolve",
+      "transitionOptions": {
+        "durationSec": 0.7,
+        "scale": 1.02
+      },
+      "sfx": [
+        { "atBeat": 0, "type": "page", "gain": 0.44, "rotate": true },
+        { "atBeat": 1, "type": "soft-piano", "note": "F4", "gain": 0.5, "rotate": true },
+        { "atBeat": 3, "type": "bell", "note": "C5", "gain": 0.46, "rotate": true }
+      ],
+      "subtitles": [
+        { "start": 0.8, "end": 3.6, "text": "直觉走直线，世界却按{倍增}。" }
+      ],
+      "props": {
+        "module": "./scenes/vibe-paper-fold.mjs",
+        "act": "callback",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    }
+  ]
+}

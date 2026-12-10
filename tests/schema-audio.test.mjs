@@ -108,23 +108,23 @@ test('schema constants match v1.1 presets, 19 scenes, 10 transitions, styles, la
   assert.deepEqual([...VALID_THEMES], ['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade']);
   assert.deepEqual([...VALID_STYLES], ['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora']);
   assert.deepEqual([...VALID_BG_PATTERNS], ['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);
-  assert.deepEqual([...VALID_CAPTION_STYLES], ['pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal']);
+  assert.deepEqual([...VALID_CAPTION_STYLES], ['pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal', 'cinema-serif', 'cinema-gilded', 'cinema-bilingual']);
   assert.deepEqual([...VALID_HUD_STYLES], ['pill', 'minimal', 'editorial', 'terminal']);
   assert.deepEqual([...VALID_SCENE_LAYOUTS], ['center', 'split-left', 'split-right', 'editorial']);
   assert.deepEqual([...VALID_TEMPLATES], ['auto', 'launch-reel', 'deep-dive', 'release-notes', 'benchmark-battle', 'quick-tip']);
   for (const theme of VALID_THEMES) {
     assert.ok(VALID_STYLES.includes(DEFAULT_STYLE_BY_THEME[theme]), `missing default style for ${theme}`);
   }
-  assert.deepEqual([...VALID_BGMS], ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'none']);
+  assert.deepEqual([...VALID_BGMS], ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'ambient-drone', 'none']);
   assert.deepEqual([...VALID_BGMS], [...BGM_STYLES]);
   assert.deepEqual([...VALID_SFX_TYPES], [...SFX_TYPES]);
-  assert.equal(VALID_TRANSITIONS.length, 13);
+  assert.equal(VALID_TRANSITIONS.length, 15);
   assert.deepEqual(
     [...VALID_TRANSITIONS].sort(),
     [
       'pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle',
       'curtain-split', 'blur-morph', 'flash', 'flash-burst',
-      'whip-pan', 'zoom-blur', 'mask-wipe',
+      'whip-pan', 'zoom-blur', 'mask-wipe', 'dissolve', 'zoom-through',
     ].sort(),
   );
 });
@@ -464,6 +464,7 @@ test('synthesizeTrack renders all 5 BGM styles (including arcade-136) with DC-cl
     'cyber-120': 120,
     'lofi-88': 88,
     'arcade-136': 136,
+    'ambient-drone': 60,
     none: 0,
   };
   const duration = 4.0;
@@ -518,7 +519,7 @@ test('synthesizeTrack renders all 5 BGM styles (including arcade-136) with DC-cl
   }
 });
 
-test('all 9 SFX types produce distinct audible waveforms even when BGM style is none', () => {
+test('all 19 SFX types (18 audible + hush silence control) behave deterministically when BGM style is none', () => {
   const sr = 22050;
   const duration = 1.2;
   const signatures = new Map();
@@ -536,23 +537,27 @@ test('all 9 SFX types produce distinct audible waveforms even when BGM style is 
     const zcr = zeroCrossingRate(res.samples, Math.floor(0.1 * sr), Math.floor(0.45 * sr));
 
     assert.equal(preRms, 0, `${type} leaked audio before start time`);
-    assert.ok(activeRms > 0.01, `${type} SFX was silent (RMS=${activeRms})`);
-
-    for (const [otherType, otherSamples] of signatures.entries()) {
-      let diffSq = 0;
-      for (let i = 0; i < res.samples.length; i += 4) {
-        const d = res.samples[i] - otherSamples[i];
-        diffSq += d * d;
+    if (type === 'hush') {
+      assert.equal(activeRms, 0, `hush control event must be digitally silent (RMS=${activeRms})`);
+    } else {
+      assert.ok(activeRms > 0.01, `${type} SFX was silent (RMS=${activeRms})`);
+      for (const [otherType, otherSamples] of signatures.entries()) {
+        if (otherType === 'hush') continue;
+        let diffSq = 0;
+        for (let i = 0; i < res.samples.length; i += 4) {
+          const d = res.samples[i] - otherSamples[i];
+          diffSq += d * d;
+        }
+        const diffRms = Math.sqrt(diffSq / (res.samples.length / 4));
+        assert.ok(diffRms > 0.015, `SFX "${type}" and "${otherType}" are too similar (diffRms=${diffRms})`);
       }
-      const diffRms = Math.sqrt(diffSq / (res.samples.length / 4));
-      assert.ok(diffRms > 0.015, `SFX "${type}" and "${otherType}" are too similar (diffRms=${diffRms})`);
     }
     signatures.set(type, res.samples);
     assert.ok(Number.isFinite(zcr));
   }
 
-  assert.equal(signatures.size, 9);
-  const directEnergy = computeBeatEnergy(signatures.get('drop'), duration, sr, 2, 30);
+  assert.equal(signatures.size, 19);
+  const directEnergy = computeBeatEnergy(signatures.get('sub-drop'), duration, sr, 2, 30);
   assert.equal(directEnergy.length, Math.ceil(duration * 30));
   assert.ok(Math.max(...directEnergy) > 0.5);
 });

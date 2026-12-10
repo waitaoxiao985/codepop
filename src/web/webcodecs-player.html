@@ -5,6 +5,7 @@
   <title>CodePop WebCodecs Engine</title>
   <style>
     html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+    #main-canvas { display: block; }
   </style>
 </head>
 <body>
@@ -12,9 +13,14 @@
   <script type="module">
     import { getTheme } from './themes.mjs';
     import { resolveStyleConfig } from './styles.mjs';
-    import { clamp, lerp } from './spring.mjs';
+    import { clamp, lerp, easeOutCubic, easeInOutCubic } from './spring.mjs';
     import { getSafeFrame } from './scene-kit.mjs';
-    import { CUSTOM_KIT, hexToRgb01, preloadCustomModules, createWebGlController } from './custom-runtime.mjs';
+    import {
+      CUSTOM_KIT, CINEMA_LOOK, hexToRgb01, preloadCustomModules,
+      createWebGlController, createSafeBeatGrid, resolveActiveCinema, buildCustomSceneContext,
+    } from './custom-runtime.mjs';
+    import { applyHalation, applyFilmGrainAndVignette } from './cinema-look.mjs';
+    import * as canvasScenesMod from './canvas-scenes.mjs';
     import {
       drawCanvasBg, drawCanvasMontage, drawCanvasHookBurst,
       drawCanvasCaptionsAndHud, compositeSceneWithTransition,
@@ -24,6 +30,12 @@
     const mainCtx = mainCanvas.getContext('2d', { alpha: false });
     const sceneCanvas = document.createElement('canvas');
     const sceneCtx = sceneCanvas.getContext('2d');
+    const glowCanvas = document.createElement('canvas');
+    const glowCtx = glowCanvas.getContext('2d');
+    const composedCanvas = document.createElement('canvas');
+    const composedCtx = composedCanvas.getContext('2d');
+    const prevSceneCanvas = document.createElement('canvas');
+    const prevSceneCtx = prevSceneCanvas.getContext('2d');
     const glCanvas = document.createElement('canvas');
     let glCtrl = null;
     let glChecked = false;
@@ -31,7 +43,7 @@
     const state = {
       plan: null, beatEnergy: [], bpm: 124, overrideStyle: null,
       width: 1080, height: 1920, fps: 30, totalDuration: 3,
-      customModules: new Map(),
+      customModules: new Map(), beatGrid: null, prevCacheKey: '',
     };
 
     function sampleBeatEnergy(timeSec) {
@@ -46,54 +58,77 @@
       return clamp(kick * 0.85 + 0.22 * (0.5 + 0.5 * Math.sin(timeSec * bps * Math.PI * 2)), 0, 1);
     }
 
+    function getSceneTiming(scene) {
+      const start = Number(scene?.start) || 0;
+      const duration = Math.max(0.1, Number(scene?.duration) || ((Number(scene?.end) || start + 3) - start));
+      return { start, duration };
+    }
+
     function findActiveScene(timeSec) {
       const scenes = (state.plan && state.plan.scenes) || [];
       if (!scenes.length) return { scene: { id: 'empty', type: 'hook-burst', start: 0, end: 3, duration: 3, props: {} }, index: 0, lt: 0, duration: 3, progress: 0 };
       const idx = Math.max(0, scenes.findIndex((s, i) => timeSec < (s.end ?? (s.start || 0) + (s.duration || 3)) || i === scenes.length - 1));
       const scene = scenes[idx];
-      const start = Number(scene.start) || 0;
-      const duration = Math.max(0.1, Number(scene.duration) || ((Number(scene.end) || start + 3) - start));
+      const { start, duration } = getSceneTiming(scene);
       const lt = clamp(timeSec - start, 0, duration);
       return { scene, index: idx, lt, duration, progress: clamp(lt / duration, 0, 1) };
     }
 
-    function renderFrameToMainCanvas(timeSec) {
-      const t = clamp(Number(timeSec) || 0, 0, state.totalDuration);
+    function resolveTransitionInfo(scene, index, duration) {
+      const rawTr = String(scene?.transition || '').trim().toLowerCase();
+      const tr = index === 0 && (!rawTr || rawTr === 'none') ? 'pop-zoom' : (rawTr || 'pop-zoom');
+      const options = scene?.transitionOptions && typeof scene.transitionOptions === 'object' ? scene.transitionOptions : {};
+      if (tr === 'none') return { tr, options, durationSec: 0, isCrossKind: false };
+      const isCrossKind = tr === 'dissolve' || tr === 'zoom-through';
+      const explicitDur = Number(options.durationSec);
+      const defaultDur = isCrossKind ? 0.55 : 0.35;
+      const durationSec = Math.min(
+        Math.max(0.05, duration),
+        Number.isFinite(explicitDur) && explicitDur > 0 ? clamp(explicitDur, 0.05, 3.0) : defaultDur,
+      );
+      return { tr, options, durationSec, isCrossKind };
+    }
+
+    function drawSceneBackground(ctx, { timeSec, beat, theme, styleConfig, width, height, u, cinemaCfg, meta, hideBg }) {
+      if (hideBg) {
+        ctx.fillStyle = cinemaCfg ? cinemaCfg.world.bg : (theme.bg || '#05060D');
+        ctx.fillRect(0, 0, width, height);
+      } else {
+        drawCanvasBg(ctx, { timeSec, beat, theme, styleConfig, width, height, u, cinema: cinemaCfg || meta.cinema });
+      }
+    }
+
+    function renderSceneToComposed(targetCtx, {
+      scene, index, lt, duration, progress, timeSec, beat,
+      meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg,
+    }) {
       const W = state.width;
       const H = state.height;
-      const meta = state.plan.meta || {};
-      const theme = getTheme(meta.theme || 'candy-pop');
-      const styleConfig = resolveStyleConfig(
-        { style: state.overrideStyle || meta.style, bgPattern: meta.bgPattern, captionStyle: meta.captionStyle, hudStyle: meta.hudStyle },
-        theme,
-      );
-      const safe = getSafeFrame(W, H);
-      const beat = sampleBeatEnergy(t);
-      const active = findActiveScene(t);
-      const { scene, index, lt, duration, progress } = active;
-      const u = safe.u;
       const isCustom = scene.type === 'custom';
       const customProps = isCustom && scene.props ? scene.props : null;
 
-      // 1) Background
-      if (customProps?.hideBg) {
-        mainCtx.fillStyle = theme.bg || '#05060D';
-        mainCtx.fillRect(0, 0, W, H);
-      } else {
-        drawCanvasBg(mainCtx, { timeSec: t, beat, theme, styleConfig, width: W, height: H, u });
+      targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+      targetCtx.clearRect(0, 0, W, H);
+      if (includeBg) {
+        drawSceneBackground(targetCtx, {
+          timeSec, beat, theme, styleConfig, width: W, height: H, u: safe.u,
+          cinemaCfg, meta, hideBg: Boolean(customProps?.hideBg),
+        });
       }
 
-      // 2) Render active scene into offscreen sceneCanvas
       sceneCtx.setTransform(1, 0, 0, 1, 0, 0);
       sceneCtx.clearRect(0, 0, W, H);
+      let hasGlowLayer = false;
+      let hasDrawUnderOnly = false;
 
-      const frameCtx = {
-        scene, props: scene.props || {}, lt, duration, progress, timeSec: t,
-        beat, bpm: state.bpm, pace: meta.pace,
+      const frameCtx = buildCustomSceneContext({
+        scene, props: scene.props || {}, lt, duration, progress, timeSec,
+        beat, beatEnergy: beat, bpm: state.bpm, pace: meta.pace, meta, beatGrid,
         width: W, height: H, stageWidth: W, stageHeight: H,
         safe, aspect: meta.aspect || (safe.isPortrait ? '9:16' : safe.isSquare ? '1:1' : '16:9'),
-        isPortrait: safe.isPortrait, theme, styleConfig, assets: {}, kit: CUSTOM_KIT,
-      };
+        isPortrait: safe.isPortrait, theme, styleConfig, assets: {},
+        cinema: cinemaCfg,
+      });
 
       if (scene.type === 'montage') {
         drawCanvasMontage(sceneCtx, frameCtx);
@@ -132,8 +167,8 @@
             if (computed && typeof computed === 'object') extraUniforms = { ...extraUniforms, ...computed };
           }
           glCtrl.render(fragSrc, cw, ch, {
-            u_time: lt, u_globalTime: t, u_duration: duration, u_progress: progress,
-            u_beat: beat, u_bpm: state.bpm, u_resolution: [cw, ch],
+            u_time: lt, u_globalTime: timeSec, u_duration: duration, u_progress: progress,
+            u_beat: beat, u_beatEnergy: beat, u_bpm: state.bpm, u_resolution: [cw, ch],
             u_accent: hexToRgb01(theme.accent, [1, 0.3, 0.6]),
             u_accent2: hexToRgb01(theme.accent2, [0.2, 0.9, 0.8]),
             u_accent3: hexToRgb01(theme.accent3, [1, 0.85, 0.25]),
@@ -143,7 +178,33 @@
           sceneCtx.drawImage(glCanvas, left, top, cw, ch);
         }
 
-        if (typeof modExports.draw === 'function') {
+        const hasDrawUnder = typeof modExports.drawUnder === 'function';
+        const hasDraw = typeof modExports.draw === 'function';
+
+        if (hasDrawUnder) {
+          sceneCtx.save();
+          sceneCtx.beginPath();
+          sceneCtx.rect(left, top, cw, ch);
+          sceneCtx.clip();
+          sceneCtx.translate(left, top);
+          modExports.drawUnder(sceneCtx, customCtx);
+          sceneCtx.restore();
+
+          if (hasDraw) {
+            glowCtx.setTransform(1, 0, 0, 1, 0, 0);
+            glowCtx.clearRect(0, 0, W, H);
+            glowCtx.save();
+            glowCtx.beginPath();
+            glowCtx.rect(left, top, cw, ch);
+            glowCtx.clip();
+            glowCtx.translate(left, top);
+            modExports.draw(glowCtx, customCtx);
+            glowCtx.restore();
+            hasGlowLayer = true;
+          } else {
+            hasDrawUnderOnly = true;
+          }
+        } else if (hasDraw) {
           sceneCtx.save();
           sceneCtx.beginPath();
           sceneCtx.rect(left, top, cw, ch);
@@ -154,16 +215,177 @@
         }
       }
 
-      // 3) Composite scene onto mainCanvas with transition
-      compositeSceneWithTransition(mainCtx, sceneCanvas, {
-        scene, index, lt, duration, theme, width: W, height: H, totalScenes: (state.plan.scenes || []).length,
-      });
+      // Merge sceneCanvas + glowCanvas + optical halation into a single composedCanvas
+      targetCtx.drawImage(sceneCanvas, 0, 0);
+      if (hasGlowLayer) {
+        targetCtx.drawImage(glowCanvas, 0, 0);
+      }
+      if (cinemaCfg && cinemaCfg.halation > 0 && !hasDrawUnderOnly) {
+        applyHalation(targetCtx, hasGlowLayer ? glowCanvas : sceneCanvas, {
+          near: cinemaCfg.halation,
+          far: cinemaCfg.halation * (cinemaCfg.world.halationFarRatio ?? 0.64),
+          threshold: cinemaCfg.world.halationThreshold,
+          width: W,
+          height: H,
+        });
+      }
+    }
 
-      // 4) Captions, waveform & HUD
+    function runCrossTransition(g, prevCanvas, currCanvas, w, h, tr, progress, options, legacyCtx) {
+      if (typeof canvasScenesMod.compositeCrossTransition === 'function') {
+        canvasScenesMod.compositeCrossTransition(g, prevCanvas, currCanvas, w, h, tr, progress, options, null);
+        return;
+      }
+      const p = clamp(progress, 0, 1);
+      const e = easeInOutCubic(p);
+      if (tr === 'zoom-through') {
+        const scaleOut = lerp(1, Number(options?.scale) || 1.28, e);
+        const scaleIn = lerp(0.86, 1, easeOutCubic(p));
+        if (prevCanvas) {
+          g.save();
+          g.globalAlpha = clamp(1 - e, 0, 1);
+          g.translate(w * 0.5, h * 0.5);
+          g.scale(scaleOut, scaleOut);
+          g.translate(-w * 0.5, -h * 0.5);
+          g.drawImage(prevCanvas, 0, 0, w, h);
+          g.restore();
+        }
+        g.save();
+        g.globalAlpha = clamp(e, 0, 1);
+        g.translate(w * 0.5, h * 0.5);
+        g.scale(scaleIn, scaleIn);
+        g.translate(-w * 0.5, -h * 0.5);
+        g.drawImage(currCanvas, 0, 0, w, h);
+        g.restore();
+      } else if (tr === 'dissolve') {
+        const breathOut = lerp(1, 1.025, e);
+        const breathIn = lerp(1.025, 1, e);
+        if (prevCanvas) {
+          g.save();
+          g.globalAlpha = clamp(1 - e, 0, 1);
+          g.translate(w * 0.5, h * 0.5);
+          g.scale(breathOut, breathOut);
+          g.translate(-w * 0.5, -h * 0.5);
+          g.drawImage(prevCanvas, 0, 0, w, h);
+          g.restore();
+        }
+        g.save();
+        g.globalAlpha = clamp(e, 0, 1);
+        g.translate(w * 0.5, h * 0.5);
+        g.scale(breathIn, breathIn);
+        g.translate(-w * 0.5, -h * 0.5);
+        g.drawImage(currCanvas, 0, 0, w, h);
+        g.restore();
+      } else {
+        if (prevCanvas) g.drawImage(prevCanvas, 0, 0, w, h);
+        compositeSceneWithTransition(g, currCanvas, legacyCtx);
+      }
+    }
+
+    function renderFrameToMainCanvas(timeSec) {
+      const t = clamp(Number(timeSec) || 0, 0, state.totalDuration);
+      const W = state.width;
+      const H = state.height;
+      const meta = state.plan.meta || {};
+      const theme = getTheme(meta.theme || 'candy-pop');
+      const styleConfig = resolveStyleConfig(
+        { style: state.overrideStyle || meta.style, bgPattern: meta.bgPattern, captionStyle: meta.captionStyle, hudStyle: meta.hudStyle },
+        theme,
+      );
+      const safe = getSafeFrame(W, H);
+      const beat = sampleBeatEnergy(t);
+      const active = findActiveScene(t);
+      const { scene, index, lt, duration, progress } = active;
+      const scenes = state.plan.scenes || [];
+      const u = safe.u;
+      const isCustom = scene.type === 'custom';
+      const customProps = isCustom && scene.props ? scene.props : null;
+      const cinemaCfg = resolveActiveCinema(meta.cinema);
+      const beatGrid = state.beatGrid || createSafeBeatGrid(state.bpm, meta.beatOffset);
+      const trInfo = resolveTransitionInfo(scene, index, duration);
+      const nextScene = scenes[index + 1] || null;
+      const nextRawTr = String(nextScene?.transition || '').trim().toLowerCase();
+      const nextIsCross = nextRawTr === 'dissolve' || nextRawTr === 'zoom-through';
+
+      const inCrossWindow = index > 0 && trInfo.tr !== 'none' && trInfo.durationSec > 0 && lt < trInfo.durationSec;
+      const inSoloCross = index === 0 && trInfo.isCrossKind && trInfo.durationSec > 0 && lt < trInfo.durationSec;
+
+      if (inCrossWindow) {
+        const prevIndex = index - 1;
+        const cacheKey = `${prevIndex}:${W}x${H}:${state.overrideStyle || ''}`;
+        if (state.prevCacheKey !== cacheKey) {
+          const prevScene = scenes[prevIndex];
+          const { start: prevStart, duration: prevDur } = getSceneTiming(prevScene);
+          const prevLt = Math.max(0, prevDur - 1e-3);
+          const prevTimeSec = clamp(prevStart + prevLt, 0, state.totalDuration);
+          renderSceneToComposed(prevSceneCtx, {
+            scene: prevScene, index: prevIndex, lt: prevLt, duration: prevDur,
+            progress: clamp(prevLt / prevDur, 0, 1), timeSec: prevTimeSec,
+            beat: sampleBeatEnergy(prevTimeSec), meta, theme, styleConfig, safe,
+            cinemaCfg, beatGrid, includeBg: true,
+          });
+          state.prevCacheKey = cacheKey;
+        }
+
+        renderSceneToComposed(composedCtx, {
+          scene, index, lt, duration, progress, timeSec: t, beat,
+          meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: true,
+        });
+
+        mainCtx.setTransform(1, 0, 0, 1, 0, 0);
+        mainCtx.fillStyle = cinemaCfg ? cinemaCfg.world.bg : (theme.bg || '#05060D');
+        mainCtx.fillRect(0, 0, W, H);
+        runCrossTransition(
+          mainCtx, prevSceneCanvas, composedCanvas, W, H, trInfo.tr,
+          clamp(lt / trInfo.durationSec, 0, 1),
+          { ...trInfo.options, theme, index, lt, duration, totalScenes: scenes.length },
+          { scene, index, lt, duration, theme, width: W, height: H, totalScenes: scenes.length },
+        );
+      } else {
+        // 1) Background
+        mainCtx.setTransform(1, 0, 0, 1, 0, 0);
+        drawSceneBackground(mainCtx, {
+          timeSec: t, beat, theme, styleConfig, width: W, height: H, u,
+          cinemaCfg, meta, hideBg: Boolean(customProps?.hideBg),
+        });
+
+        // 2) Render active scene (+ optional glowCanvas & halation) into composedCanvas ONCE
+        renderSceneToComposed(composedCtx, {
+          scene, index, lt, duration, progress, timeSec: t, beat,
+          meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: false,
+        });
+
+        // 3) Single transition composite pass onto mainCanvas (never double-composited)
+        if (inSoloCross) {
+          runCrossTransition(
+            mainCtx, null, composedCanvas, W, H, trInfo.tr,
+            clamp(lt / trInfo.durationSec, 0, 1),
+            { ...trInfo.options, theme, index, lt, duration, totalScenes: scenes.length },
+            { scene, index, lt, duration, theme, width: W, height: H, totalScenes: scenes.length },
+          );
+        } else if (lt >= trInfo.durationSec && (trInfo.tr === 'none' || trInfo.isCrossKind || nextIsCross)) {
+          mainCtx.drawImage(composedCanvas, 0, 0);
+        } else {
+          compositeSceneWithTransition(mainCtx, composedCanvas, {
+            scene, index, lt, duration, theme, width: W, height: H, totalScenes: scenes.length,
+          });
+        }
+      }
+
+      // 4) Captions, cinema subtitles, waveform & HUD
       drawCanvasCaptionsAndHud(mainCtx, {
         plan: state.plan, scene, index, timeSec: t, lt, duration, beat,
         theme, styleConfig, safe, width: W, height: H, totalDuration: state.totalDuration,
       });
+
+      // 5) Cinema deterministic film grain + radial vignette post-pass before VideoFrame capture
+      if (cinemaCfg && (cinemaCfg.grain > 0 || cinemaCfg.vignette > 0)) {
+        applyFilmGrainAndVignette(mainCtx, W, H, t, {
+          grain: cinemaCfg.grain,
+          vignette: cinemaCfg.vignette,
+          warm: cinemaCfg.warm,
+        });
+      }
     }
 
     async function pickSupportedEncoderConfig({ width, height, fps, bitrate, preferredCodec }) {
@@ -202,14 +424,27 @@
       state.height = Number(state.plan?.meta?.height) || 1920;
       state.fps = Number(state.plan?.meta?.fps) || 30;
       state.totalDuration = Math.max(0.1, Number(state.plan?.totalDuration) || 3);
+      state.beatGrid = createSafeBeatGrid(state.bpm, state.plan?.meta?.beatOffset);
+      state.prevCacheKey = '';
 
       mainCanvas.width = state.width;
       mainCanvas.height = state.height;
       sceneCanvas.width = state.width;
       sceneCanvas.height = state.height;
+      glowCanvas.width = state.width;
+      glowCanvas.height = state.height;
+      composedCanvas.width = state.width;
+      composedCanvas.height = state.height;
+      prevSceneCanvas.width = state.width;
+      prevSceneCanvas.height = state.height;
 
       state.customModules = await preloadCustomModules(state.plan, payload.assetBaseUrl || '/assets/', payload.cacheBust || Date.now());
       return { ok: true, width: state.width, height: state.height, fps: state.fps, hasWebCodecs: typeof VideoEncoder === 'function' };
+    };
+
+    window.__CODEPOP_SEEK__ = function seekWebCodecs(t) {
+      renderFrameToMainCanvas(t);
+      return { ok: true };
     };
 
     window.__CODEPOP_WC_RENDER__ = async function renderWebCodecs({

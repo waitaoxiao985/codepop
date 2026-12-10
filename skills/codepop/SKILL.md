@@ -1,255 +1,245 @@
 ---
 name: codepop
-description: Inspect any software repository and direct bespoke, beat-synced 9:16 (Douyin/Reels/Shorts), 16:9 (YouTube/Bilibili/GitHub), and 1:1 motion-graphics videos, compact highlight GIFs, and .srt subtitles using the zero-dependency CodePop v1.1 engine (5 orthogonal styles, 5 themes, 5 narrative templates, 19 scenes). Use when creating project promo videos, launch reels, architecture explainers, release notes, or benchmark battles from a codebase.
+description: Unified Opus 5.5 / Douyin #Vibe知识大赏 cinema-grade video director powered by the zero-dependency CodePop engine (pure Node.js ESM + native Chrome/Edge CDP & 100–145+ fps WebCodecs Canvas + 5 Cinema Worlds + dual-aspect 16:9 & 9:16 + beat-grid procedural/external BGM, in-key instruments, foley rotation, hush slots, edge-tts -10dB smart ducking, and Anti-Slop audit). Mode A — Repo Promo / Launch Reels / Architecture Explainers (9:16, 16:9, 1:1). Mode B — Dual-Aspect Vibe Knowledge Films (16:9 horizontal feature & 9:16 Douyin feed, Voiceless Beat-Locked MV or Narrated Cinema Explainer).
 ---
 
-# CodePop — Opus-Grade Repo-to-Video Skill (v1.1)
+# CodePop — Unified Opus-Grade Video Director Skill
 
-Turn any code repository into a tailored, spring-animated, beat-synced motion-graphics video using **CodePop** — zero npm dependencies, pure Node.js ESM + native Chrome/Edge CDP + 5 procedural copyright-free BGM tracks + 9 SFX + optional `edge-tts` neural voiceover.
+Direct deterministic, cinema-grade motion-graphics videos and **抖音「#Vibe知识大赏 / Opus 5.5」** knowledge films using **CodePop** — **zero npm dependencies**, pure Node.js ESM, native **100–145+ fps WebCodecs Canvas** with full **CDP & Studio parity**, **5 Cinema Worlds**, native **`16:9` & `9:16` (1080×2060)** safe-zone responsiveness, beat-grid audio synthesis (`musicKey` in-key notes, `rotate` foley, `hush` silence slots, `-10dB` smart VO ducking, `--sfx-only` dual export), and automated Anti-Slop QA (`validate` linter, `--det`, `--sheet`, `--motion`, `audit --script`).
+
+---
+
+## 0. Choose Mode, Aspect & Audio Flow First (路由决策)
+
+### 0.1 Content Mode Router
+| Mode | Best For | Aspect & Engine | Playbook |
+| :--- | :--- | :--- | :--- |
+| **Mode A — Repo Promo & Dev Reels** *(代码仓宣传片 / 发布短片 / 架构拆解)* | GitHub launch reels, README promos, CLI demos, release notes, architecture tours, benchmark battles | `9:16` (`1080×2060`) / `16:9` (`1920×1080`) / `1:1` (`1080×1080`) | Sections **1–5** below |
+| **Mode B — Vibe Knowledge Film** *(抖音 #Vibe知识大赏 / Opus 5.5 知识电影 / 深度视觉科普)* | Concept explainers, math/CS/physics/history/psychology/philosophy films where physical visuals enact every line | **Native `16:9` (`1920×1080`)** *(横屏精选/B站/YT)* **OR `9:16` (`1080×2060`)** *(抖音竖屏流，自动避让顶部 12%/底部 22%/右侧 14%)* | Section **6** below + **MUST read** [`visualization-craft.md`](references/visualization-craft.md), [`vibe-film-director.md`](references/vibe-film-director.md) & [`cinema-worlds.md`](references/cinema-worlds.md) |
+
+### 0.2 Dual Audio-Visual Flow (双声画模式 — 两者皆支持 `16:9` & `9:16`)
+1. **无旁白强卡点 MV 流 (Voiceless Beat-Locked MV Flow)**：无配音，`bgm: "ambient-drone"` 或外挂 `meta.bgmFile` + `meta.snapSubtitlesToBeat: true` 无框电影字幕（留 **26–42%** 无字幕呼吸时间）+ 拍点拟音/调内乐器 + `--sfx-only` 双成片（抖音/快手/视频号传纯拟音版开原声选官方曲库）。
+2. **磁性旁白解说流 (Narrated Cinema Explainer Flow)**：`edge-tts`（推荐 `zh-CN-YunxiNeural` / `zh-CN-XiaoxiaoNeural` / `en-US-AndrewNeural`）+ 引擎自动 **-10 dB 智能呼吸 Ducking**（快压慢放、停顿回弹 2–4 dB）+ **屏幕大字关键词 ≤ 8 汉字/组（同屏 ≤ 2 组）** + 精简字幕。
+
+---
 
 ## 1. Environment Preflight
 
-Verify the local toolchain before generating or rendering:
-
 ```bash
 codepop doctor
-# Or directly from a cloned CodePop repo:
+# Or directly from a cloned repo:
 node /path/to/codepop/bin/codepop.mjs doctor
 ```
 
-Required: **Node.js >= 22** (minimum `>= 20`), **Chrome or Edge** (`CODEPOP_BROWSER` overrides path), and **ffmpeg**. Optional: **`edge-tts`** (`pip install edge-tts`) for neural voiceover (falls back cleanly to BGM + SFX, or pass `--no-vo`).
+Required: **Node.js >= 22** (min `>= 20`), **Chrome or Edge** (`CODEPOP_BROWSER` overrides path), and **ffmpeg**. Optional: **`edge-tts`** (`pip install edge-tts`) for neural voiceover (falls back cleanly to BGM + SFX, or pass `--no-vo`).
 
-## 2. CLI & Narrative Workflows (v1.1)
+---
 
-Never force every repository into a single cookie-cutter structure. Choose the right CLI entry and narrative template for the story you are telling.
+## 2. Mode A — Repo Promo & Dev Reels CLI Workflows
 
 ### 2.1 Bootstrap from Any Repository (`from-repo`)
-
 ```bash
 codepop from-repo [dir] \
   --template <auto|launch-reel|deep-dive|release-notes|benchmark-battle|quick-tip> \
   --style <kinetic-neon|swiss-editorial|neo-brutal|retro-crt|keynote-aurora> \
   --aspect <9:16|16:9|1:1> \
   --theme <candy-pop|cyber-neon|chalk-3b1b|studio-light|sunset-arcade> \
-  --bgm <pop-128|cyber-120|lofi-88|arcade-136|none> \
+  --bgm <pop-128|cyber-120|lofi-88|arcade-136|ambient-drone|none> \
   --lang <auto|en|zh> \
   [--out storyboard.json] [--render output/promo.mp4] [--force]
 ```
 
-**Narrative Templates (`--template`):**
-- `auto`: infers the strongest narrative template and style/theme pairing from repo signals.
-- `launch-reel`: high-momentum product reveal (`hook-burst` → demo/UI → key capabilities → CTA).
-- `deep-dive`: engineering & architecture walkthrough (`file-tree-tour`, `vector-flow`, `code-spotlight`).
-- `release-notes`: version upgrade spotlight (`before-after`, `code-diff`, shipped highlights).
-- `benchmark-battle`: opinionated comparison & speed proof (`comparison-table`, `leaderboard-race`, `counter-surge`).
-- `quick-tip`: tight single-trick or CLI workflow reel (`terminal-pop`, `code-spotlight`, crisp CTA).
+**Narrative Templates:** `auto` (inferred from repo signals) | `launch-reel` (product reveal) | `deep-dive` (architecture/code tour) | `release-notes` (before/after + diff) | `benchmark-battle` (tables + leaderboard race) | `quick-tip` (tight CLI trick).
 
-### 2.2 Scaffold, Render & Live Preview
+**Repo Inspection Discipline:** Never invent features, CLI flags, benchmarks, or screenshots. Read `README.md`, manifests, changelogs, real source files, and local `assets/` before authoring.
 
+### 2.2 Scaffold, Studio Preview, Render & Bench
 ```bash
-# Scaffold a starter storyboard with an explicit template + style
 codepop init promo.json --template launch-reel --style keynote-aurora --theme studio-light --aspect 16:9
-
-# Launch live Studio (hot reload + live Theme, Style & Aspect switching + beat waveform + safe zones)
-codepop preview storyboard.json --port 4321 --audio
-
-# Render with runtime style/theme/aspect overrides
-codepop render storyboard.json --style swiss-editorial --theme chalk-3b1b --aspect 16:9 --out output/promo.mp4
-
-# Fast draft while iterating; full quality for the final cut
-codepop render storyboard.json --quality draft --concurrency auto --out output/draft.mp4
-codepop render storyboard.json --quality delivery --gpu --out output/promo.mp4
-
-# Measure per-frame capture time before raising concurrency
+codepop preview storyboard.json --port 4321 --audio   # Live hot reload + Style/Theme/Cinema World/Aspect switcher
+codepop render storyboard.json --quality draft --out output/draft.mp4
+codepop render storyboard.json --quality delivery --gpu --det --out output/promo.mp4
 codepop bench storyboard.json --frames 30 --concurrency 1,2,4,6
 ```
 
-### Performance Flags (`render`)
+**Performance Flags (`render`):**
+- `--quality`: `draft` (`ultrafast`/CRF 28) | `standard` (default, `medium`/CRF 16) | `delivery` (`slow`/CRF 14)
+- `--gpu`: NVENC / QSV / AMF / VideoToolbox hardware encode (auto-fallback to `libx264`)
+- `--browser-gpu`: `auto` | `hardware` | `software`
+- `--engine`: `auto` (default: 100–145+ fps WebCodecs Canvas when every scene is Canvas/WebGL eligible, else CDP) | `cdp` | `webcodecs`
+- `--concurrency`: `auto` (default, 2–4 workers) | `1`–`24`
+- `--det`: randomized multi-order frame hash check proving 100% deterministic rendering
 
-| Flag | Values | Notes |
-| :--- | :--- | :--- |
-| `--quality` | `draft` \| `standard` \| `delivery` | `draft` = `ultrafast`/CRF 28, `standard` (default) = `medium`/CRF 16, `delivery` = `slow`/CRF 14. |
-| `--gpu` | flag | NVENC / QSV / AMF / VideoToolbox hardware encoding; falls back to `libx264` when unavailable. |
-| `--browser-gpu` | `auto` \| `hardware` \| `software` | `auto` (default): hardware on Windows/macOS, software on Linux/CI; failed `hardware` launch falls back to `software`. |
-| `--engine` | `auto` \| `cdp` \| `webcodecs` | `auto` (default): automatically uses in-page WebCodecs H.264 Canvas engine (`100+ fps`, 1 browser, zero video re-encode) when every scene is Canvas/WebGL eligible (`hook-burst`, `montage`, or `custom` without DOM `render()`/`props.html`), falling back to `cdp` otherwise. |
-| `--concurrency` | `auto` \| `1`–`24` | `auto` (default) = about a quarter of the CPU cores, clamped to 2–4; each worker gets its own browser process. |
+---
 
-### 2.3 Repo Inspection Discipline (Before Authoring)
+## 3. Orthogonal Aesthetic System & 5 Cinema Worlds
 
-Never invent features, CLI flags, metrics, or screenshots:
-1. Read `README.md`, manifests (`package.json` / `pyproject.toml` / `Cargo.toml` / `go.mod`), changelog/releases, and core source files.
-2. Locate real screenshots or diagrams in `assets/` or `docs/` if available.
-3. Extract concrete evidence: real file paths, exact commands, observed stdout, real code diffs, benchmark numbers, and version diffs.
+### 3.1 Mode A Orthogonal Matrix (`theme` × `style`)
+- **`meta.theme`**: `candy-pop` | `cyber-neon` | `chalk-3b1b` | `studio-light` | `sunset-arcade`
+- **`meta.style`**: `kinetic-neon` | `swiss-editorial` | `neo-brutal` | `retro-crt` | `keynote-aurora`
+- **Overrides**: `bgPattern` (`grid|dots|aurora|scanlines|blueprint|clean`), `captionStyle` (`pill|subtitle-bar|editorial|sticker|terminal|cinema-serif|cinema-gilded|cinema-bilingual`), `hudStyle` (`pill|minimal|editorial|terminal`).
+- **Smart Pairings:** Linear/SaaS → `studio-light` + `keynote-aurora` (`lofi-88`); Deep math/arch → `chalk-3b1b` + `swiss-editorial` (`blueprint`); Benchmarks → `sunset-arcade` + `neo-brutal` (`arcade-136`); Hacker CLI → `cyber-neon` + `retro-crt` (`cyber-120`); Indie hype → `candy-pop` + `kinetic-neon` (`pop-128`).
 
-## 3. Orthogonal Aesthetic System (`meta`)
+### 3.2 Five Cinema Worlds (`meta.cinema.world`) — Mode B & Cinema `custom`
+Full palettes, lighting & defaults in [`references/cinema-worlds.md`](references/cinema-worlds.md):
 
-CodePop separates **color palette (`theme`)** from **visual grammar (`style`)**. Any of the 5 themes composes cleanly with any of the 5 styles, with optional fine-grained overrides.
+| World | Vibe & Best For | Ground & Key Trait | Defaults (`halation`/`grain`/`vignette`/`warm`) |
+| :--- | :--- | :--- | :--- |
+| **`vibe-nocturne`** *(极夜蓝金)* | Math, CS, physics, info theory, live experiments *(default)* | `#010104` void + `#0B1830` blue pool + starfield + comet (`cinema-bilingual`) | `0.55` / `0.045` / `0.52` / `0.15` |
+| **`vibe-gilded`** *(鎏金典籍)* | Intellectual history, chronicles, classic proofs | Warm dark atelier → cool slate + bokeh + year odometer + `文献` seal (`cinema-gilded`) | `0.42` / `0.04` / `0.62` / `0.35` |
+| **`vibe-fable`** *(暖色寓言)* | Psychology, behavior, biology, animal→human fables | 3-layer flat parallax world + persistent 0–150 gauge HUD (`cinema-serif`) | `0.25` / `0.035` / `0.38` / `0.25` |
+| **`vibe-editorial`** *(纸本杂志/蓝图)* | Product teardown, engineering, design, natural history | `#F4EFE6` warm paper + `#1A1D24` ink + blueprint cobalt/vermilion accent (`cinema-serif`) | `0.12` / `0.025` / `0.18` / `0.12` |
+| **`vibe-ink`** *(东方水墨宣纸)* | History, Eastern philosophy, poetry, cultural classics | `#EFE9DC` xuan paper (or `#0D1114` dark ink) + ink wash + `#C83E37` seal (`cinema-serif`) | `0.15` / `0.03` / `0.22` / `0.18` |
 
-| Axis | Allowed Values | Controls |
-| :--- | :--- | :--- |
-| `meta.theme` | `candy-pop` \| `cyber-neon` \| `chalk-3b1b` \| `studio-light` \| `sunset-arcade` | Color palette, surface polarity (light/dark), accent & confetti hues |
-| `meta.style` | `kinetic-neon` \| `swiss-editorial` \| `neo-brutal` \| `retro-crt` \| `keynote-aurora` | Card chrome, border/shadow weight, radius, typography & motion vibe |
-| `meta.bgPattern` *(optional)* | `grid` \| `dots` \| `aurora` \| `scanlines` \| `blueprint` \| `clean` | Background canvas texture override |
-| `meta.captionStyle` *(optional)* | `pill` \| `subtitle-bar` \| `editorial` \| `sticker` \| `terminal` | Karaoke/subtitle bar chrome override |
-| `meta.hudStyle` *(optional)* | `pill` \| `minimal` \| `editorial` \| `terminal` | Top brand/chapter HUD & waveform chrome override |
+---
 
-### Smart Pairing Matrix
+## 4. Schema & All 20 Scene Types Quick Reference
 
-| Project / Vibe | `theme` | `style` | `bgm` | Recommended `--template` |
-| :--- | :--- | :--- | :--- | :--- |
-| **Linear / Apple SaaS launch** | `studio-light` | `keynote-aurora` | `lofi-88` or `pop-128` | `launch-reel` |
-| **Deep architecture / math / internals** | `chalk-3b1b` | `swiss-editorial` *(+ `blueprint`)* | `lofi-88` | `deep-dive` |
-| **Hot take / comparison battle / benchmarks** | `sunset-arcade` | `neo-brutal` | `arcade-136` | `benchmark-battle` |
-| **Hacker CLI tour / devtools** | `cyber-neon` | `retro-crt` | `cyber-120` | `quick-tip` or `deep-dive` |
-| **Indie social pop / release hype** | `candy-pop` | `kinetic-neon` | `pop-128` | `launch-reel` or `release-notes` |
+### 4.1 Key `meta` & `scene` Capabilities
+- **Aspects**: `"9:16"` (`1080×2060`), `"16:9"` (`1920×1080`), `"1:1"` (`1080×1080`)
+- **Cinema**: `meta.cinema`: `true` | `{ world, halation?, grain?, vignette?, warm? }` (works in **both `16:9` and `9:16`**, WebCodecs, CDP, and Studio)
+- **Audio & Rhythm**:
+  - `meta.bgm`: `"pop-128"|"cyber-120"|"lofi-88"|"arcade-136"|"ambient-drone"|"none"`
+  - `meta.bgmFile` (safe relative `.mp3/.m4a/.wav/.ogg/.flac`), `meta.bgmOffset`, `meta.bgmGain` (recommend `0.62` for loud masters)
+  - `meta.bpm` (`20..300`), `meta.beatOffset`, `meta.pace` (`"calm"|"standard"|"rush"`), `meta.cutOnBeat`, `scene.beats`
+  - **`meta.musicKey`** (default `"F"`, supports `"C".."B"`, `"Am","Dm","Em","Fm","Gm"`) for in-key `bell` / `pluck` / `soft-piano` notes
+  - **`meta.snapSubtitlesToBeat`** (`boolean`) snaps `scene.subtitles` start times to the half-beat grid
+  - **`scene.sfx`**: `"chime"|"swell"|"tick"|"bell"|"pluck"|"soft-piano"|"hush"|"page"|"gear"|"drop"|"sub-drop"` + `"pop"|"boing"|"whoosh"|"click"|"sparkle"|"ding"|"glitch"|"alarm"`. Event object supports `{ time?, atBeat?, atBar?, type, gain?, note?, key?, rotate?: true, durationSec? }`.
+  - **`scene.hush`**: `{ timeSec, durationSec }` (or array) carves a 2–3s digital silence slot out of BGM for theorem/climax drops.
+- **15 Transitions (`scene.transition` + `scene.transitionOptions`)**:
+  - **True cross-scene cinema transitions**: **`"dissolve"`** (0.5–0.7s crossfade + subtle breath scale) and **`"zoom-through"`** (outgoing zoom-out fade + incoming center emergence), configurable via `scene.transitionOptions: { durationSec?, direction?, blurPx?, scale? }`.
+  - Plus 13 editorial cuts: `"pop-zoom"|"glitch"|"flash-drop"|"wipe-slide"|"whip-pan"|"mask-wipe"|"zoom-blur"|"iris-circle"|"curtain-split"|"blur-morph"|"flash"|"flash-burst"|"none"`.
+- **Layout & Text Motion**: `scene.layout` (`"center"|"split-left"|"split-right"|"editorial"`); `props.textMotion` (`"word-cascade"|"line-mask"|{ unit, mask, stagger, ... }`).
 
-## 4. Anti-Slop & Opus-Grade Director Rules
+### 4.2 All 20 Scene Types (`props`)
+1. **`hook-burst`**: `{ mood?: "alarm", badge, headline, subheadline, stickers: string[], image?, crop? }`
+2. **`chat-clash`**: `{ badge, title, chatTitle, messages: [{ side, sender, text, avatar?, mood? }], reactions, tags, counter: { label, value, suffix } }`
+3. **`terminal-pop`**: `{ badge, title, windowTitle, prompt?, command, lines: (string|{ text, type? })[], success, confetti?: true }`
+4. **`vector-flow`**: `{ badge, title, subtitle, nodes: [{ id, label, sub?, icon?, color? }], edges: [{ from, to, label? }] }`
+5. **`bento-cards`**: `{ badge, title, subtitle, cards: [{ title, desc, tag?, icon?, accent? }] }`
+6. **`before-after`**: `{ badge, title, image?, before: { label, items, image?, crop? }, after: { label, items, image?, crop? } }`
+7. **`counter-surge`**: `{ badge, title, subtitle?, metrics: [{ value, suffix?, prefix?, label }], bars: number[], tags }`
+8. **`media-stage`**: `{ mood?, badge, title, image, crop?, cursor?, cameraZoom?, cameraKeyframes?: [{ time?, x, y, zoom?, click?, hold?, label? }], callouts, pills }`
+9. **`kinetic-quote`**: `{ badge, phrases: string[], author?, icons? }` *(strong breather)*
+10. **`cta-finale`**: `{ badge, logo?, title, subtitle, command, badges, repo, cta }`
+11. **`code-diff`**: `{ badge?, title?, subtitle?, filename?, lang?, beforeLines, afterLines, summary? }`
+12. **`timeline-steps`**: `{ badge?, title?, subtitle?, steps: [{ step?, title, desc, icon?, accent? }] }`
+13. **`comparison-table`**: `{ badge?, title, subtitle?, layout?, columns: [{ label, accent?, winner? }], rows: [{ feature, values }], footnote? }`
+14. **`file-tree-tour`**: `{ badge?, title, subtitle?, layout?, rootName?, items: [{ path, kind?, depth?, desc?, highlight?, tag? }], activeIndex?, codePreview? }`
+15. **`device-mockup`**: `{ badge?, title, subtitle?, layout?, device?: "browser"|"phone"|"desktop", url?, image?, crop?, headline?, lines?, cursor?, cameraZoom?, cameraKeyframes?, callouts?, scrollPreview? }`
+16. **`code-spotlight`**: `{ badge?, title, subtitle?, layout?, filename?, lang?, lines, spotlights: [{ fromLine, toLine, title, desc }] }`
+17. **`leaderboard-race`**: `{ badge?, title, subtitle?, layout?, unit?, items: [{ label, value, max?, tag?, winner?, color? }], footnote? }`
+18. **`chapter-cover`**: `{ chapter?, kicker?, title, subtitle?, ruleText? }` *(1.5–2.2s visual breather)*
+19. **`montage`**: `{ cards: [{ title, subtitle?, kind?: "poster"|"neon"|"film", accent?, beats?, weight?, textMotion? }] }`
+20. **`custom`** — Tri-modal DIY escape hatch (**WebGL GLSL** + **Canvas 2D `drawUnder` & `draw`** + optional **DOM `render()`**):
+    `{ module?: "./scenes/hero.mjs", html?: string, fragmentShader?: string, fullBleed?: boolean, hideBg?: boolean, hideFx?: boolean, uniforms?: Record<string, number|number[]> }`
+    - **Stay DOM-free** (omit `render()`/`props.html`) to unlock **100–145+ fps WebCodecs Canvas**.
+    - **Injected `ctx`**: `lt`, `timeSec`, `duration`, `width`, `height`, `fps`, `props`, **`meta`**, **`beatEnergy`** (`0..1`), **`beatGrid`** (`bar/beat/half/e8/snap/phase`), `cinema`, `kit`, and **`look`**.
+    - **`ctx.look` Toolkit**: `worlds`, `getWorld`, `parseCinemaMarkup`, `applyHalation`, `applyFilmGrainAndVignette`, `drawStarfield`, `drawComet`, `drawLightShafts`, `drawBokeh`, `drawCinemaSubtitles`, `drawYearOdometerHud`, `drawChapterTagCinema`, `drawTitleCard`, plus **Room & Physical Craft APIs**: **`createRoomPlate`**, **`drawRoomPlate`**, **`drawBrassRing`**, **`drawHotCurve`**, **`drawLoupe`**, **`drawCutaway`**, **`drawSilhouetteFigure`**, **`drawPaperTexture`**, **`createLogCamera`**.
+    - **Determinism Rule**: Pure functions of `ctx.lt`/`ctx.timeSec`/`ctx.beatEnergy` only — NEVER `Date.now()`, `Math.random()`, `requestAnimationFrame`, or CSS `@keyframes`.
 
-Follow these rules strictly when authoring or refining storyboards:
+---
 
-1. **Never repeat one narrative skeleton**: pick intentionally among `launch-reel`, `deep-dive`, `release-notes`, `benchmark-battle`, `quick-tip`, or craft custom beats fitted to the repo.
-2. **Never stack 4+ dense card scenes in a row**: insert a `chapter-cover` (`1.5–2.2s`) or `kinetic-quote` breather to reset visual pacing.
-3. **Vary `scene.layout` across adjacent scenes**: alternate `"center"`, `"split-left"`, `"split-right"`, and `"editorial"` (especially in `16:9` and `1:1`) so two consecutive scenes never share the same silhouette.
-4. **Ban generic AI filler copy**: strictly forbid empty slogans like `"Clean modular pipeline"`, `"Ready out of the box"`, or `"开启全新体验"`. Every headline, card, diff, and caption must cite real filenames, commands, numbers, benchmarks, or concrete diffs observed in the repo.
-5. **Vary `transition` intentionally**: use all 13 transitions purposefully (`pop-zoom`, `glitch`, `flash-drop`, `flash`, `flash-burst`, `wipe-slide`, `whip-pan`, `mask-wipe`, `zoom-blur`, `iris-circle`, `curtain-split`, `blur-morph`, `none`) to match editorial cuts instead of spamming one effect everywhere. `whip-pan` (0.2s lateral blur) and `zoom-blur` read as real edits; `mask-wipe` reveals the next scene behind a hard edge.
-6. **Pacing, Voiceover & Safe Zones**:
-   - Target **30–50s** across **6–10 scenes** (including visual breathers).
-   - Keep `voiceover` crisp (~10–22 EN words or ~14–32 ZH chars, ~3–4.5s). CodePop trims `edge-tts` speech, expands scene durations in `0.25s` steps so speech never clips, and ducks BGM to ~`0.30`.
-   - Keep `caption` tight (`<= 22` CJK chars or `<= 58` Latin chars) for `9:16` Douyin/Reels safe zones. Keep code lines concise (`<= 42` chars on `9:16`, `<= 62` on `16:9`).
-   - Reference local images relative to the storyboard JSON file (e.g. `assets/hero.png`); never embed personal paths or secrets.
+## 5. Mode A Director Guardrails (Anti-Slop for Dev Reels)
 
-## 5. Schema & All 19 Scene Types Reference
+1. Vary narrative skeletons (`launch-reel` / `deep-dive` / `release-notes` / `benchmark-battle` / `quick-tip`) and never stack 4+ dense card scenes without a `chapter-cover` (`1.5–2.2s`) or `kinetic-quote` breather.
+2. Alternate `scene.layout` (`center` / `split-left` / `split-right` / `editorial`) across adjacent scenes.
+3. Ban generic AI filler copy (`"Clean modular pipeline"`, `"开启全新体验"`); cite real files, commands, numbers, and diffs.
+4. Target 30–50s across 6–10 scenes; keep `voiceover` crisp (~14–32 ZH chars / ~10–22 EN words) and screen headlines/keywords `<= 8` CJK chars when narrated; code lines `<= 42` chars on `9:16`, `<= 62` on `16:9`.
 
+---
+
+## 6. Mode B — Vibe Knowledge Film Quickstart (抖音「#Vibe知识大赏 / Opus 5.5」)
+
+> **Mandatory before directing any Mode B film:** Read all three bundled references:
+> - [`references/visualization-craft.md`](references/visualization-craft.md) — VKF 讲解设计灵魂：具象日常形象、六种画法、遮字幕三问、五分之一不画原则、颜色即词汇、看图改图 14 条病历表。
+> - [`references/vibe-film-director.md`](references/vibe-film-director.md) — VZ + 抖音导演手册：前 3 秒黄金钩子六铁律、四道硬关口、Look/Motion/Sound 三道打磨、抖音反 AI 塑料感红线表、10 分自评。
+> - [`references/cinema-worlds.md`](references/cinema-worlds.md) — 5 套电影世界精确配色/默认参数、双画幅安全区、`drawUnder`+`draw` 模板、`ctx.look` / `ctx.beatGrid` 全量 API、音频与 `--sfx-only` 交付。
+
+### 6.1 The 8 Ironclad Director Rules (融合八条铁律)
+1. **先找具象日常形象，再写文案：** 每个概念先用 6 步阶梯找外行一眼认得的实物或实验，画不出来的句子改句子；严禁抽象光点、发光圆环贴标签充数。
+2. **六种画法 + 遮字幕三问：** 每句归入「亲自试 / 照着句子画 / 当场做一遍 / 并排比 / 统一坐标图 / 只上字」（加回场、合体）；任一帧遮住字幕都能答出*这是什么 / 在干什么 / 明白了什么*。
+3. **前 3 秒黄金钩子六铁律：** Frame 0 单一巨大 Money Shot（≥1/3 屏）+ `0.5s` 首句可读 + `0–3s` 可见因果变化 + 音画同义 + `8.6s` 核心概念大字 + 反常识/先猜后讲零废话开场。
+4. **五分之一不画 + 26–42% 无字幕呼吸感：** 提问、命名、刚演完的结论、引文不硬配新图（约 1/5 句）；全片留 26–42% 无字幕纯视觉呼吸，同时主画面静止绝不超过 3 秒。
+5. **房间化打光空间 & 实体分层：** 用 `createRoomPlate`+`drawRoomPlate` 建视差打光空间、用真实材质（黄铜/炽铁/纸纹/剖面/放大镜/剪影）反黑底飘线；实体画 `drawUnder`，发光画 `draw`，强调色严控 0.1–3.4%（防 `FLOOD` >6%）。
+6. **颜色即词汇 & 一母题一尺子：** 锁死 5 套电影世界之一及 3 行颜色语义全片不破例；一个母题世界+一把常驻尺子贯穿全片，结尾回到第 0 帧只改一处。
+7. **事实表与零单帧跳变：** 所有数字/年份/引文核对一手出处，`示意`明确标注，零水印；所有显隐用 `0.3–1.2s` 包络（严禁 `if (lt < X)` 制造 `SINGLE_FRAME_POPS`），大幅推拉用 `createLogCamera`。
+8. **四道关口 + 三道打磨 + 至少两轮看图返工：** 选题与形象关 → 分镜过三问关 → 17–30s 样片+接触表/转场条带关 → 全片 Look/Motion/Sound 打磨与自动化终检关。
+
+### 6.2 Minimal Cinema Storyboard Snippet (`16:9` or `9:16`)
 ```json
 {
   "meta": {
-    "title": "Project Promo",
-    "aspect": "16:9",
+    "title": "运气的形状",
+    "aspect": "9:16",
     "fps": 30,
-    "theme": "studio-light",
-    "style": "keynote-aurora",
-    "bgPattern": "aurora",
-    "captionStyle": "subtitle-bar",
-    "hudStyle": "minimal",
-    "bgm": "lofi-88",
-    "voice": "en-US-AndrewNeural",
-    "voiceRate": "+12%",
-    "showCaptions": true,
-    "showWaveform": true,
-    "showProgress": true,
-    "brand": "my-project"
+    "cinema": { "world": "vibe-gilded", "halation": 0.42, "grain": 0.04, "vignette": 0.62, "warm": 0.35 },
+    "bgm": "ambient-drone",
+    "musicKey": "F",
+    "snapSubtitlesToBeat": true
   },
   "scenes": [
     {
       "id": "hook",
-      "type": "hook-burst",
-      "layout": "center",
-      "duration": 3.5,
-      "transition": "iris-circle",
-      "sfx": ["drop", { "time": 0.45, "type": "pop", "gain": 0.8 }],
-      "voiceover": "Spoken narration citing real project facts.",
-      "caption": "Short punchy caption",
-      "props": {}
+      "type": "custom",
+      "duration": 10.2,
+      "transition": "dissolve",
+      "transitionOptions": { "durationSec": 0.6 },
+      "sfx": [
+        { "atBar": 0, "type": "sub-drop", "gain": 0.7 },
+        { "atBeat": 4, "type": "gear", "rotate": true, "gain": 0.45 },
+        { "atBeat": 8, "type": "bell", "note": "C5", "gain": 0.55 }
+      ],
+      "hush": { "timeSec": 6.2, "durationSec": 2.2 },
+      "subtitles": [
+        { "start": 0.1, "end": 3.2, "text": "骰子落下前，谁都不知道答案。" },
+        { "start": 3.6, "end": 6.2, "text": "运气，能被{计算}吗？", "big": true }
+      ],
+      "props": { "module": "./scenes/hook.mjs", "fullBleed": true, "hideBg": true }
     }
   ]
 }
 ```
 
-- **`aspect`**: `"9:16"` (`1080x2060`), `"16:9"` (`1920x1080`), `"1:1"` (`1080x1080`)
-- **`bgm`**: `"pop-128"` | `"cyber-120"` | `"lofi-88"` | `"arcade-136"` | `"none"`
-- **Rhythm Director (`meta` & `scene`, all optional)**:
-  - `meta.bpm` (`20..300`): overrides BGM synth tempo and beat grid (defaults to BGM's tempo, or `120` when `bgm: "none"`).
-  - `meta.pace`: `"calm"` (2-beat snap, default 8 beats, `[1.0, 1.4, 2.0]` montage breathing) | `"standard"` (1-beat snap, default 6 beats, `[0.6, 1.0, 1.6]`) | `"rush"` (0.5-beat snap, default 4 beats, `[0.45, 0.7, 1.35]`). Setting `meta.pace` enables beat snapping unless `meta.cutOnBeat: false`.
-  - `meta.cutOnBeat` (`boolean`, default `false`): snaps handwritten `scene.duration` to the beat grid; when VO stretches a beat-locked scene, `reflowTimeline` snaps **upward** to the next beat so speech never clips.
-  - `meta.beatOffset` (`number >= 0`): shifts the cut grid by an offset in seconds.
-  - `scene.beats` (`number > 0`): sets exact scene duration to `beats * 60 / bpm` (takes precedence over `scene.duration`).
-- **`transition`** (all 13): `"pop-zoom"` | `"glitch"` | `"flash-drop"` | `"wipe-slide"` | `"whip-pan"` | `"mask-wipe"` | `"zoom-blur"` | `"iris-circle"` | `"curtain-split"` | `"blur-morph"` | `"flash"` | `"flash-burst"` | `"none"`
-- **`scene.layout`**: `"center"` | `"split-left"` | `"split-right"` | `"editorial"` *(optional on all existing and layout-aware scenes)*
-- **`props.textMotion`** *(optional on `hook-burst`, `kinetic-quote`, `chapter-cover`, `montage` / `cards[]`, and all header-bearing scenes)*: `"word-cascade"` | `"line-mask"` | `{ unit?: "word"|"line"|"char", mask?: boolean, stagger?: number, delay?: number, duration?: number, y?: number, scale?: number, rotate?: number, maxTotal?: number }` *(caps total stagger span at `maxTotal`, default `0.6s`)*
-- **`sfx`**: `"pop"`, `"boing"`, `"whoosh"`, `"drop"`, `"click"`, `"sparkle"`, `"ding"`, `"glitch"`, `"alarm"` (string or `{ "time": number, "type": string, "gain"?: number }`)
-- **Recommended `edge-tts` voices**: `zh-CN-YunxiNeural` (`+18%`), `zh-CN-XiaoxiaoNeural` (`+14%`), `en-US-AndrewNeural` (`+12%`), `en-US-AvaNeural` (`+10%`)
+---
 
-### Exact `props` for All 20 Scene Types
+## 7. Anti-Slop Red-Line Quick Check (反 AI 塑料感红线速查)
 
-*(Existing 12 scenes also accept optional `scene.layout`.)*
+| ❌ 严禁出现 (Forbidden) | ✅ 必须做到 (Required) |
+| :--- | :--- |
+| 黑底飘孤立细线、通用光点/圆环贴标签、3 圆角卡片述职 PPT | `createRoomPlate` 房间打光视差 + 具象实物过遮字幕三问 + 留白 ≥30% |
+| 霓虹蓝紫渐变、高亮强调色占屏 >6%（`FLOOD`）、大色块吃辉光发白 | 5 套电影世界锁色、强调色 0.1–3.4%、实体 `drawUnder` + 发光 `draw` |
+| 慢黑淡入 >0.3s、“今天我们来聊”、前 3s 静帧只飘星尘 | Frame 0 单一巨大 Money Shot + `0.5s` 首句可读 + `0–3s` 因果变化 + `8.6s` 大字 |
+| `if (lt < X)` 单帧硬开关、线性缩放推拉、画面静止 >3s、硬切转场 | `0.3–1.2s` 平滑包络 + `createLogCamera` + `dissolve`/`zoom-through` + 环境生命力 |
+| 字幕折行、语速 >5.5 字/秒、破折号 >3、满铺无停顿、机械重复 tick | 单行限长（`16:9 ≤20` / `9:16 ≤14`）、1/5 不画、26–42% 呼吸、`rotate` 拟音、`scene.hush` |
 
-1. **`hook-burst`** — Opening kinetic headline + shockwave rings + floating stickers:
-   `{ mood?: "alarm", badge, headline, subheadline, stickers: string[], image?, crop? }`
-2. **`chat-clash`** — Alternating chat bubbles + reaction badges + counter:
-   `{ badge, title, chatTitle, messages: [{ side: "left"|"right", sender, text, avatar?, mood?: "confused"|"angry" }], reactions: string[], tags: string[], counter: { label, value, suffix } }`
-3. **`terminal-pop`** — Glossy terminal typing command + colored logs + success pill + confetti:
-   `{ badge, title, windowTitle, prompt?, command, lines: (string | { text, type?: "success"|"warn" })[], success, confetti?: true }`
-4. **`vector-flow`** — Stroke-draw SVG architecture graph with traveling energy beads:
-   `{ badge, title, subtitle, nodes: [{ id, label, sub?, icon?, color? }], edges: [{ from, to, label? }] }`
-5. **`bento-cards`** — Staggered 3D flipping feature cards + laser scanner + OK badges:
-   `{ badge, title, subtitle, cards: [{ title, desc, tag?, icon?, accent? }] }`
-6. **`before-after`** — Animated wipe handle comparing Before vs After:
-   `{ badge, title, image?, before: { label, items: string[], image?, crop? }, after: { label, items: string[], image?, crop? } }`
-7. **`counter-surge`** — Rolling odometer metrics + animated SVG bar/sparkline chart + tags:
-   `{ badge, title, subtitle?, metrics: [{ value, suffix?, prefix?, label }], bars: number[], tags: string[] }`
-8. **`media-stage`** — Framed screenshot/artwork with Ken Burns motion, optional Screen Studio cursor zoom + callout pins:
-   `{ mood?: "alarm", badge, title, image, crop?: "full"|"left"|"right", cursor?: boolean, cameraZoom?: boolean, cameraKeyframes?: [{ time?, x: 0..1, y: 0..1, zoom?, click?, hold?, label? }], callouts: [{ text, x: 0..1, y: 0..1 }], pills: string[] }`
-9. **`kinetic-quote`** — High-impact manifesto phrases with highlighter brush sweeps (strong breather scene):
-   `{ badge, phrases: string[], author?, icons?: string[] }`
-10. **`cta-finale`** — Floating project card + typewriter install command + badges + confetti:
-    `{ badge, logo?, title, subtitle, command, badges: string[], repo, cta }`
-11. **`code-diff`** — Animated IDE diff: red `beforeLines` strike through while green `afterLines` spring-pop in:
-    `{ badge?, title?, subtitle?, filename?, lang?, beforeLines: string[], afterLines: string[], summary? }`
-12. **`timeline-steps`** — Glowing SVG roadmap spine lighting up milestone cards & checkmarks (up to 6 steps):
-    `{ badge?, title?, subtitle?, steps: [{ step?, title, desc, icon?, accent? }] }`
-13. **`comparison-table`** — Multi-column matrix with check/boolean/toned cells & optional winning column highlight:
-    `{ badge?, title, subtitle?, layout?, columns: [{ label, accent?, winner? }], rows: [{ feature, values: (string|boolean|{ text, tone? })[] }], footnote? }`
-14. **`file-tree-tour`** — Interactive repo directory tree with highlighted path + optional side code preview:
-    `{ badge?, title, subtitle?, layout?, rootName?, items: [{ path, kind?: "dir"|"file", depth?, desc?, highlight?, tag? }], activeIndex?, codePreview?: { filename, lines: string[] } }`
-15. **`device-mockup`** — Browser/phone/desktop hardware frame with URL bar, image or text lines, callout pins, scroll preview & optional Screen Studio virtual cursor + local camera zoom:
-    `{ badge?, title, subtitle?, layout?, device?: "browser"|"phone"|"desktop", url?, image?, crop?, headline?, lines?: string[], cursor?: boolean, cameraZoom?: boolean, cameraKeyframes?: [{ time?, x: 0..1, y: 0..1, zoom?, click?, hold?, label? }], callouts?: [{ label, x, y }], scrollPreview?: boolean }`
-16. **`code-spotlight`** — Multi-beat source code walkthrough spotlighting specific `[fromLine, toLine]` ranges:
-    `{ badge?, title, subtitle?, layout?, filename?, lang?, lines: string[], spotlights: [{ fromLine, toLine, title, desc }] }`
-17. **`leaderboard-race`** — Animated horizontal bar race comparing benchmarks, latency, or scores:
-    `{ badge?, title, subtitle?, layout?, unit?, items: [{ label, value, max?, tag?, winner?, color? }], footnote? }`
-18. **`chapter-cover`** — Minimalist editorial section divider / visual breather (ideal at `1.5–2.2s` between dense blocks):
-    `{ chapter?: string|number, kicker?, title, subtitle?, ruleText? }`
-19. **`montage`** — Hard-cut style-card montage (`poster` / `neon` / `film`) with optional per-card beat/weight rhythm:
-    `{ cards: [{ title, subtitle?, kind?: "poster"|"neon"|"film", accent?, beats?: number, weight?: number, textMotion? }] }` *(if cards specify `beats` and the scene omits `duration`/`beats`, scene duration auto-sums `cards[].beats`; if VO stretches the scene, card durations scale proportionally to preserve breathing density)*
-20. **`custom`** — Open DIY tri-modal escape hatch combining **WebGL GLSL Shader**, **Canvas 2D**, and **DOM (HTML/SVG)** in any combination, while inheriting CodePop's beat grid, BGM/SFX, `edge-tts` VO reflow, 13 transitions, captions, and HUD:
-    `{ module?: "./scenes/hero.mjs", html?: string, fragmentShader?: string, fullBleed?: boolean, hideBg?: boolean, hideFx?: boolean, uniforms?: Record<string, number | number[]>, kicker?: string }`
-    - **External `.mjs` exports** (all optional, combinable): `export const fragmentShader = '...'` (or `export function shader(ctx)`), `export function uniforms(ctx)`, `export function draw(canvasCtx, ctx)`, `export function render(ctx)` (returns HTML/SVG). Studio watches referenced `.mjs` directories for live hot reload.
-    - **Auto-bound WebGL uniforms**: `u_time` (`lt`), `u_globalTime` (`timeSec`), `u_duration`, `u_progress`, `u_beat`, `u_bpm`, `u_resolution` (`vec2`), `u_accent`/`u_accent2`/`u_accent3`/`u_bg` (`vec3`), plus `varying vec2 v_uv`.
-    - **Built-in `ctx.kit`**: `{ clamp, lerp, remap, easeOutCubic, easeInOutCubic, spring, popScale, floatWave, wiggle, seededRandom, escapeHtml, alphaColor, resolveAsset, renderIcon, renderSparkleStar, renderStyleTag, renderCardFrame, renderMotionText, renderHandCircle, renderHandUnderline, hexToRgb01 }`.
-    - **Determinism rule**: every custom scene MUST be a pure function of `ctx.lt` / `ctx.timeSec` / `ctx.beat` — NEVER use `Date.now()`, `Math.random()`, `requestAnimationFrame`, or CSS `@keyframes`. See `examples/custom-lab.json`.
+---
 
-## 6. Validate, Inspect Stills, Then Render
+## 8. Unified Validation, Visual QA & Publishing Commands
 
-Always verify visually before delivering the final MP4:
+Never deliver a first render without visual + automated verification:
 
 ```bash
-# 1. Validate schema & inspect timeline
-codepop validate storyboard.json
+# 1. Schema validation + built-in subtitle linter (line length, <=5.5 chars/s, >=0.2s gap, <=3 em-dashes)
+codepop validate storyboard.json --strict
 
-# 2. Export PNG stills across scenes and inspect every frame
-codepop render storyboard.json --stills 1.5,6,12,18,24 --out output/stills
+# 2. Contact sheet, 12-frame motion strip (hook & every transition seam), and full-res stills
+codepop render storyboard.json --sheet 16 --out output/sheet.png
+codepop render storyboard.json --motion 0,8.6 --out output/motion-hook.png
+codepop render storyboard.json --stills 0.5,3.0,8.6,17.2 --out output/stills
 
-# Optional: Launch live Studio to audition Theme + Style + Aspect interactively
-codepop preview storyboard.json --port 4321 --audio
+# 3. Render with determinism check (--det) + full mix + optional Douyin --sfx-only + README highlight GIF + .srt
+codepop render storyboard.json --aspect 16:9 --fps 30 --engine auto --det \
+  --out output/film-full.mp4 \
+  --sfx-only output/film-sfx.mp4 \
+  --gif output/film-highlight.gif \
+  --srt output/film.srt
 
-# 3. Render final MP4 + compact README highlight GIF + .srt subtitles
-codepop render storyboard.json --aspect 9:16 --style kinetic-neon --fps 30 \
-  --out output/promo-9x16.mp4 \
-  --gif output/promo-9x16.gif --gif-fps 10 --gif-width 360 \
-  --srt output/promo-9x16.srt
-
-codepop render storyboard.json --aspect 16:9 --style swiss-editorial --fps 30 \
-  --out output/promo-16x9.mp4 \
-  --gif output/promo-16x9.gif --gif-fps 10 --gif-width 540 \
-  --srt output/promo-16x9.srt
+# 4. Automated frame + motion + Anti-Slop audit (DARK, FROZEN, SINGLE_FRAME_POPS, FLOOD >6%, 0-3s HOOK + subtitle lint)
+codepop audit output/film-full.mp4 --script storyboard.json
 ```
 
-### Compact Highlight GIF vs Full GIF
-- Default `--gif` builds a **compact highlight reel GIF** (~1.5s sampled from every scene, 96-color palette, typically `< 4 MB` for READMEs).
-- Pass `--gif-full` to export the entire video duration as a GIF.
-
-### Final QA Checklist
-- Zero blank frames, broken `<img>` tags, `NaN`/`undefined` artifacts, or clipped/overlapping text in `--stills`.
-- Adjacent scenes vary in `scene.layout` and never stack 4+ dense card scenes without a `chapter-cover` or `kinetic-quote` breather.
-- On `9:16`, captions and pills sit cleanly above the beat spectrum and inside Douyin/Reels safe margins.
-- Verify H.264 video + AAC audio (`ffprobe output/promo-9x16.mp4`) and confirm `.srt` timestamps match the reflowed duration.
+### Bundled Reference Manuals
+- [`references/visualization-craft.md`](references/visualization-craft.md) — **Explanation Design (VKF Soul):** concrete everyday metaphors, 6 visual methods + callback/fusion, muted-viewer 3-question test, 1-in-5 "don't draw" principle & 26–42% breathing rhythm, color-as-vocabulary, 14-item visual diagnosis table.
+- [`references/vibe-film-director.md`](references/vibe-film-director.md) — **Director & Retention Playbook (VZ + Douyin Opus 5.5):** dual-aspect & dual audio-visual routing, DOU+ first-3s six iron rules & 8 hook formulas, 4 production gates, Look/Motion/Sound 3 polish passes, Douyin Anti-AI-Slop red-line table, QA triage & 10-point rubric.
+- [`references/cinema-worlds.md`](references/cinema-worlds.md) — **Technical & Art Spec:** 5 Cinema Worlds (`vibe-nocturne` / `vibe-gilded` / `vibe-fable` / `vibe-editorial` / `vibe-ink`), `16:9` & `9:16` safe zones, dual-layer `drawUnder`+`draw` template, complete `ctx.look` & `ctx.beatGrid` API, `musicKey`/in-key notes/`rotate`/`hush`/`-10dB` ducking/`--sfx-only` publishing.

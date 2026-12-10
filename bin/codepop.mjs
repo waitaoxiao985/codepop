@@ -14,6 +14,7 @@ import { BROWSER_GPU_MODES, findBrowserExecutable } from '../src/browser.mjs';
 import { QUALITY_PRESETS, RENDER_ENGINES } from '../src/renderer.mjs';
 import { benchCapture, parseConcurrencyList } from '../src/bench.mjs';
 import { checkAudioTools } from '../src/audio/voiceover.mjs';
+import { auditVideo, runSubtitleLint } from '../src/audit.mjs';
 import { generateStoryboardFromRepo } from '../src/from-repo.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -21,7 +22,7 @@ const PKG_PATH = path.resolve(__dirname, '../package.json');
 const BUNDLED_SKILL_DIR = path.resolve(__dirname, '../skills/codepop');
 const VALID_ASPECTS = Object.freeze(['9:16', '16:9', '1:1']);
 const VALID_LANGS = Object.freeze(['en', 'zh', 'auto']);
-const BOOL_FLAGS = new Set(['help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full', 'dry-run', 'gpu']);
+const BOOL_FLAGS = new Set(['help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full', 'dry-run', 'gpu', 'json', 'det']);
 const AGENT_SKILL_ROOTS = [['.agents'], ['.claude'], ['.codex'], ['.cursor'], ['.gemini', 'antigravity']];
 
 const useColor = Boolean(process.stdout.isTTY && !process.env.NO_COLOR);
@@ -52,12 +53,14 @@ ${c.bold}COMMANDS${c.reset}
     --theme <${VALID_THEMES.join('|')}>
     --style <${VALID_STYLES.join('|')}>
     --bgm <${VALID_BGMS.join('|')}>
-    --srt <path.srt>  --stills <t1,t2,...>  --gif <path.gif>  --gif-fps <n>  --gif-width <n>  --gif-full
+    --srt <path.srt>  --stills <t1,t2,...>  --sheet <N|t1,t2,...>  --motion <t0,t1>  --sfx-only [path.mp4]  --det
+    --gif <path.gif>  --gif-fps <n>  --gif-width <n>  --gif-full
+  ${c.cyan}audit${c.reset} <mp4> [--script <storyboard>] [--json] [--strict]  Run visual QA & Anti-Slop audit (dark, freeze, pops, FLOOD, HOOK)
   ${c.cyan}bench${c.reset} <storyboard> [--frames 24] [--concurrency 1,2,4,6]   Measure capture speed per worker count
   ${c.cyan}from-repo${c.reset} [dir] [options]                        Inspect repo & generate storyboard JSON
     --out <json>  --aspect <ratio>  --theme <name>  --style <name>  --bgm <style>  --lang <en|zh|auto>
     --template <${VALID_TEMPLATES.join('|')}> (default: auto)  --render <out.mp4>  --force
-  ${c.cyan}validate${c.reset} <storyboard>                            Validate storyboard & show timeline
+  ${c.cyan}validate${c.reset} <storyboard> [--strict]                 Validate storyboard, timeline & subtitle lint
   ${c.cyan}init${c.reset} [target.json] [--theme] [--style] [--aspect] [--force]
   ${c.cyan}install-skill${c.reset} [--target <dir,...>] [--dry-run] [--force]
   ${c.cyan}doctor${c.reset} [--strict]                                Check Node, Chrome/Edge, ffmpeg & edge-tts
@@ -119,6 +122,37 @@ function parseStillsList(raw) {
     if (!Number.isFinite(n) || n < 0) throw new Error(`Invalid timestamp "${p}" in --stills`);
     return n;
   });
+}
+
+function parseSheetFlag(raw) {
+  if (raw === true) return 16;
+  const text = String(raw).trim();
+  if (!text) throw new Error('Invalid --sheet value: provide frame count (e.g. 16) or comma-separated seconds');
+  if (text.includes(',')) {
+    const parts = text.split(',').map((s) => s.trim()).filter(Boolean);
+    if (parts.length === 0) throw new Error('Invalid --sheet value: provide comma-separated seconds');
+    return parts.map((p) => {
+      const n = Number(p);
+      if (!Number.isFinite(n) || n < 0) throw new Error(`Invalid timestamp "${p}" in --sheet`);
+      return n;
+    });
+  }
+  return parsePositiveInt(text, 'sheet');
+}
+
+function parseMotionFlag(raw) {
+  const text = typeof raw === 'boolean' ? '' : String(raw).trim();
+  const parts = text.split(',').map((s) => s.trim()).filter(Boolean);
+  if (parts.length < 2 || parts.length > 3) {
+    throw new Error(`Invalid --motion value "${raw}": expected <t0,t1> (e.g. 8.0,10.5)`);
+  }
+  const start = Number(parts[0]);
+  const end = Number(parts[1]);
+  const frames = parts[2] !== undefined ? parsePositiveInt(parts[2], 'motion frames') : 12;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) {
+    throw new Error(`Invalid --motion range "${raw}": expected 0 <= t0 <= t1`);
+  }
+  return { start, end, frames };
 }
 
 function parseSupersample(raw) {
@@ -192,8 +226,10 @@ function createStarterStoryboard({ theme = 'candy-pop', style, aspect = '9:16' }
   };
 }
 
-async function cmdValidate(positionals) {
-  const resolved = requireTargetFile(positionals, 'codepop validate <storyboard>');
+const STRICT_SUBTITLE_RE = /\[subtitle-speed\]|\[subtitle-gap\].*gap\s+-|超速|语速|阅读速度|速度过快|too fast|overspeed|chars\/s|cps|重叠|overlap/i;
+
+async function cmdValidate(positionals, flags = {}) {
+  const resolved = requireTargetFile(positionals, 'codepop validate <storyboard> [--strict]');
   if (!resolved) return 1;
   let plan;
   try {
@@ -213,6 +249,24 @@ async function cmdValidate(positionals) {
   for (const [i, s] of plan.scenes.entries()) {
     const vo = s.voiceover ? `${c.cyan}VO${c.reset}` : `${c.dim}--${c.reset}`;
     console.log(`  ${String(i + 1).padStart(2)}. ${c.bold}${s.id.padEnd(18)}${c.reset} ${c.magenta}${s.type.padEnd(15)}${c.reset} ${fmtSec(s.start).padStart(6)} -> ${fmtSec(s.end).padStart(6)} (${fmtSec(s.duration)}) [${vo}]`);
+  }
+
+  const lint = runSubtitleLint(plan);
+  if (lint.warnings.length > 0) {
+    console.log('');
+    for (const w of lint.warnings) {
+      console.log(`  ${c.yellow}[lint]${c.reset} ${w}`);
+    }
+    if (lint.stats.count > 0) {
+      console.log(`  ${c.dim}[lint] stats: ${lint.stats.count} cues | avg=${lint.stats.avgCharsPerSec} chars/s | max=${lint.stats.maxCharsPerSec} chars/s | em-dash=${lint.stats.emDashCount}${c.reset}`);
+    }
+    const hasStrictFailure = lint.warnings.some((w) => STRICT_SUBTITLE_RE.test(w)) || lint.stats.maxCharsPerSec > 5.5;
+    if (flags.strict && hasStrictFailure) {
+      console.error(`${c.red}✗ Strict subtitle lint failed:${c.reset} subtitle overspeed or overlap detected.`);
+      return 1;
+    }
+  } else if (lint.stats.count > 0) {
+    console.log(`\n  ${c.green}[lint]${c.reset} Subtitles OK (${lint.stats.count} cues | avg=${lint.stats.avgCharsPerSec} chars/s | max=${lint.stats.maxCharsPerSec} chars/s | em-dash=${lint.stats.emDashCount})`);
   }
   return 0;
 }
@@ -399,9 +453,24 @@ async function cmdRender(positionals, flags) {
       .map(([k, f]) => [k, parsePositiveInt(flags[f], f)]),
   );
   const stills = flags.stills !== undefined ? parseStillsList(flags.stills) : [];
+  const sheet = flags.sheet !== undefined ? parseSheetFlag(flags.sheet) : null;
+  const motion = flags.motion !== undefined ? parseMotionFlag(flags.motion) : null;
   const supersample = flags.supersample !== undefined ? parseSupersample(flags.supersample) : 1.25;
   const baseName = path.basename(resolved, path.extname(resolved));
-  const outPath = pathFlag('out') || path.resolve('output', stills.length > 0 ? `${baseName}-stills` : `${baseName}.mp4`);
+  const defaultOutName = sheet !== null
+    ? `${baseName}-sheet.png`
+    : motion !== null
+      ? `${baseName}-motion.png`
+      : stills.length > 0
+        ? `${baseName}-stills`
+        : `${baseName}.mp4`;
+  const outPath = pathFlag('out') || path.resolve('output', defaultOutName);
+  const sfxOnlyOut = typeof flags['sfx-only'] === 'string'
+    ? path.resolve(flags['sfx-only'])
+    : flags['sfx-only'] === true
+      ? path.join(path.dirname(outPath), `${path.basename(outPath, path.extname(outPath))}-sfx-only.mp4`)
+      : null;
+  const verifyDet = Boolean(flags.det);
 
   console.log(`${c.bold}${c.magenta}CodePop Render${c.reset}  ${resolved} -> ${outPath}`);
   const startMs = Date.now();
@@ -430,13 +499,19 @@ async function cmdRender(positionals, flags) {
   const result = await renderVideo({
     storyboardPath: resolved, outPath, enableVo: !flags['no-vo'], concurrency,
     gifPath: pathFlag('gif'), gifFull: Boolean(flags['gif-full']), srtPath: pathFlag('srt'),
-    stills, supersample, onProgress, qualityPreset: qualityName, gpuEncoder: Boolean(flags.gpu), browserGpu, engine,
+    stills, sheet, motion, sfxOnlyOut, supersample, verifyDet, onProgress,
+    qualityPreset: qualityName, gpuEncoder: Boolean(flags.gpu), browserGpu, engine,
     ...choices, ...optInts,
   });
   if (inline) process.stdout.write('\n');
   console.log(`${c.green}✔ Render complete${c.reset} in ${fmtSec((Date.now() - startMs) / 1000)}`);
 
-  if (stills.length > 0) {
+  if (sheet !== null || motion !== null) {
+    const label = motion !== null ? 'Motion strip:' : 'Contact sheet:';
+    const finalImg = result?.outPath || outPath;
+    console.log(`  ${label.padEnd(14)} ${finalImg} (${fmtBytes(Number.isFinite(result?.sizeBytes) ? result.sizeBytes : fileSize(finalImg))})`);
+    console.log(`  Grid:          ${result?.cols ?? '?'}x${result?.rows ?? '?'} (${result?.frames ?? '?'} frames)`);
+  } else if (stills.length > 0) {
     console.log(`  Stills dir: ${result?.outPath || outPath}`);
     for (const s of result?.stills || []) console.log(`    - ${typeof s === 'string' ? s : s.path || JSON.stringify(s)}`);
   } else {
@@ -447,8 +522,11 @@ async function cmdRender(positionals, flags) {
       console.log(`  Specs:      ${result.width}x${result.height} @ ${result.fps || optInts.fps || 60}fps | ${fmtSec(result.duration)} (${result.frames ?? '?'} frames)${engTag}`);
     }
   }
-  for (const [label, p] of [['GIF:', result?.gifPath], ['Subtitles:', result?.srtPath]]) {
+  for (const [label, p] of [['SFX-only:', result?.sfxOnlyPath], ['GIF:', result?.gifPath], ['Subtitles:', result?.srtPath]]) {
     if (p) console.log(`  ${label.padEnd(11)} ${p} (${fmtBytes(fileSize(p))})`);
+  }
+  if (result?.determinism) {
+    console.log(`  Det check:  PASS (${result.determinism.matched}/${result.determinism.total} frames byte-identical, ${result.determinism.engine})`);
   }
   const vo = result?.voSummary;
   if (vo) {
@@ -487,9 +565,54 @@ async function cmdBench(positionals, flags) {
   return 0;
 }
 
+async function cmdAudit(positionals, flags) {
+  if (!positionals[0]) return fail('Missing video file path.\nUsage: codepop audit <mp4> [--script <storyboard>] [--json] [--strict]');
+  const resolved = path.resolve(positionals[0]);
+  if (!fs.existsSync(resolved)) return fail(`Video file not found: ${resolved}`);
+  let scriptPath = null;
+  if (flags.script !== undefined) {
+    if (typeof flags.script !== 'string' || !flags.script.trim()) {
+      return fail('Missing storyboard path for --script.\nUsage: codepop audit <mp4> --script <storyboard>');
+    }
+    scriptPath = path.resolve(flags.script);
+    if (!fs.existsSync(scriptPath)) return fail(`Script file not found: ${scriptPath}`);
+  }
+
+  const report = await auditVideo(resolved, { script: scriptPath });
+  if (flags.json) {
+    console.log(JSON.stringify(report, null, 2));
+    return flags.strict && !report.ok ? 1 : 0;
+  }
+
+  const m = report.metadata;
+  const s = report.stats;
+  const h = s.hook || {};
+  const scoreColor = report.score >= 85 ? c.green : report.score >= 60 ? c.yellow : c.red;
+  console.log(`${c.bold}${c.magenta}CodePop Visual QA Audit${c.reset}  ${report.file}`);
+  console.log(`  Specs:  ${m.width}x${m.height} @ ${m.fps}fps | ${fmtSec(m.duration)} | ${fmtBytes(m.sizeBytes)} | video=${m.videoCodec} | audio=${m.audioCodec || 'none'}`);
+  console.log(`  Luma:   avg=${s.avgLuma} (min=${s.minLuma}, max=${s.maxLuma}) | motion=${s.avgMotion} | sampled=${s.sampledFrames} @ ${s.sampleFps}fps`);
+  console.log(`  Accent: peak=${((s.maxAccentRatio || 0) * 100).toFixed(1)}% (avg=${((s.avgAccentRatio || 0) * 100).toFixed(1)}%) | floodFrames=${report.floodFrames?.length ?? 0} (${s.rgbSize || '160x90'} @ ${s.rgbSampleFps || 2}fps)`);
+  console.log(`  Hook:   0–3s blockStd=${h.avgBlockStd ?? 0} | motionMAD=${h.avgMotionMad ?? 0} | open0.5s luma=${h.firstHalfSecLuma ?? 0} | issues=${report.hookIssues?.length ?? 0}`);
+  if (report.scriptLint) {
+    const ls = report.scriptLint.stats || {};
+    console.log(`  Script: ${report.scriptLint.script} | cues=${ls.count ?? 0} | max=${ls.maxCharsPerSec ?? 0} chars/s | em-dash=${ls.emDashCount ?? 0} | warnings=${report.scriptLint.warnings?.length ?? 0}`);
+  }
+  console.log(`  Score:  ${scoreColor}${c.bold}${report.score}/100${c.reset}`);
+  if (report.issues.length === 0) {
+    console.log(`  ${c.green}✔ No visual QA issues detected.${c.reset}`);
+  } else {
+    for (const issue of report.issues) {
+      const badge = issue.severity === 'error' ? `${c.red}[${issue.code}]${c.reset}` : `${c.yellow}[${issue.code}]${c.reset}`;
+      console.log(`  ${badge} ${issue.message}`);
+    }
+  }
+  return flags.strict && !report.ok ? 1 : 0;
+}
+
 const COMMANDS = {
   validate: cmdValidate, init: cmdInit, 'from-repo': cmdFromRepo,
-  'install-skill': cmdInstallSkill, doctor: cmdDoctor, preview: cmdPreview, render: cmdRender, bench: cmdBench,
+  'install-skill': cmdInstallSkill, doctor: cmdDoctor, preview: cmdPreview,
+  render: cmdRender, audit: cmdAudit, bench: cmdBench,
 };
 
 async function main() {

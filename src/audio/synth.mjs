@@ -1,11 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const BGM_STYLES = ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'none'];
-export const SFX_TYPES = ['pop', 'boing', 'whoosh', 'drop', 'click', 'sparkle', 'ding', 'glitch', 'alarm'];
+export const BGM_STYLES = ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'ambient-drone', 'none'];
+export const SFX_TYPES = [
+  'pop', 'boing', 'whoosh', 'drop', 'click', 'sparkle', 'ding', 'glitch', 'alarm',
+  'chime', 'swell', 'tick', 'bell', 'pluck', 'soft-piano', 'hush', 'page', 'gear', 'sub-drop',
+];
 
 const TWO_PI = Math.PI * 2;
-const STYLE_BPM = { 'pop-128': 128, 'cyber-120': 120, 'lofi-88': 88, 'arcade-136': 136, none: 0 };
+const STYLE_BPM = { 'pop-128': 128, 'cyber-120': 120, 'lofi-88': 88, 'arcade-136': 136, 'ambient-drone': 60, none: 0 };
 
 function createRng(seed = 0xC0DE909) {
   let s = seed >>> 0;
@@ -451,96 +454,560 @@ function renderPattern({ drums, music, duration, sr, totalFrames, rng, cfg }) {
   }
 }
 
+function renderAmbientDrone({ drums, music, duration, sr, totalFrames, bpm = 60 }) {
+  const safeBpm = Number.isFinite(bpm) && bpm >= 20 ? bpm : 60;
+  const beat = 60 / safeBpm;
+  const barDur = beat * 4;
+  const totalBars = Math.ceil(duration / barDur) + 1;
+  const swellPeriod = beat * 2;
+
+  // 1) Continuous warm sub-bass drone with slow cinema breathing LFO
+  const rootHz = midiToFreq(38); // D2 = 73.42 Hz
+  const fifthHz = midiToFreq(45); // A2 = 110.0 Hz
+  const subHz = rootHz * 0.5;
+  let pRootL = 0, pRootR = 0, pFifthL = 0, pFifthR = 0, pSub = 0;
+  for (let i = 0; i < totalFrames; i++) {
+    const t = i / sr;
+    const breath = 0.36 + 0.64 * (0.5 - 0.5 * Math.cos((TWO_PI * t) / swellPeriod));
+    const drift = 1 + 0.0012 * Math.sin(TWO_PI * 0.11 * t);
+    pRootL = (pRootL + (rootHz * drift) / sr) % 1;
+    pRootR = (pRootR + (rootHz / drift) / sr) % 1;
+    pFifthL = (pFifthL + (fifthHz * 1.0018) / sr) % 1;
+    pFifthR = (pFifthR + (fifthHz / 1.0018) / sr) % 1;
+    pSub = (pSub + subHz / sr) % 1;
+    const sub = Math.sin(TWO_PI * pSub) * 0.11;
+    const dL = Math.sin(TWO_PI * pRootL) * 0.22 + Math.sin(TWO_PI * pFifthL) * 0.11 + sub;
+    const dR = Math.sin(TWO_PI * pRootR) * 0.22 + Math.sin(TWO_PI * pFifthR) * 0.11 + sub;
+    music[i * 2] += dL * breath;
+    music[i * 2 + 1] += dR * breath;
+  }
+
+  // 2) Slow evolving harmonic fifths & suspended chords (~8s tail) + crystal bell pulses
+  const chords = [
+    { notes: [50, 57, 62, 64], bells: [74, 81, 76] },
+    { notes: [46, 53, 58, 62], bells: [77, 81, 74] },
+    { notes: [48, 55, 60, 64], bells: [79, 84, 76] },
+    { notes: [45, 52, 57, 62], bells: [76, 81, 74] },
+  ];
+  for (let bar = 0; bar < totalBars; bar++) {
+    const barStart = bar * barDur;
+    if (barStart > duration) break;
+    const chord = chords[bar % chords.length];
+    const padDur = Math.min(Math.max(1.5, duration - barStart + 0.25), 8.2);
+    chord.notes.forEach((midi, idx) => {
+      const pan = ((idx / Math.max(1, chord.notes.length - 1)) * 2 - 1) * 0.58;
+      addOscNote(music, barStart + idx * 0.06, sr, totalFrames, midiToFreq(midi),
+        (t, _u, i, len) => {
+          const att = Math.min(1, t / 0.55);
+          const relSamples = Math.min(len >> 2, Math.floor(0.45 * sr));
+          const rel = relSamples > 0 && i > len - relSamples ? (len - i) / relSamples : 1;
+          return att * rel * Math.exp(-t / 7.8);
+        },
+        {
+          dur: padDur, gain: 0.095, pan, haasMs: 4.5, detune: 1.0035,
+          cutoff: (t) => 380 + 520 * Math.exp(-t / 3.2),
+          wave: (ph) => Math.sin(TWO_PI * ph) * 0.72 + (1 - 4 * Math.abs(ph - 0.5)) * 0.28,
+        });
+    });
+
+    // Subtle felt sub-pulse on beat 0 and beat 2 for quiet cinematic gravity
+    for (const beatOff of [0, 2]) {
+      const tPulse = barStart + beatOff * beat;
+      if (tPulse <= duration) {
+        addKick(drums, tPulse, sr, totalFrames, {
+          gain: beatOff === 0 ? 0.36 : 0.24, startHz: 86, endHz: 42, pitchDecay: 0.055,
+          ampDecay: 0.24, dur: 0.42, clickGain: 0, drive: 1.05,
+        });
+      }
+    }
+
+    // Gentle crystal bell pulses
+    const bellOffsets = [0.5, 2.25, 3.5];
+    bellOffsets.forEach((bo, k) => {
+      const tb = barStart + bo * beat;
+      if (tb > duration) return;
+      const freq = midiToFreq(chord.bells[k % chord.bells.length]);
+      addOscNote(music, tb, sr, totalFrames, freq, (t) => (t < 0.006 ? t / 0.006 : 1) * Math.exp(-t / 1.45), {
+        dur: Math.min(2.6, Math.max(0.5, duration - tb + 0.1)),
+        gain: 0.058, pan: k === 0 ? -0.45 : k === 1 ? 0.48 : -0.15, haasMs: 3.5,
+        wave: (ph, t) => Math.sin(TWO_PI * ph) * 0.76
+          + Math.sin(TWO_PI * ph * 2) * 0.18 * Math.exp(-t / 0.42)
+          + Math.sin(TWO_PI * ph * 3) * 0.06 * Math.exp(-t / 0.18),
+      });
+    });
+  }
+}
+
+/* ============================================================================
+ * Musical Key / Note Resolution, Rotate Seeds & Hush Silence Envelope
+ * ============================================================================ */
+
+const NOTE_SEMITONES = {
+  C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6,
+  G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
+};
+const MAJOR_PENTATONIC = [0, 2, 4, 7, 9];
+const MINOR_PENTATONIC = [0, 3, 5, 7, 10];
+const PITCH_STR_RE = /^([A-Ga-g])([#b]?)(-?\d)$/;
+
+function hashString32(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+/**
+ * Resolve exact Hz frequency from an explicit pitch string (e.g. "F4", "C#5", "Bb3"),
+ * a pentatonic scale degree integer (0, 1, 2, ...), or the active musicKey + fallback degree.
+ */
+export function resolveNoteFreq(note, key = 'F', defaultOctave = 4, fallbackDegree = 0) {
+  if (typeof note === 'string') {
+    const m = PITCH_STR_RE.exec(note.trim());
+    if (m) {
+      const name = m[1].toUpperCase() + m[2];
+      const oct = parseInt(m[3], 10);
+      const semi = NOTE_SEMITONES[name] ?? NOTE_SEMITONES[m[1].toUpperCase()] ?? 5;
+      return midiToFreq((oct + 1) * 12 + semi);
+    }
+  }
+  const cleanKey = typeof key === 'string' && key.trim() ? key.trim() : 'F';
+  const isMinor = cleanKey.endsWith('m');
+  const rootName = isMinor ? cleanKey.slice(0, -1) : cleanKey;
+  const rootNorm = rootName.length > 0 ? rootName[0].toUpperCase() + rootName.slice(1) : 'F';
+  const rootSemi = NOTE_SEMITONES[rootNorm] ?? 5; // default F
+  const scale = isMinor ? MINOR_PENTATONIC : MAJOR_PENTATONIC;
+  const deg = (typeof note === 'number' && Number.isFinite(note))
+    ? Math.round(note)
+    : (typeof note === 'string' && /^-?\d+$/.test(note.trim()) ? parseInt(note.trim(), 10) : Math.round(fallbackDegree || 0));
+  const octShift = Math.floor(deg / scale.length);
+  const idx = ((deg % scale.length) + scale.length) % scale.length;
+  const midi = (defaultOctave + 1 + octShift) * 12 + rootSemi + scale[idx];
+  return midiToFreq(midi);
+}
+
+function buildSfxVariation(sfxType, occ, rotateEnabled) {
+  const effectiveOcc = rotateEnabled ? occ : 0;
+  const seed = (hashString32(sfxType) ^ Math.imul(effectiveOcc + 1, 0x9E3779B1)) >>> 0;
+  const rng = createRng(seed);
+  if (!rotateEnabled || occ === 0) {
+    return { rng, pitchMul: 1, tunedPitchMul: 1, filterMul: 1, panJitter: 0, occ: effectiveOcc };
+  }
+  const pitchCents = (rng() * 2 - 1) * 38;
+  const tunedCents = (rng() * 2 - 1) * 4.5;
+  const filterMul = 0.86 + rng() * 0.28;
+  const panJitter = (rng() * 2 - 1) * 0.16;
+  return {
+    rng,
+    pitchMul: Math.pow(2, pitchCents / 1200),
+    tunedPitchMul: Math.pow(2, tunedCents / 1200),
+    filterMul,
+    panJitter,
+    occ: effectiveOcc,
+  };
+}
+
+/**
+ * Apply absolute digital silence ("hush") slots to an interleaved stereo buffer in-place:
+ * 0.12s cosine fade-out -> exact 0.0 digital silence -> 0.25s cosine fade-in.
+ */
+export function applyHushEnvelope(stereoSamples, hushWindows, sampleRate = 44100) {
+  if (!stereoSamples || !Array.isArray(hushWindows) || hushWindows.length === 0) return stereoSamples;
+  const totalFrames = Math.floor(stereoSamples.length / 2);
+  if (totalFrames <= 0) return stereoSamples;
+  const sr = Math.max(8000, Math.floor(sampleRate));
+
+  const windows = [];
+  for (const w of hushWindows) {
+    if (!w || typeof w !== 'object') continue;
+    const rawStart = [w.start, w.timeSec, w.time].find((v) => typeof v === 'number' && Number.isFinite(v));
+    if (rawStart === undefined) continue;
+    const hStart = Math.max(0, rawStart);
+    const rawDur = [w.durationSec, w.duration].find((v) => typeof v === 'number' && Number.isFinite(v) && v > 0);
+    const hDur = rawDur ?? 2.2;
+    const fadeOut = Math.min(0.12, hDur * 0.25);
+    const fadeIn = Math.min(0.25, hDur * 0.35);
+    const hEnd = hStart + hDur;
+    const silStart = hStart + fadeOut;
+    const silEnd = Math.max(silStart, hEnd - fadeIn);
+    windows.push({ hStart, hEnd, fadeOut, fadeIn, silStart, silEnd });
+  }
+  if (windows.length === 0) return stereoSamples;
+
+  for (const w of windows) {
+    const fStart = Math.max(0, Math.floor(w.hStart * sr));
+    const fEnd = Math.min(totalFrames, Math.ceil(w.hEnd * sr));
+    for (let f = fStart; f < fEnd; f++) {
+      const t = f / sr;
+      let gain = 1;
+      if (t >= w.silStart && t <= w.silEnd) {
+        gain = 0;
+      } else if (t >= w.hStart && t < w.silStart && w.fadeOut > 0) {
+        gain = 0.5 * (1 + Math.cos(Math.PI * ((t - w.hStart) / w.fadeOut)));
+      } else if (t > w.silEnd && t < w.hEnd && w.fadeIn > 0) {
+        gain = 0.5 * (1 - Math.cos(Math.PI * ((t - w.silEnd) / w.fadeIn)));
+      }
+      const p = f * 2;
+      if (gain <= 1e-6) {
+        stereoSamples[p] = 0;
+        stereoSamples[p + 1] = 0;
+      } else if (gain < 1) {
+        stereoSamples[p] *= gain;
+        stereoSamples[p + 1] *= gain;
+      }
+    }
+  }
+  return stereoSamples;
+}
+
 /* ============================================================================
  * Table-Driven Sound Effects (SFX) Synthesizers
  * ============================================================================ */
 
 const SFX_ALIASES = {
-  whoosh: /whoosh|swipe|sweep/, pop: /pop|bubble/, boing: /boing|spring|bounce/,
-  drop: /drop|boom|impact|hit/, click: /click|type|key|tap/, sparkle: /sparkle|shimmer|magic|confetti/,
-  ding: /ding|bell|chime|success/, glitch: /glitch|zap|static/, alarm: /alarm|beep|alert|warn/,
+  whoosh: /whoosh|swipe|sweep/,
+  swell: /swell|riser|breath/,
+  pop: /pop|bubble/,
+  boing: /boing|spring|bounce/,
+  drop: /water|droplet/,
+  'sub-drop': /sub-?drop|boom|impact|hit|thud/,
+  click: /click|type|key|tap/,
+  tick: /tick|escapement|metronome/,
+  sparkle: /sparkle|shimmer|magic|confetti/,
+  ding: /ding|success/,
+  chime: /chime/,
+  bell: /bell|glock|celesta/,
+  pluck: /pluck|harp|pizz/,
+  'soft-piano': /soft-?piano|piano|felt/,
+  page: /page|paper|rustle|turn/,
+  gear: /gear|ratchet|cog|mech/,
+  hush: /hush|silence|mute/,
+  glitch: /glitch|zap|static/,
+  alarm: /alarm|beep|alert|warn/,
 };
 
 const SFX_SYNTH = {
-  pop: (out, t0, g, sr, tf) => addOscNote(out, t0, sr, tf, (_t, u) => 260 * Math.pow(3.6, Math.pow(u, 0.52)),
+  pop: (out, t0, g, sr, tf, ctx) => addOscNote(out, t0, sr, tf,
+    (_t, u) => 260 * ctx.pitchMul * Math.pow(3.6, Math.pow(u, 0.52)),
     (t, u) => (t < 0.004 ? t / 0.004 : 1) * Math.pow(1 - u, 1.8) * Math.exp(-t / 0.065),
-    { dur: 0.145, gain: 0.62 * g, wave: (ph, _t, u) => Math.sin(TWO_PI * ph) * 0.85 + Math.sin(TWO_PI * ph * 2) * 0.2 * (1 - u) }),
-  boing: (out, t0, g, sr, tf) => addOscNote(out, t0, sr, tf,
-    (t) => Math.max(90, 175 + 240 * (1 - Math.exp(-t / 0.085)) + Math.sin(TWO_PI * 19 * t) * 75 * Math.exp(-t / 0.19)),
+    { dur: 0.145, gain: 0.62 * g, pan: ctx.panJitter, wave: (ph, _t, u) => Math.sin(TWO_PI * ph) * 0.85 + Math.sin(TWO_PI * ph * 2) * 0.2 * (1 - u) }),
+
+  boing: (out, t0, g, sr, tf, ctx) => addOscNote(out, t0, sr, tf,
+    (t) => Math.max(90, (175 + 240 * (1 - Math.exp(-t / 0.085)) + Math.sin(TWO_PI * 19 * t) * 75 * Math.exp(-t / 0.19)) * ctx.pitchMul),
     (t, u) => (t < 0.006 ? t / 0.006 : 1) * Math.exp(-t / 0.16) * (1 - u * 0.25),
-    { dur: 0.44, gain: 0.54 * g, pan: (t) => Math.sin(TWO_PI * 7 * t) * 0.28, wave: (ph) => Math.sin(TWO_PI * ph) * 0.78 + Math.sin(TWO_PI * ph * 2) * 0.22 }),
-  whoosh(out, t0, g, sr, tf, rng) {
+    { dur: 0.44, gain: 0.54 * g, pan: (t) => clamp(Math.sin(TWO_PI * 7 * t) * 0.28 + ctx.panJitter, -1, 1), wave: (ph) => Math.sin(TWO_PI * ph) * 0.78 + Math.sin(TWO_PI * ph * 2) * 0.22 }),
+
+  whoosh(out, t0, g, sr, tf, ctx) {
+    const { rng, filterMul, panJitter } = ctx;
     let lp = 0, bp = 0;
     renderFrames(t0, sr, tf, 0.34, (t, _i, p) => {
       const u = t / 0.34, arch = Math.sin(Math.PI * u);
-      const f = clamp((TWO_PI * (260 + 2900 * Math.pow(arch, 1.3))) / sr, 0.015, 0.72);
+      const f = clamp((TWO_PI * (260 + 2900 * Math.pow(arch, 1.3)) * filterMul) / sr, 0.015, 0.72);
       bp += f * ((rng() * 2 - 1) - lp - 0.32 * bp);
       lp += f * bp;
       const val = clamp(bp * 0.85, -1, 1) * Math.pow(arch, 1.45) * 0.56 * g;
-      const [gL, gR] = panGains(-0.68 + 1.36 * u);
+      const [gL, gR] = panGains(clamp(-0.68 + 1.36 * u + panJitter, -1, 1));
       out[p] += val * gL;
       out[p + 1] += val * gR;
     });
   },
-  drop(out, t0, g, sr, tf, rng) {
-    addOscNote(out, t0, sr, tf, (t) => 35 + 115 * Math.exp(-t / 0.055), (t) => (t < 0.003 ? t / 0.003 : 1) * Math.exp(-t / 0.21),
-      { dur: 0.58, gain: 0.65 * g, wave: (ph) => Math.tanh(Math.sin(TWO_PI * ph) * 1.9) });
-    let prevN = 0;
-    renderFrames(t0, sr, tf, 0.58, (t, _i, p) => {
-      const nL = rng() * 2 - 1, env = Math.exp(-t / 0.17) * 0.26 * g;
-      out[p] += (nL - 0.7 * prevN) * env;
-      out[p + 1] += ((rng() * 2 - 1) - 0.7 * prevN) * env;
-      prevN = nL;
+
+  // Tactile water droplet: rising resonant sine sweep + delicate secondary ripple
+  drop(out, t0, g, sr, tf, ctx) {
+    const f0 = 510 * ctx.pitchMul;
+    addOscNote(out, t0, sr, tf,
+      (_t, u) => f0 * Math.pow(3.15, Math.pow(u, 0.72)),
+      (t, u) => (t < 0.0025 ? t / 0.0025 : 1) * Math.exp(-t / 0.046) * (1 - u * 0.35),
+      { dur: 0.165, gain: 0.68 * g, pan: clamp(-0.08 + ctx.panJitter, -1, 1), wave: (ph) => Math.sin(TWO_PI * ph) * 0.9 + Math.sin(TWO_PI * ph * 2) * 0.1 });
+    addOscNote(out, t0 + 0.072, sr, tf,
+      (_t, u) => f0 * 1.72 * Math.pow(2.15, Math.pow(u, 0.68)),
+      (t, u) => (t < 0.002 ? t / 0.002 : 1) * Math.exp(-t / 0.032) * (1 - u * 0.4),
+      { dur: 0.11, gain: 0.28 * g, pan: clamp(0.18 + ctx.panJitter, -1, 1), wave: 'sine' });
+  },
+
+  // Cinematic heavy sub-drop: 90Hz -> 32Hz deep pitch dive + warm low impact thud
+  'sub-drop'(out, t0, g, sr, tf, ctx) {
+    const { rng, pitchMul, filterMul } = ctx;
+    const norm = Math.tanh(1.65);
+    addOscNote(out, t0, sr, tf,
+      (t) => (32 + 58 * Math.exp(-t / 0.135)) * pitchMul,
+      (t, u) => (t < 0.004 ? t / 0.004 : 1) * Math.exp(-t / 0.34) * (1 - u * 0.2),
+      { dur: 0.82, gain: 0.78 * g, wave: (ph) => Math.tanh(Math.sin(TWO_PI * ph) * 1.65) / norm });
+    let lpL = 0, lpR = 0;
+    const alpha = clamp((TWO_PI * 240 * filterMul) / (TWO_PI * 240 * filterMul + sr), 0.005, 0.35);
+    renderFrames(t0, sr, tf, 0.22, (t, _i, p) => {
+      lpL += alpha * ((rng() * 2 - 1) - lpL);
+      lpR += alpha * ((rng() * 2 - 1) - lpR);
+      const env = Math.exp(-t / 0.055) * 0.34 * g;
+      out[p] += lpL * env;
+      out[p + 1] += lpR * env;
     });
   },
-  click(out, t0, g, sr, tf, rng) {
+
+  click(out, t0, g, sr, tf, ctx) {
+    const { rng, pitchMul, panJitter } = ctx;
+    const [gL, gR] = panGains(panJitter);
     let prev = 0;
     renderFrames(t0, sr, tf, 0.05, (t, _i, p) => {
       const n = rng() * 2 - 1, snap = (n - prev) * Math.exp(-t / 0.0022) * 0.45;
       prev = n;
-      const tone = (Math.sin(TWO_PI * 2400 * t) * 0.5 + Math.sin(TWO_PI * 4100 * t) * 0.35) * Math.exp(-t / 0.0045);
-      const thock = t > 0.007 ? Math.sin(TWO_PI * 680 * (t - 0.007)) * Math.exp(-(t - 0.007) / 0.006) * 0.32 : 0;
+      const tone = (Math.sin(TWO_PI * 2400 * pitchMul * t) * 0.5 + Math.sin(TWO_PI * 4100 * pitchMul * t) * 0.35) * Math.exp(-t / 0.0045);
+      const thock = t > 0.007 ? Math.sin(TWO_PI * 680 * pitchMul * (t - 0.007)) * Math.exp(-(t - 0.007) / 0.006) * 0.32 : 0;
       const val = (snap + tone + thock) * 0.65 * g;
-      out[p] += val;
-      out[p + 1] += val;
+      out[p] += val * gL;
+      out[p + 1] += val * gR;
     });
   },
-  sparkle: (out, t0, g, sr, tf) => [84, 88, 91, 95, 100].forEach((m, n) => addOscNote(
-    out, t0 + n * 0.046, sr, tf, midiToFreq(m),
+
+  // Crisp watchmaker / brass escapement tick (distinct from mechanical keyboard click)
+  tick(out, t0, g, sr, tf, ctx) {
+    const { rng, pitchMul, panJitter } = ctx;
+    const [gL, gR] = panGains(panJitter);
+    const f1 = 2780 * pitchMul, f2 = 4230 * pitchMul, f3 = 6510 * pitchMul;
+    let prev = 0;
+    renderFrames(t0, sr, tf, 0.068, (t, _i, p) => {
+      const n = rng() * 2 - 1;
+      const strike = (n - 0.85 * prev) * Math.exp(-t / 0.0014) * 0.38;
+      prev = n;
+      const brass = Math.sin(TWO_PI * f1 * t) * Math.exp(-t / 0.011) * 0.58
+        + Math.sin(TWO_PI * f2 * t) * Math.exp(-t / 0.0075) * 0.34
+        + Math.sin(TWO_PI * f3 * t) * Math.exp(-t / 0.0045) * 0.18;
+      const val = (strike + brass) * 0.72 * g;
+      out[p] += val * gL;
+      out[p + 1] += val * gR;
+    });
+  },
+
+  sparkle: (out, t0, g, sr, tf, ctx) => [84, 88, 91, 95, 100].forEach((m, n) => addOscNote(
+    out, t0 + n * 0.046, sr, tf, midiToFreq(m) * ctx.tunedPitchMul,
     (t) => (t < 0.003 ? t / 0.003 : 1) * Math.exp(-t / 0.095) * (0.85 + 0.15 * Math.sin(TWO_PI * 16 * t)),
-    { dur: 0.34, gain: 0.27 * g, pan: [-0.62, 0.56, -0.34, 0.64, 0.08][n], haasMs: 4, wave: (ph, t) => Math.sin(TWO_PI * ph) * 0.72 + Math.sin(TWO_PI * ph * 2) * 0.28 * Math.exp(-t / 0.045) },
+    { dur: 0.34, gain: 0.27 * g, pan: clamp([-0.62, 0.56, -0.34, 0.64, 0.08][n] + ctx.panJitter * 0.5, -1, 1), haasMs: 4, wave: (ph, t) => Math.sin(TWO_PI * ph) * 0.72 + Math.sin(TWO_PI * ph * 2) * 0.28 * Math.exp(-t / 0.045) },
   )),
-  ding: (out, t0, g, sr, tf) => addOscNote(out, t0, sr, tf, 1046.5, (t) => (t < 0.002 ? t / 0.002 : 1), {
-    dur: 0.68, gain: 0.56 * g,
+
+  ding: (out, t0, g, sr, tf, ctx) => addOscNote(out, t0, sr, tf, 1046.5 * ctx.tunedPitchMul, (t) => (t < 0.002 ? t / 0.002 : 1), {
+    dur: 0.68, gain: 0.56 * g, pan: ctx.panJitter * 0.5,
     wave: (ph, t) => Math.sin(TWO_PI * ph) * Math.exp(-t / 0.24) * 0.65 + Math.sin(TWO_PI * ph * 2) * Math.exp(-t / 0.13) * 0.25
       + Math.sin(TWO_PI * ph * 2.756) * Math.exp(-t / 0.08) * 0.14 + Math.sin(TWO_PI * ph * 4.07) * Math.exp(-t / 0.045) * 0.08,
   }),
-  glitch(out, t0, g, sr, tf, rng) {
+
+  // Glassy cinema harmonic fifth chime (in-key, airy shimmer)
+  chime(out, t0, g, sr, tf, ctx) {
+    const key = ctx.event?.key || ctx.musicKey || 'F';
+    const motif = [0, 2, 4, 3];
+    const baseHz = resolveNoteFreq(ctx.event?.note, key, 6, motif[ctx.occ % motif.length]) * ctx.tunedPitchMul;
+    addOscNote(out, t0, sr, tf, baseHz,
+      (t) => (t < 0.005 ? t / 0.005 : 1) * Math.exp(-t / 0.34) * (0.9 + 0.1 * Math.sin(TWO_PI * 6.5 * t)),
+      { dur: 0.92, gain: 0.36 * g, pan: clamp(-0.22 + ctx.panJitter, -1, 1), haasMs: 4.5, wave: (ph, t) => Math.sin(TWO_PI * ph) * 0.76 + Math.sin(TWO_PI * ph * 2) * 0.24 * Math.exp(-t / 0.18) });
+    addOscNote(out, t0 + 0.025, sr, tf, baseHz * 1.498,
+      (t) => (t < 0.006 ? t / 0.006 : 1) * Math.exp(-t / 0.28),
+      { dur: 0.78, gain: 0.24 * g, pan: clamp(0.26 + ctx.panJitter, -1, 1), haasMs: 4.0, wave: 'sine' });
+  },
+
+  // Slow cinematic atmospheric air swell (longer warm breath distinct from whoosh)
+  swell(out, t0, g, sr, tf, ctx) {
+    const { rng, filterMul, panJitter } = ctx;
+    const key = ctx.event?.key || ctx.musicKey || 'F';
+    const droneHz = resolveNoteFreq(ctx.event?.note, key, 3, 0);
+    const dur = Number.isFinite(ctx.event?.durationSec) && ctx.event.durationSec > 0.15 ? Math.min(3.5, ctx.event.durationSec) : 0.92;
+    let lp = 0, bp = 0, ph1 = 0, ph2 = 0;
+    renderFrames(t0, sr, tf, dur, (t, _i, p) => {
+      const u = t / dur;
+      const arch = Math.pow(Math.sin(Math.PI * u), 1.55);
+      const fc = (180 + 1180 * Math.pow(arch, 1.15)) * filterMul;
+      const f = clamp((TWO_PI * fc) / sr, 0.01, 0.65);
+      bp += f * ((rng() * 2 - 1) - lp - 0.45 * bp);
+      lp += f * bp;
+      ph1 = (ph1 + droneHz / sr) % 1;
+      ph2 = (ph2 + (droneHz * 1.5) / sr) % 1;
+      const air = clamp(bp * 0.7, -1, 1) * 0.62;
+      const pad = (Math.sin(TWO_PI * ph1) * 0.24 + Math.sin(TWO_PI * ph2) * 0.14);
+      const val = (air + pad) * arch * 0.56 * g;
+      const [gL, gR] = panGains(clamp(-0.28 + 0.56 * u + panJitter, -1, 1));
+      out[p] += val * gL;
+      out[p + 1] += val * gR;
+    });
+  },
+
+  // In-key orchestral bell / glockenspiel (bright overtones + long tail)
+  bell(out, t0, g, sr, tf, ctx) {
+    const key = ctx.event?.key || ctx.musicKey || 'F';
+    const motif = [0, 2, 4, 3, 1];
+    const freq = resolveNoteFreq(ctx.event?.note, key, 5, motif[ctx.occ % motif.length]) * ctx.tunedPitchMul;
+    const dur = Number.isFinite(ctx.event?.durationSec) && ctx.event.durationSec > 0.1 ? Math.min(4.0, ctx.event.durationSec) : 1.35;
+    addOscNote(out, t0, sr, tf, freq,
+      (t, u) => (t < 0.0025 ? t / 0.0025 : 1) * (u > 0.88 ? (1 - u) / 0.12 : 1),
+      {
+        dur, gain: 0.54 * g, pan: clamp(ctx.panJitter, -1, 1), haasMs: 4.8,
+        wave: (ph, t) => Math.sin(TWO_PI * ph) * Math.exp(-t / 0.56) * 0.64
+          + Math.sin(TWO_PI * ph * 2.0) * Math.exp(-t / 0.34) * 0.24
+          + Math.sin(TWO_PI * ph * 3.0) * Math.exp(-t / 0.19) * 0.12
+          + Math.sin(TWO_PI * ph * 5.404) * Math.exp(-t / 0.07) * 0.075,
+      });
+    // Crisp soft mallet contact ping
+    let prev = 0;
+    const [gL, gR] = panGains(clamp(ctx.panJitter, -1, 1));
+    renderFrames(t0, sr, tf, 0.025, (t, _i, p) => {
+      const n = ctx.rng() * 2 - 1;
+      const v = (n - 0.7 * prev) * Math.exp(-t / 0.0032) * 0.16 * g;
+      prev = n;
+      out[p] += v * gL;
+      out[p + 1] += v * gR;
+    });
+  },
+
+  // In-key Karplus-Strong plucked string with exponential acoustic body decay
+  pluck(out, t0, g, sr, tf, ctx) {
+    const { rng, filterMul, panJitter } = ctx;
+    const key = ctx.event?.key || ctx.musicKey || 'F';
+    const motif = [0, 1, 2, 4, 3];
+    const freq = clamp(resolveNoteFreq(ctx.event?.note, key, 4, motif[ctx.occ % motif.length]) * ctx.tunedPitchMul, 65, 3200);
+    const dur = Number.isFinite(ctx.event?.durationSec) && ctx.event.durationSec > 0.1 ? Math.min(3.0, ctx.event.durationSec) : 0.78;
+    const delayLen = Math.max(2, Math.round(sr / freq));
+    const ring = new Float32Array(delayLen);
+    let lp = 0, mean = 0;
+    const initAlpha = clamp(0.45 * filterMul, 0.18, 0.85);
+    for (let i = 0; i < delayLen; i++) {
+      lp += initAlpha * ((rng() * 2 - 1) - lp);
+      ring[i] = lp;
+      mean += lp;
+    }
+    mean /= delayLen;
+    for (let i = 0; i < delayLen; i++) ring[i] -= mean;
+
+    const loss = clamp(0.9925 + (filterMul - 1) * 0.015, 0.986, 0.9965);
+    const [gL, gR] = panGains(clamp(panJitter, -1, 1));
+    const haasFrames = Math.max(1, Math.round(0.0032 * sr));
+    const startIdx = Math.floor(t0 * sr);
+    const len = Math.floor(dur * sr);
+    let cursor = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      const cur = ring[cursor];
+      const nextIdx = (cursor + 1) % delayLen;
+      ring[cursor] = 0.5 * (cur + ring[nextIdx]) * loss;
+      cursor = nextIdx;
+      const env = (t < 0.002 ? t / 0.002 : 1) * Math.exp(-t / 0.42);
+      const val = cur * env * 0.88 * g;
+      const idxL = startIdx + i;
+      const idxR = startIdx + i + haasFrames;
+      if (idxL >= 0 && idxL < tf) out[idxL * 2] += val * gL;
+      if (idxR >= 0 && idxR < tf) out[idxR * 2 + 1] += val * gR;
+    }
+  },
+
+  // In-key warm mellow felt soft-piano (dark tone, dual-string micro-detune, soft attack)
+  'soft-piano'(out, t0, g, sr, tf, ctx) {
+    const key = ctx.event?.key || ctx.musicKey || 'F';
+    const motif = [0, 2, 3, 4, 1];
+    const freq = resolveNoteFreq(ctx.event?.note, key, 4, motif[ctx.occ % motif.length]) * ctx.tunedPitchMul;
+    const dur = Number.isFinite(ctx.event?.durationSec) && ctx.event.durationSec > 0.15 ? Math.min(4.0, ctx.event.durationSec) : 1.25;
+    addOscNote(out, t0, sr, tf, freq,
+      (t, u) => (t < 0.011 ? t / 0.011 : 1) * Math.exp(-t / (dur * 0.48)) * (u > 0.88 ? (1 - u) / 0.12 : 1),
+      {
+        dur, gain: 0.62 * g, pan: clamp(ctx.panJitter * 0.7, -1, 1), haasMs: 3.5, detune: 1.0014,
+        cutoff: (t) => (360 + 920 * Math.exp(-t / 0.36)) * ctx.filterMul,
+        wave: (ph, t) => Math.sin(TWO_PI * ph) * 0.74
+          + Math.sin(TWO_PI * ph * 2) * 0.22 * Math.exp(-t / 0.45)
+          + Math.sin(TWO_PI * ph * 3) * 0.07 * Math.exp(-t / 0.22),
+      });
+    // Warm felt hammer thump
+    addOscNote(out, t0, sr, tf, 138 * ctx.pitchMul,
+      (t) => (t < 0.003 ? t / 0.003 : 1) * Math.exp(-t / 0.016),
+      { dur: 0.045, gain: 0.14 * g, pan: clamp(ctx.panJitter * 0.5, -1, 1), wave: 'sine' });
+  },
+
+  // Physical foley: crisp paper turn bandpass-filtered noise
+  page(out, t0, g, sr, tf, ctx) {
+    const { rng, filterMul, panJitter } = ctx;
+    let lp = 0, bp = 0;
+    renderFrames(t0, sr, tf, 0.32, (t, _i, p) => {
+      const u = t / 0.32;
+      const lift = Math.exp(-Math.pow((u - 0.18) / 0.12, 2)) * 0.45;
+      const sweep = Math.exp(-Math.pow((u - 0.56) / 0.24, 2)) * 0.95;
+      const env = (lift + sweep) * (u < 0.05 ? u / 0.05 : u > 0.88 ? (1 - u) / 0.12 : 1);
+      const fc = (920 + 1720 * Math.sin(Math.PI * u)) * filterMul;
+      const f = clamp((TWO_PI * fc) / sr, 0.02, 0.78);
+      const n = rng() * 2 - 1;
+      bp += f * (n - lp - 0.38 * bp);
+      lp += f * bp;
+      const val = clamp(bp * 0.95, -1, 1) * env * 0.64 * g;
+      const [gL, gR] = panGains(clamp(-0.34 + 0.68 * u + panJitter, -1, 1));
+      out[p] += val * gL;
+      out[p + 1] += val * gR;
+    });
+  },
+
+  // Physical foley: crisp metallic gear-mesh ratchet pulses
+  gear(out, t0, g, sr, tf, ctx) {
+    const { rng, pitchMul, panJitter } = ctx;
+    const [gL, gR] = panGains(clamp(panJitter, -1, 1));
+    const teeth = [[0, 1.0, 1.0], [0.044, 0.82, 1.07], [0.092, 0.68, 0.96]];
+    for (const [off, amp, pitchScale] of teeth) {
+      const f1 = 1880 * pitchMul * pitchScale;
+      const f2 = 3190 * pitchMul * pitchScale;
+      const f3 = 5320 * pitchMul * pitchScale;
+      let prev = 0;
+      renderFrames(t0 + off, sr, tf, 0.055, (t, _i, p) => {
+        const n = rng() * 2 - 1;
+        const click = (n - 0.8 * prev) * Math.exp(-t / 0.0018) * 0.36;
+        prev = n;
+        const metal = Math.sin(TWO_PI * f1 * t) * Math.exp(-t / 0.013) * 0.52
+          + Math.sin(TWO_PI * f2 * t) * Math.exp(-t / 0.009) * 0.32
+          + Math.sin(TWO_PI * f3 * t) * Math.exp(-t / 0.0055) * 0.18;
+        const val = (click + metal) * amp * 0.62 * g;
+        out[p] += val * gL;
+        out[p + 1] += val * gR;
+      });
+    }
+  },
+
+  // Hush is handled as an absolute digital silence window on the BGM bus
+  hush: () => {},
+
+  glitch(out, t0, g, sr, tf, ctx) {
+    const { rng, pitchMul, panJitter } = ctx;
     let held = 0, hold = 0, ph = 0;
     renderFrames(t0, sr, tf, 0.24, (t, _i, p) => {
       const sl = Math.floor(t / 0.038);
       if (sl === 2 || sl === 4) return;
-      ph += (TWO_PI * (320 + ((sl * 430) % 1400))) / sr;
+      ph += (TWO_PI * (320 + ((sl * 430) % 1400)) * pitchMul) / sr;
       if (hold-- <= 0) {
         held = Math.round((Math.sin(ph) * 0.55 + (rng() * 2 - 1) * 0.45) * 6) / 6;
         hold = 6 + ((sl * 11) % 19);
       }
-      const [gL, gR] = panGains(sl % 2 === 0 ? -0.52 : 0.52);
+      const [gL, gR] = panGains(clamp((sl % 2 === 0 ? -0.52 : 0.52) + panJitter * 0.4, -1, 1));
       const val = held * Math.exp(-t / 0.16) * 0.42 * g;
       out[p] += val * gL;
       out[p + 1] += val * gR;
     });
   },
-  alarm: (out, t0, g, sr, tf) => [[0, 0.125, 988, 1318], [0.175, 0.155, 1046, 1396]].forEach(([off, dur, f1, f2]) =>
-    addOscNote(out, t0 + off, sr, tf, (_t, u) => (u < 0.5 ? f1 : f2), (t, u) => (t < 0.004 ? t / 0.004 : 1) * (u > 0.85 ? (1 - u) / 0.15 : 1),
-      { dur, gain: 0.38 * g, wave: (ph) => Math.tanh((Math.sin(TWO_PI * ph) + 0.35 * Math.sin(TWO_PI * ph * 3)) * 1.6) })),
+
+  alarm: (out, t0, g, sr, tf, ctx) => [[0, 0.125, 988, 1318], [0.175, 0.155, 1046, 1396]].forEach(([off, dur, f1, f2]) =>
+    addOscNote(out, t0 + off, sr, tf, (_t, u) => (u < 0.5 ? f1 : f2) * ctx.pitchMul, (t, u) => (t < 0.004 ? t / 0.004 : 1) * (u > 0.85 ? (1 - u) / 0.15 : 1),
+      { dur, gain: 0.38 * g, pan: ctx.panJitter * 0.3, wave: (ph) => Math.tanh((Math.sin(TWO_PI * ph) + 0.35 * Math.sin(TWO_PI * ph * 3)) * 1.6) })),
 };
 
-function addSfxEvent(out, event, sr, totalFrames, rng) {
-  const key = typeof event?.type === 'string' ? event.type.trim().toLowerCase() : '';
-  const sfxType = key && (SFX_TYPES.includes(key) ? key : Object.entries(SFX_ALIASES).find(([, re]) => re.test(key))?.[0]);
+function resolveSfxType(rawType) {
+  const key = typeof rawType === 'string' ? rawType.trim().toLowerCase() : '';
+  if (!key) return null;
+  if (SFX_TYPES.includes(key)) return key;
+  return Object.entries(SFX_ALIASES).find(([, re]) => re.test(key))?.[0] || null;
+}
+
+function addSfxEvent(out, event, sr, totalFrames, state) {
+  const sfxType = resolveSfxType(event?.type);
+  if (!sfxType || sfxType === 'hush') return;
   const gain = Number.isFinite(event?.gain) ? clamp(event.gain, 0, 2.5) : 1.0;
-  if (sfxType && gain > 0) SFX_SYNTH[sfxType](out, Number.isFinite(event.time) ? Math.max(0, event.time) : 0, gain, sr, totalFrames, rng);
+  if (gain <= 0) return;
+  const occ = state.typeCounts.get(sfxType) || 0;
+  state.typeCounts.set(sfxType, occ + 1);
+  const rotateEnabled = event.rotate !== false;
+  const variation = buildSfxVariation(sfxType, occ, rotateEnabled);
+  const t0 = Number.isFinite(event.time) ? Math.max(0, event.time)
+    : (Number.isFinite(event.timeSec) ? Math.max(0, event.timeSec) : 0);
+  SFX_SYNTH[sfxType](out, t0, gain, sr, totalFrames, { ...variation, event, musicKey: state.musicKey });
 }
 
 /* ============================================================================
@@ -583,7 +1050,9 @@ export function computeBeatEnergy(samples, duration, sampleRate = 44100, channel
   return beatEnergy;
 }
 
-export function synthesizeTrack({ duration, style = 'pop-128', bpm, cuts = [], sfxEvents = [], sampleRate = 44100 } = {}) {
+export function synthesizeTrack({
+  duration, style = 'pop-128', bpm, musicKey = 'F', cuts = [], sfxEvents = [], hushWindows = [], sampleRate = 44100,
+} = {}) {
   const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 1.0;
   const sr = Number.isFinite(sampleRate) && sampleRate >= 8000 ? Math.floor(sampleRate) : 44100;
   const normalizedStyle = BGM_STYLES.includes(style) ? style : 'pop-128';
@@ -593,42 +1062,76 @@ export function synthesizeTrack({ duration, style = 'pop-128', bpm, cuts = [], s
   const music = new Float32Array(totalFrames * 2);
   const sfxBuf = new Float32Array(totalFrames * 2);
   const rng = createRng(0xC0DE909 ^ Math.floor(safeDuration * 1000));
+  const sfxState = { typeCounts: new Map(), musicKey: typeof musicKey === 'string' && musicKey.trim() ? musicKey.trim() : 'F' };
 
   const cfg = BGM_CONFIGS[normalizedStyle];
-  const effectiveBpm = cfg ? (customBpm ?? cfg.bpm) : (customBpm ?? 0);
-  if (cfg) {
+  const defaultBpm = STYLE_BPM[normalizedStyle] ?? 0;
+  const effectiveBpm = normalizedStyle === 'none' ? (customBpm ?? 0) : (customBpm ?? cfg?.bpm ?? defaultBpm);
+  if (normalizedStyle === 'ambient-drone') {
+    renderAmbientDrone({ drums, music, duration: safeDuration, sr, totalFrames, bpm: effectiveBpm });
+  } else if (cfg) {
     const activeCfg = effectiveBpm === cfg.bpm ? cfg : { ...cfg, bpm: effectiveBpm };
     renderPattern({ drums, music, duration: safeDuration, sr, totalFrames, rng, cfg: activeCfg });
   }
 
+  const allHush = Array.isArray(hushWindows) ? [...hushWindows] : [];
   if (normalizedStyle !== 'none' && Array.isArray(cuts)) {
-    const hitType = normalizedStyle === 'cyber-120' ? 'drop' : 'pop';
+    const isAmbient = normalizedStyle === 'ambient-drone';
+    const hitType = isAmbient ? 'ding' : normalizedStyle === 'cyber-120' ? 'sub-drop' : 'pop';
     for (const cutTime of cuts) {
       if (!Number.isFinite(cutTime) || cutTime <= 0.12 || cutTime >= safeDuration - 0.08) continue;
-      addSfxEvent(sfxBuf, { time: Math.max(0, cutTime - 0.16), type: 'whoosh', gain: 0.24 }, sr, totalFrames, rng);
-      addSfxEvent(sfxBuf, { time: cutTime, type: hitType, gain: 0.22 }, sr, totalFrames, rng);
+      addSfxEvent(sfxBuf, { time: Math.max(0, cutTime - 0.16), type: 'whoosh', gain: isAmbient ? 0.12 : 0.24 }, sr, totalFrames, sfxState);
+      addSfxEvent(sfxBuf, { time: cutTime, type: hitType, gain: isAmbient ? 0.08 : 0.22 }, sr, totalFrames, sfxState);
     }
   }
-  for (const ev of Array.isArray(sfxEvents) ? sfxEvents : []) if (ev) addSfxEvent(sfxBuf, ev, sr, totalFrames, rng);
+  for (const ev of Array.isArray(sfxEvents) ? sfxEvents : []) {
+    if (!ev) continue;
+    if (resolveSfxType(ev.type) === 'hush') {
+      allHush.push({
+        start: Number.isFinite(ev.time) ? Math.max(0, ev.time) : (Number.isFinite(ev.timeSec) ? Math.max(0, ev.timeSec) : 0),
+        durationSec: Number.isFinite(ev.durationSec) && ev.durationSec > 0 ? ev.durationSec : 2.2,
+      });
+    } else {
+      addSfxEvent(sfxBuf, ev, sr, totalFrames, sfxState);
+    }
+  }
 
-  const samples = new Float32Array(totalFrames * 2);
   const fadeIn = Math.min(totalFrames >> 3, Math.floor(0.06 * sr));
   const fadeOut = Math.min(totalFrames >> 2, Math.floor(0.35 * sr));
-  const bgmMaster = normalizedStyle === 'lofi-88' ? 0.85 : 0.78;
+  const bgmMaster = normalizedStyle === 'ambient-drone' ? 0.72 : normalizedStyle === 'lofi-88' ? 0.85 : 0.78;
   const hpAlpha = (1 / (TWO_PI * 30)) / (1 / (TWO_PI * 30) + 1 / sr);
-  let inL = 0, outL = 0, inR = 0, outR = 0;
 
+  // Filter BGM bus first, then apply hush digital-silence slots so hush has zero HPF ringing
+  const bgmBus = new Float32Array(totalFrames * 2);
+  let bInL = 0, bOutL = 0, bInR = 0, bOutR = 0;
   for (let i = 0; i < totalFrames; i++) {
     const env = i < fadeIn ? i / fadeIn : i > totalFrames - fadeOut ? (totalFrames - i) / fadeOut : 1;
     const p = i * 2;
-    const rawL = (drums[p] + music[p]) * bgmMaster * env + sfxBuf[p];
-    const rawR = (drums[p + 1] + music[p + 1]) * bgmMaster * env + sfxBuf[p + 1];
-    outL = hpAlpha * (outL + rawL - inL);
-    inL = rawL;
-    outR = hpAlpha * (outR + rawR - inR);
-    inR = rawR;
-    samples[p] = outL === 0 ? 0 : Math.tanh(outL * 1.12) * 0.94;
-    samples[p + 1] = outR === 0 ? 0 : Math.tanh(outR * 1.12) * 0.94;
+    const rawL = (drums[p] + music[p]) * bgmMaster * env;
+    const rawR = (drums[p + 1] + music[p + 1]) * bgmMaster * env;
+    bOutL = hpAlpha * (bOutL + rawL - bInL);
+    bInL = rawL;
+    bOutR = hpAlpha * (bOutR + rawR - bInR);
+    bInR = rawR;
+    bgmBus[p] = bOutL;
+    bgmBus[p + 1] = bOutR;
+  }
+  if (allHush.length > 0) applyHushEnvelope(bgmBus, allHush, sr);
+
+  const samples = new Float32Array(totalFrames * 2);
+  let sInL = 0, sOutL = 0, sInR = 0, sOutR = 0;
+  for (let i = 0; i < totalFrames; i++) {
+    const p = i * 2;
+    const sRawL = sfxBuf[p];
+    const sRawR = sfxBuf[p + 1];
+    sOutL = hpAlpha * (sOutL + sRawL - sInL);
+    sInL = sRawL;
+    sOutR = hpAlpha * (sOutR + sRawR - sInR);
+    sInR = sRawR;
+    const mixL = bgmBus[p] + (Math.abs(sOutL) < 1e-12 && sRawL === 0 ? 0 : sOutL);
+    const mixR = bgmBus[p + 1] + (Math.abs(sOutR) < 1e-12 && sRawR === 0 ? 0 : sOutR);
+    samples[p] = mixL === 0 ? 0 : Math.tanh(mixL * 1.12) * 0.94;
+    samples[p + 1] = mixR === 0 ? 0 : Math.tanh(mixR * 1.12) * 0.94;
   }
 
   return {
