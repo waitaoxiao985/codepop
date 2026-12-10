@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>CodePop WebCodecs Engine</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  </style>
+</head>
+<body>
+  <canvas id="main-canvas"></canvas>
+  <script type="module">
+    import { getTheme } from './themes.mjs';
+    import { resolveStyleConfig } from './styles.mjs';
+    import { clamp, lerp } from './spring.mjs';
+    import { getSafeFrame } from './scene-kit.mjs';
+    import { CUSTOM_KIT, hexToRgb01, preloadCustomModules, createWebGlController } from './custom-runtime.mjs';
+    import {
+      drawCanvasBg, drawCanvasMontage, drawCanvasHookBurst,
+      drawCanvasCaptionsAndHud, compositeSceneWithTransition,
+    } from './canvas-scenes.mjs';
+
+    const mainCanvas = document.getElementById('main-canvas');
+    const mainCtx = mainCanvas.getContext('2d', { alpha: false });
+    const sceneCanvas = document.createElement('canvas');
+    const sceneCtx = sceneCanvas.getContext('2d');
+    const glCanvas = document.createElement('canvas');
+    let glCtrl = null;
+    let glChecked = false;
+
+    const state = {
+      plan: null, beatEnergy: [], bpm: 124, overrideStyle: null,
+      width: 1080, height: 1920, fps: 30, totalDuration: 3,
+      customModules: new Map(),
+    };
+
+    function sampleBeatEnergy(timeSec) {
+      const arr = state.beatEnergy;
+      if (Array.isArray(arr) && arr.length > 0) {
+        const pos = clamp(timeSec * 30, 0, arr.length - 1);
+        const i0 = Math.floor(pos);
+        return clamp(lerp(Number(arr[i0]) || 0, Number(arr[Math.min(arr.length - 1, i0 + 1)]) || 0, pos - i0), 0, 1);
+      }
+      const bps = (state.bpm || 124) / 60;
+      const kick = Math.pow(Math.max(0, 1 - ((timeSec * bps) % 1) * 2.6), 2.2);
+      return clamp(kick * 0.85 + 0.22 * (0.5 + 0.5 * Math.sin(timeSec * bps * Math.PI * 2)), 0, 1);
+    }
+
+    function findActiveScene(timeSec) {
+      const scenes = (state.plan && state.plan.scenes) || [];
+      if (!scenes.length) return { scene: { id: 'empty', type: 'hook-burst', start: 0, end: 3, duration: 3, props: {} }, index: 0, lt: 0, duration: 3, progress: 0 };
+      const idx = Math.max(0, scenes.findIndex((s, i) => timeSec < (s.end ?? (s.start || 0) + (s.duration || 3)) || i === scenes.length - 1));
+      const scene = scenes[idx];
+      const start = Number(scene.start) || 0;
+      const duration = Math.max(0.1, Number(scene.duration) || ((Number(scene.end) || start + 3) - start));
+      const lt = clamp(timeSec - start, 0, duration);
+      return { scene, index: idx, lt, duration, progress: clamp(lt / duration, 0, 1) };
+    }
+
+    function renderFrameToMainCanvas(timeSec) {
+      const t = clamp(Number(timeSec) || 0, 0, state.totalDuration);
+      const W = state.width;
+      const H = state.height;
+      const meta = state.plan.meta || {};
+      const theme = getTheme(meta.theme || 'candy-pop');
+      const styleConfig = resolveStyleConfig(
+        { style: state.overrideStyle || meta.style, bgPattern: meta.bgPattern, captionStyle: meta.captionStyle, hudStyle: meta.hudStyle },
+        theme,
+      );
+      const safe = getSafeFrame(W, H);
+      const beat = sampleBeatEnergy(t);
+      const active = findActiveScene(t);
+      const { scene, index, lt, duration, progress } = active;
+      const u = safe.u;
+      const isCustom = scene.type === 'custom';
+      const customProps = isCustom && scene.props ? scene.props : null;
+
+      // 1) Background
+      if (customProps?.hideBg) {
+        mainCtx.fillStyle = theme.bg || '#05060D';
+        mainCtx.fillRect(0, 0, W, H);
+      } else {
+        drawCanvasBg(mainCtx, { timeSec: t, beat, theme, styleConfig, width: W, height: H, u });
+      }
+
+      // 2) Render active scene into offscreen sceneCanvas
+      sceneCtx.setTransform(1, 0, 0, 1, 0, 0);
+      sceneCtx.clearRect(0, 0, W, H);
+
+      const frameCtx = {
+        scene, props: scene.props || {}, lt, duration, progress, timeSec: t,
+        beat, bpm: state.bpm, pace: meta.pace,
+        width: W, height: H, stageWidth: W, stageHeight: H,
+        safe, aspect: meta.aspect || (safe.isPortrait ? '9:16' : safe.isSquare ? '1:1' : '16:9'),
+        isPortrait: safe.isPortrait, theme, styleConfig, assets: {}, kit: CUSTOM_KIT,
+      };
+
+      if (scene.type === 'montage') {
+        drawCanvasMontage(sceneCtx, frameCtx);
+      } else if (scene.type === 'hook-burst') {
+        drawCanvasHookBurst(sceneCtx, frameCtx);
+      } else if (isCustom) {
+        const props = scene.props || {};
+        const fullBleed = props.fullBleed === true;
+        const left = fullBleed ? 0 : safe.left;
+        const top = fullBleed ? 0 : safe.top;
+        const cw = Math.max(1, Math.round(fullBleed ? W : safe.width));
+        const ch = Math.max(1, Math.round(fullBleed ? H : safe.height));
+        const customCtx = { ...frameCtx, width: cw, height: ch };
+
+        let modExports = {};
+        if (typeof props.module === 'string' && props.module.trim()) {
+          const entry = state.customModules.get(props.module.trim());
+          if (!entry || !entry.ok) throw new Error(`Failed to load custom module ${props.module}: ${entry?.error || 'not loaded'}`);
+          modExports = entry.exports || {};
+        }
+
+        let fragSrc = '';
+        if (typeof props.fragmentShader === 'string' && props.fragmentShader.trim()) fragSrc = props.fragmentShader;
+        else if (typeof modExports.shader === 'function') fragSrc = String(modExports.shader(customCtx) || '');
+        else if (typeof modExports.fragmentShader === 'string') fragSrc = modExports.fragmentShader;
+
+        if (fragSrc) {
+          if (!glChecked) {
+            glChecked = true;
+            glCtrl = createWebGlController(glCanvas);
+          }
+          if (!glCtrl) throw new Error('WebGL context unavailable in WebCodecs renderer');
+          let extraUniforms = props.uniforms && typeof props.uniforms === 'object' ? { ...props.uniforms } : {};
+          if (typeof modExports.uniforms === 'function') {
+            const computed = modExports.uniforms(customCtx);
+            if (computed && typeof computed === 'object') extraUniforms = { ...extraUniforms, ...computed };
+          }
+          glCtrl.render(fragSrc, cw, ch, {
+            u_time: lt, u_globalTime: t, u_duration: duration, u_progress: progress,
+            u_beat: beat, u_bpm: state.bpm, u_resolution: [cw, ch],
+            u_accent: hexToRgb01(theme.accent, [1, 0.3, 0.6]),
+            u_accent2: hexToRgb01(theme.accent2, [0.2, 0.9, 0.8]),
+            u_accent3: hexToRgb01(theme.accent3, [1, 0.85, 0.25]),
+            u_bg: hexToRgb01(theme.bg, [0.05, 0.05, 0.1]),
+            ...extraUniforms,
+          });
+          sceneCtx.drawImage(glCanvas, left, top, cw, ch);
+        }
+
+        if (typeof modExports.draw === 'function') {
+          sceneCtx.save();
+          sceneCtx.beginPath();
+          sceneCtx.rect(left, top, cw, ch);
+          sceneCtx.clip();
+          sceneCtx.translate(left, top);
+          modExports.draw(sceneCtx, customCtx);
+          sceneCtx.restore();
+        }
+      }
+
+      // 3) Composite scene onto mainCanvas with transition
+      compositeSceneWithTransition(mainCtx, sceneCanvas, {
+        scene, index, lt, duration, theme, width: W, height: H, totalScenes: (state.plan.scenes || []).length,
+      });
+
+      // 4) Captions, waveform & HUD
+      drawCanvasCaptionsAndHud(mainCtx, {
+        plan: state.plan, scene, index, timeSec: t, lt, duration, beat,
+        theme, styleConfig, safe, width: W, height: H, totalDuration: state.totalDuration,
+      });
+    }
+
+    async function pickSupportedEncoderConfig({ width, height, fps, bitrate, preferredCodec }) {
+      if (typeof VideoEncoder !== 'function' || typeof VideoFrame !== 'function') {
+        throw new Error('WebCodecs VideoEncoder/VideoFrame API is not available in this browser');
+      }
+      const codecs = [...new Set([preferredCodec, 'avc1.640033', 'avc1.640028', 'avc1.4d0033', 'avc1.42e028'].filter(Boolean))];
+      const hwModes = ['prefer-hardware', 'no-preference', 'prefer-software'];
+      for (const hardwareAcceleration of hwModes) {
+        for (const codec of codecs) {
+          const cfg = {
+            codec,
+            width,
+            height,
+            bitrate,
+            framerate: fps,
+            hardwareAcceleration,
+            latencyMode: 'quality',
+            avc: { format: 'annexb' },
+          };
+          try {
+            const support = await VideoEncoder.isConfigSupported(cfg);
+            if (support?.supported) return cfg;
+          } catch {}
+        }
+      }
+      throw new Error(`No supported H.264 WebCodecs VideoEncoder configuration found for ${width}x${height} @ ${fps}fps`);
+    }
+
+    window.__CODEPOP_WC_INIT__ = async function initWebCodecs(payload = {}) {
+      state.plan = payload.plan;
+      state.beatEnergy = Array.isArray(payload.beatEnergy) ? payload.beatEnergy : [];
+      state.bpm = Number(payload.bpm) || Number(state.plan?.meta?.bpm) || 124;
+      state.overrideStyle = payload.overrideStyle || null;
+      state.width = Number(state.plan?.meta?.width) || 1080;
+      state.height = Number(state.plan?.meta?.height) || 1920;
+      state.fps = Number(state.plan?.meta?.fps) || 30;
+      state.totalDuration = Math.max(0.1, Number(state.plan?.totalDuration) || 3);
+
+      mainCanvas.width = state.width;
+      mainCanvas.height = state.height;
+      sceneCanvas.width = state.width;
+      sceneCanvas.height = state.height;
+
+      state.customModules = await preloadCustomModules(state.plan, payload.assetBaseUrl || '/assets/', payload.cacheBust || Date.now());
+      return { ok: true, width: state.width, height: state.height, fps: state.fps, hasWebCodecs: typeof VideoEncoder === 'function' };
+    };
+
+    window.__CODEPOP_WC_RENDER__ = async function renderWebCodecs({
+      totalFrames, fps, bitrate, preferredCodec, uploadUrl, progressUrl,
+    } = {}) {
+      const W = state.width;
+      const H = state.height;
+      const config = await pickSupportedEncoderConfig({ width: W, height: H, fps, bitrate, preferredCodec });
+
+      let encoderError = null;
+      const pendingChunks = [];
+      let pendingBytes = 0;
+      let totalBytes = 0;
+      let uploadChain = Promise.resolve();
+
+      const flushUpload = (force = false) => {
+        if (pendingBytes === 0 || (!force && pendingBytes < 1024 * 1024)) return uploadChain;
+        const batch = pendingChunks.splice(0, pendingChunks.length);
+        const bytes = pendingBytes;
+        pendingBytes = 0;
+        const merged = new Uint8Array(bytes);
+        let off = 0;
+        for (const chunk of batch) {
+          merged.set(chunk, off);
+          off += chunk.byteLength;
+        }
+        uploadChain = uploadChain.then(async () => {
+          const res = await fetch(uploadUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: merged,
+          });
+          if (!res.ok) throw new Error(`Chunk upload failed with HTTP ${res.status}`);
+        });
+        return uploadChain;
+      };
+
+      const encoder = new VideoEncoder({
+        output(chunk) {
+          const buf = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(buf);
+          pendingChunks.push(buf);
+          pendingBytes += buf.byteLength;
+          totalBytes += buf.byteLength;
+          if (pendingBytes >= 1024 * 1024) flushUpload(false);
+        },
+        error(err) {
+          encoderError = err instanceof Error ? err : new Error(String(err));
+        },
+      });
+
+      encoder.configure(config);
+      const t0 = performance.now();
+      const frameDurUs = Math.round(1_000_000 / fps);
+      const keyInterval = Math.max(1, Math.round(fps * 2));
+      const reportStep = Math.max(1, Math.floor(totalFrames / 20));
+      const maxTime = Math.max(0, state.totalDuration - 1e-4);
+
+      for (let f = 0; f < totalFrames; f++) {
+        if (encoderError) throw encoderError;
+        while (encoder.encodeQueueSize > 8) {
+          await new Promise((r) => setTimeout(r, 0));
+          if (encoderError) throw encoderError;
+        }
+        const t = Math.min(f / fps, maxTime);
+        renderFrameToMainCanvas(t);
+        const frame = new VideoFrame(mainCanvas, {
+          timestamp: Math.round((f * 1_000_000) / fps),
+          duration: frameDurUs,
+        });
+        encoder.encode(frame, { keyFrame: f % keyInterval === 0 });
+        frame.close();
+
+        if (progressUrl && ((f + 1) % reportStep === 0 || f === totalFrames - 1)) {
+          fetch(progressUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ frame: f + 1, totalFrames }),
+          }).catch(() => {});
+        }
+      }
+
+      await encoder.flush();
+      if (encoderError) throw encoderError;
+      encoder.close();
+      await flushUpload(true);
+      await uploadChain;
+
+      const elapsedMs = Math.max(1, performance.now() - t0);
+      return {
+        ok: true,
+        framesEncoded: totalFrames,
+        bytesUploaded: totalBytes,
+        elapsedMs: Math.round(elapsedMs),
+        encodeFps: Math.round((totalFrames / (elapsedMs / 1000)) * 10) / 10,
+        codec: config.codec,
+        hardwareAcceleration: config.hardwareAcceleration,
+      };
+    };
+  </script>
+</body>
+</html>

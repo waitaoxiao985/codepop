@@ -1,0 +1,76 @@
+{
+  "meta": {
+    "title": "CodePop WebCodecs Speed Lab — 5x-10x In-Page H.264 Engine",
+    "aspect": "9:16",
+    "fps": 30,
+    "theme": "cyber-neon",
+    "style": "kinetic-neon",
+    "bgm": "cyber-120",
+    "bpm": 120,
+    "pace": "standard",
+    "cutOnBeat": true,
+    "chapterTag": true,
+    "showCaptions": true,
+    "showWaveform": true,
+    "showProgress": true,
+    "brand": "codepop"
+  },
+  "scenes": [
+    {
+      "id": "wc-hook",
+      "type": "hook-burst",
+      "beats": 6,
+      "transition": "none",
+      "sfx": ["drop"],
+      "caption": "WebCodecs 引擎：彻底绕过 60ms CDP 截图地板",
+      "props": {
+        "badge": "WEBCODECS · 5× SPEED",
+        "headline": "百帧直出\n秒级成片",
+        "subheadline": "Canvas 合成 + 页内 H.264 + ffmpeg 零重编封装"
+      }
+    },
+    {
+      "id": "wc-canvas-3d",
+      "type": "custom",
+      "beats": 8,
+      "transition": "whip-pan",
+      "sfx": ["whoosh"],
+      "caption": "WebGL 漩涡 + Canvas 3D 二十面体 · 单页直出 H.264",
+      "props": {
+        "kicker": "WEBGL+3D",
+        "module": "./custom-scenes/canvas-3d-pure.mjs",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    },
+    {
+      "id": "wc-montage",
+      "type": "montage",
+      "beats": 6,
+      "transition": "mask-wipe",
+      "sfx": ["click"],
+      "caption": "加权蒙太奇快切 · 同样走纯 Canvas 极速通道",
+      "props": {
+        "textMotion": { "unit": "line", "mask": true, "duration": 0.22 },
+        "cards": [
+          { "title": "1 PAGE", "subtitle": "727 MB 内存，省掉 4 浏览器开销", "kind": "poster", "accent": "#FF3B5C", "beats": 1 },
+          { "title": "0 COPY", "subtitle": "Annex-B 二进制流直封装 MP4", "kind": "neon", "accent": "#2CF6B3", "beats": 1 },
+          { "title": "5×+ FAST", "subtitle": "纯 timeSec 确定性帧时间戳", "kind": "film", "accent": "#FFD23F", "beats": 4 }
+        ]
+      }
+    },
+    {
+      "id": "wc-outro-hook",
+      "type": "hook-burst",
+      "beats": 4,
+      "transition": "zoom-blur",
+      "sfx": ["sparkle"],
+      "caption": "--engine auto 自动提速 · 含 DOM 场景无缝回退 CDP",
+      "props": {
+        "badge": "ZERO DEPENDENCIES",
+        "headline": "CodePop **v1.5**",
+        "subheadline": "--engine auto | cdp | webcodecs"
+      }
+    }
+  ]
+}

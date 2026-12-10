@@ -1,5 +1,5 @@
-1. 进度：`v1.4.1` 已发版并推送（全项目竖屏 `9:16` 锁定为 `1080×2060`，保留 `16:9`/`1:1` 与等比安全区）；`npm test` 54/54，`validate:examples` 6/6，工作区干净。
-2. 改动：竖屏 `1080×2060` 改造（`src/schema.mjs`、`src/browser.mjs`、`src/renderer.mjs`、`src/web/*`、`tests/*`、规则与文档）并发布 `v1.4.1`（`package.json`、`CHANGELOG.md`、tag `v1.4.1`）。
-3. 下一步：继续推进多流派示例或评估 WebCodecs 第二渲染器。
-4. 卡点与失败法：无。
-5. 已知 Bug：无。
+1. 进度：WebCodecs 引擎 MVP 已本地提交（未推送）；`npm test` 57/57，`validate:examples` 7/7；12s 1080×2060 实测 145.2 fps，19.88s→5.42s。
+2. 改动：新增 `webcodecs.mjs`、`canvas-scenes.mjs`、`webcodecs-player.html`、`webcodecs-speed-lab.json` 及单测；改 `renderer/cli/SKILL`。
+3. 下一步：推送/发版 v1.5.0，或继续扩迁高频内置场景至 WebCodecs。
+4. 卡点：无。
+5. Bug：无。

@@ -9,17 +9,48 @@ import { loadStoryboardFile, normalizeStoryboard, reflowTimeline } from './schem
 import { CdpBrowser, findBrowserExecutable } from './browser.mjs';
 import { checkAudioTools, prepareAudioBundle } from './audio/voiceover.mjs';
 import { resolveAssetPath, resolveSafeFile, safeRemoveDir, sendFile } from './utils.mjs';
+import {
+  RENDER_ENGINES, WEBCODECS_BUILTIN_SCENES, pickAvcCodec, resolveWebCodecsBitrate,
+  inspectWebCodecsEligibility, resolveRenderEngine, muxAnnexBToMp4,
+} from './webcodecs.mjs';
+
+export { RENDER_ENGINES, WEBCODECS_BUILTIN_SCENES, pickAvcCodec, resolveWebCodecsBitrate, inspectWebCodecsEligibility, resolveRenderEngine };
 
 const WEB_DIR = fileURLToPath(new URL('./web', import.meta.url));
 
-function startStaticServer({ webDir, baseDir }) {
+function startStaticServer({ webDir, baseDir, onChunk = null, onProgressPost = null }) {
   const sendText = (res, code, msg) => {
     res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end(msg);
   };
   const server = http.createServer((req, res) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Method Not Allowed');
     const { pathname } = new URL(req.url || '/', 'http://127.0.0.1');
+    if (req.method === 'POST' && pathname === '/__wc_chunk' && typeof onChunk === 'function') {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', async () => {
+        try {
+          await onChunk(Buffer.concat(chunks));
+          res.writeHead(204);
+          res.end();
+        } catch (err) {
+          sendText(res, 500, err?.message || 'Chunk write error');
+        }
+      });
+      req.on('error', () => sendText(res, 500, 'Upload stream error'));
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/__wc_progress' && typeof onProgressPost === 'function') {
+      let body = '';
+      req.on('data', (c) => { body += c.toString('utf8'); });
+      req.on('end', () => {
+        try { onProgressPost(JSON.parse(body)); } catch {}
+        res.writeHead(204);
+        res.end();
+      });
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Method Not Allowed');
     let filePath = null;
     if (pathname.startsWith('/assets/')) {
       filePath = resolveAssetPath(baseDir, pathname.slice(8));
@@ -424,7 +455,7 @@ export async function renderVideo({
   enableVo = true, concurrency = 'auto', format = 'jpeg', quality = 90,
   gifPath = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
   srtPath = null, stills = [], onProgress, supersample = 1.25,
-  qualityPreset = 'standard', gpuEncoder = false, browserGpu = 'auto',
+  qualityPreset = 'standard', gpuEncoder = false, browserGpu = 'auto', engine = 'auto',
 } = {}) {
   if (!rawStoryboard && !storyboardPath) throw new Error('renderVideo requires either storyboardPath or rawStoryboard');
   const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
@@ -470,6 +501,103 @@ export async function renderVideo({
     const { width, height, fps: finalFps } = finalPlan.meta;
     const totalFrames = Math.max(1, Math.ceil(finalPlan.totalDuration * finalFps));
     const isStillsMode = Array.isArray(stills) && stills.length > 0;
+    const engineDecision = isStillsMode
+      ? { engine: 'cdp', requested: engine, reason: 'stills capture uses CDP' }
+      : resolveRenderEngine(engine, finalPlan);
+
+    // Fast path: WebCodecs in-page H.264 Annex-B encoder + zero-reencode ffmpeg mux
+    if (!isStillsMode && engineDecision.engine === 'webcodecs') {
+      const absOutPath = path.resolve(outPath || path.join('output', 'codepop.mp4'));
+      await fsPromises.mkdir(path.dirname(absOutPath), { recursive: true });
+      const h264Path = path.join(tempDir, 'video.h264');
+      let h264Stream = fs.createWriteStream(h264Path);
+      const writeChunk = (buf) => new Promise((resolve, reject) => {
+        if (!buf?.length) return resolve();
+        if (h264Stream.write(buf)) return resolve();
+        const onDrain = () => { h264Stream.off('error', onErr); resolve(); };
+        const onErr = (e) => { h264Stream.off('drain', onDrain); reject(e); };
+        h264Stream.once('drain', onDrain);
+        h264Stream.once('error', onErr);
+      });
+
+      let wcServer = null;
+      let wcBrowser = null;
+      let wcPage = null;
+      try {
+        wcServer = await startStaticServer({
+          webDir: WEB_DIR,
+          baseDir: finalPlan.baseDir,
+          onChunk: writeChunk,
+          onProgressPost: ({ frame, totalFrames: tf }) => {
+            if (Number.isFinite(frame) && Number.isFinite(tf) && tf > 0) {
+              onProgress?.({ phase: 'render', frame, totalFrames: tf, percent: Math.min(100, Math.round((frame / tf) * 100)), message: 'webcodecs' });
+            }
+          },
+        });
+        onProgress?.({ phase: 'browser', message: 'Launching 1 headless browser (WebCodecs Canvas engine)...' });
+        wcBrowser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width, height, browserGpu });
+        wcPage = await wcBrowser.createPage({ width, height, deviceScaleFactor: 1 });
+        await wcPage.goto(`${wcServer.baseUrl}/webcodecs-player.html`);
+
+        const initPayloadJson = JSON.stringify({ plan: finalPlan, beatEnergy, bpm, assetBaseUrl: '/assets/', overrideStyle: style || null });
+        const initRes = await wcPage.evaluate(`window.__CODEPOP_WC_INIT__(${initPayloadJson})`);
+        if (!initRes?.ok) throw new Error(`WebCodecs init failed: ${initRes?.error || 'unknown error'}`);
+
+        const bitrate = resolveWebCodecsBitrate({ width, height, fps: finalFps, qualityPreset });
+        const preferredCodec = pickAvcCodec(width, height);
+        const renderArgsJson = JSON.stringify({
+          totalFrames, fps: finalFps, bitrate, preferredCodec,
+          uploadUrl: '/__wc_chunk', progressUrl: '/__wc_progress',
+        });
+        const wcStats = await wcPage.evaluate(
+          `window.__CODEPOP_WC_RENDER__(${renderArgsJson})`,
+          { timeoutMs: Math.max(120_000, totalFrames * 250) },
+        );
+        if (!wcStats?.ok) throw new Error(`WebCodecs render failed: ${wcStats?.error || 'unknown error'}`);
+
+        await new Promise((resolve, reject) => {
+          h264Stream.once('error', reject);
+          h264Stream.end(resolve);
+        });
+        h264Stream = null;
+
+        onProgress?.({ phase: 'mux', message: `Muxing Annex-B H.264 (${wcStats.encodeFps} fps, ${wcStats.codec}) into MP4...` });
+        const ffmpegBin = (await checkAudioTools())?.ffmpeg || 'ffmpeg';
+        const qualitySetting = resolveQualityPreset(qualityPreset);
+        const hasAudio = Boolean(wavPath && fs.existsSync(wavPath));
+        const audioFilter = hasAudio && finalPlan.totalDuration >= 3 ? loudnormFilter(await measureLoudness(ffmpegBin, wavPath)) : null;
+        await muxAnnexBToMp4({
+          ffmpegBin, h264Path, wavPath, absOutPath, fps: finalFps,
+          totalDuration: finalPlan.totalDuration,
+          audioBitrate: qualitySetting.audioBitrate, audioFilter,
+        });
+
+        let finalGifPath = null;
+        if (gifPath) {
+          onProgress?.({ phase: 'gif', message: gifFull ? 'Generating full 2-pass palette GIF...' : 'Generating compact highlight GIF...' });
+          finalGifPath = await generateGif({
+            ffmpegBin, mp4Path: absOutPath, gifPath, width, height, tempDir,
+            plan: finalPlan, gifFps, gifWidth, gifMaxColors, gifFull,
+          });
+        }
+        const stat = await fsPromises.stat(absOutPath);
+        return {
+          srtPath: finalSrtPath, duration: finalPlan.totalDuration, width, height, fps: finalFps, voSummary,
+          captureWidth: width, captureHeight: height, outPath: absOutPath, gifPath: finalGifPath,
+          frames: totalFrames, sizeBytes: stat.size,
+          engine: 'webcodecs', codec: wcStats.codec, encodeFps: wcStats.encodeFps,
+        };
+      } catch (wcErr) {
+        if (h264Stream) { try { h264Stream.destroy(); } catch {} }
+        if (engineDecision.requested === 'webcodecs') throw wcErr;
+        console.warn(`WebCodecs render unavailable (${wcErr?.message || wcErr}), falling back to CDP.`);
+      } finally {
+        await wcPage?.close().catch(() => {});
+        await wcBrowser?.close().catch(() => {});
+        await wcServer?.close().catch(() => {});
+      }
+    }
+
     const ss = isStillsMode ? 1 : Math.min(2, Math.max(1, Number(supersample) || 1));
     const captureWidth = Math.round(width * ss);
     const captureHeight = Math.round(height * ss);
@@ -529,7 +657,7 @@ export async function renderVideo({
       });
     }
     const stat = await fsPromises.stat(absOutPath);
-    return { ...baseResult, outPath: absOutPath, gifPath: finalGifPath, frames: totalFrames, sizeBytes: stat.size };
+    return { ...baseResult, outPath: absOutPath, gifPath: finalGifPath, frames: totalFrames, sizeBytes: stat.size, engine: 'cdp' };
   } finally {
     await Promise.allSettled(pages.map((p) => p.close()));
     await Promise.allSettled(browsers.map((instance) => instance.close()));

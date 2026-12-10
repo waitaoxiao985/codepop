@@ -11,7 +11,7 @@ import {
 import { renderVideo } from '../src/renderer.mjs';
 import { startStudio } from '../src/studio.mjs';
 import { BROWSER_GPU_MODES, findBrowserExecutable } from '../src/browser.mjs';
-import { QUALITY_PRESETS } from '../src/renderer.mjs';
+import { QUALITY_PRESETS, RENDER_ENGINES } from '../src/renderer.mjs';
 import { benchCapture, parseConcurrencyList } from '../src/bench.mjs';
 import { checkAudioTools } from '../src/audio/voiceover.mjs';
 import { generateStoryboardFromRepo } from '../src/from-repo.mjs';
@@ -48,7 +48,7 @@ ${c.bold}COMMANDS${c.reset}
   ${c.cyan}preview${c.reset} <storyboard> [--port 4321] [--audio]     Launch live browser Studio
   ${c.cyan}render${c.reset} <storyboard> [options]                    Render MP4, GIF, SRT, or PNG stills
     --out <path>  --aspect <9:16|16:9|1:1>  --fps <30|60>  --supersample <1|1.25|1.5|2> (default 1.25)  --no-vo
-    --quality <draft|standard|delivery> (default standard)  --gpu  --browser-gpu <auto|hardware|software>  --concurrency <auto|n>
+    --quality <draft|standard|delivery> (default standard)  --gpu  --browser-gpu <auto|hardware|software>  --engine <auto|cdp|webcodecs>  --concurrency <auto|n>
     --theme <${VALID_THEMES.join('|')}>
     --style <${VALID_STYLES.join('|')}>
     --bgm <${VALID_BGMS.join('|')}>
@@ -384,6 +384,10 @@ async function cmdRender(positionals, flags) {
   if (!BROWSER_GPU_MODES.includes(browserGpu)) {
     return fail(`Invalid --browser-gpu "${browserGpu}". Expected: ${BROWSER_GPU_MODES.join(', ')}`);
   }
+  const engine = flags.engine === undefined ? 'auto' : String(flags.engine);
+  if (!RENDER_ENGINES.includes(engine)) {
+    return fail(`Invalid --engine "${engine}". Expected: ${RENDER_ENGINES.join(', ')}`);
+  }
 
   const pathFlag = (key) => (typeof flags[key] === 'string' ? path.resolve(flags[key]) : null);
   const concurrency = flags.concurrency === undefined
@@ -426,7 +430,7 @@ async function cmdRender(positionals, flags) {
   const result = await renderVideo({
     storyboardPath: resolved, outPath, enableVo: !flags['no-vo'], concurrency,
     gifPath: pathFlag('gif'), gifFull: Boolean(flags['gif-full']), srtPath: pathFlag('srt'),
-    stills, supersample, onProgress, qualityPreset: qualityName, gpuEncoder: Boolean(flags.gpu), browserGpu,
+    stills, supersample, onProgress, qualityPreset: qualityName, gpuEncoder: Boolean(flags.gpu), browserGpu, engine,
     ...choices, ...optInts,
   });
   if (inline) process.stdout.write('\n');
@@ -439,7 +443,8 @@ async function cmdRender(positionals, flags) {
     const finalOut = result?.outPath || outPath;
     console.log(`  Video:      ${finalOut} (${fmtBytes(Number.isFinite(result?.sizeBytes) ? result.sizeBytes : fileSize(finalOut))})`);
     if (result?.width && result?.height) {
-      console.log(`  Specs:      ${result.width}x${result.height} @ ${result.fps || optInts.fps || 60}fps | ${fmtSec(result.duration)} (${result.frames ?? '?'} frames)`);
+      const engTag = result?.engine ? ` | engine: ${result.engine}${result.encodeFps ? ` (${result.encodeFps} fps)` : ''}` : '';
+      console.log(`  Specs:      ${result.width}x${result.height} @ ${result.fps || optInts.fps || 60}fps | ${fmtSec(result.duration)} (${result.frames ?? '?'} frames)${engTag}`);
     }
   }
   for (const [label, p] of [['GIF:', result?.gifPath], ['Subtitles:', result?.srtPath]]) {
@@ -458,6 +463,10 @@ async function cmdBench(positionals, flags) {
   const browserGpu = flags['browser-gpu'] === undefined ? 'auto' : String(flags['browser-gpu']);
   if (!BROWSER_GPU_MODES.includes(browserGpu)) {
     return fail(`Invalid --browser-gpu "${browserGpu}". Expected: ${BROWSER_GPU_MODES.join(', ')}`);
+  }
+  const engine = flags.engine === undefined ? 'auto' : String(flags.engine);
+  if (!RENDER_ENGINES.includes(engine)) {
+    return fail(`Invalid --engine "${engine}". Expected: ${RENDER_ENGINES.join(', ')}`);
   }
   const frames = flags.frames === undefined ? 24 : parsePositiveInt(flags.frames, 'frames');
   const jpegQuality = flags['jpeg-quality'] === undefined ? 90 : parsePositiveInt(flags['jpeg-quality'], 'jpeg-quality');

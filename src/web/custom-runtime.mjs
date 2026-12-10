@@ -106,7 +106,7 @@ function compileShader(gl, type, source) {
   return sh;
 }
 
-function createWebGlController(canvas) {
+export function createWebGlController(canvas) {
   const gl = canvas.getContext('webgl', {
     alpha: true, antialias: true, depth: false, stencil: false, preserveDrawingBuffer: true, premultipliedAlpha: true,
   });

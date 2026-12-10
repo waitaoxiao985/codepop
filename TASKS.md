@@ -2,10 +2,11 @@
 - [ ] [待确认] 扩充 `examples/` 的范围（新增几个流派示例）
 
 ## todo
-- [ ] 评估 canvas + WebCodecs 第二渲染器（调研结论：唯一 5× 路径）
+- [ ] 扩展 WebCodecs Canvas 渲染器至更多高频内置场景（或分段混渲）
 - [ ] 新增多流派示例分镜并同步文档
 
 ## done
+- [x] WebCodecs 第二渲染器 MVP：`--engine auto|cdp|webcodecs`、Canvas 2D 合成器（背景/字幕/HUD/13 转场 + `hook-burst` / `montage` + 纯 Canvas/WebGL `custom`）、页内 H.264 Annex-B 编码（实测 145.2 fps，12s 1080×2060 从 19.88s 压至 5.42s）与 `-c:v copy` 无损封装
 - [x] 竖屏画幅（`9:16`）统一定死为 `1080×2060`（引擎预设、Studio/Player、安全区等比适配、单测、规则与文档同步，并实渲验证 1.25× 超采样输出）
 - [x] DIY 代码画布逃生舱 `type: "custom"`（DOM + Canvas 2D + WebGL GLSL 三模态、`ctx.kit`、`fullBleed`/`hideBg`/`hideFx`、Studio 模块热重载）与旗舰演示 `examples/custom-lab.json` 实渲验收
 - [x] `props.textMotion` 词级 stagger 与行级遮罩揭示（`word-cascade` / `line-mask` / 自定义对象，覆盖 `hook-burst`、`kinetic-quote`、`chapter-cover`、`montage` 及全部页眉场景）
