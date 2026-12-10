@@ -59,9 +59,9 @@
       hexToRgb01, preloadCustomModules, createCustomSceneHost, createWebGlController,
       createSafeBeatGrid, resolveActiveCinema, buildCustomSceneContext,
     } from './custom-runtime.mjs';
-    import {
-      applyHalation, applyFilmGrainAndVignette, drawCinemaSubtitles,
-    } from './cinema-look.mjs';
+    import { PHYSICS_KIT } from './physics-kit.mjs';
+    import * as cinemaLookMod from './cinema-look.mjs';
+    const { applyHalation, applyFilmGrainAndVignette, drawCinemaSubtitles } = cinemaLookMod;
     import * as canvasScenesMod from './canvas-scenes.mjs';
     import {
       drawCanvasBg, drawCanvasMontage, drawCanvasHookBurst,
@@ -840,9 +840,16 @@
       return true;
     }
 
+    function resolveSceneCinema(meta, targetScene) {
+      if (typeof cinemaLookMod.resolveSceneCinemaConfig === 'function') {
+        return cinemaLookMod.resolveSceneCinemaConfig(meta, targetScene);
+      }
+      return resolveActiveCinema(meta, targetScene);
+    }
+
     function drawCinemaSceneBackground(ctx, { timeSec, beat, theme, styleConfig, width, height, u, cinemaCfg, meta, hideBg }) {
       if (hideBg) {
-        ctx.fillStyle = cinemaCfg ? cinemaCfg.world.bg : (theme.bg || '#05060D');
+        ctx.fillStyle = cinemaCfg ? (cinemaCfg.bg || cinemaCfg.world.bg) : (theme.bg || '#05060D');
         ctx.fillRect(0, 0, width, height);
       } else {
         drawCanvasBg(ctx, { timeSec, beat, theme, styleConfig, width, height, u, cinema: cinemaCfg || meta.cinema });
@@ -851,7 +858,7 @@
 
     function renderCanvasSceneToComposed(targetCtx, {
       scene, index, lt, duration, progress, timeSec, beat,
-      meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg,
+      meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg, applyGrain = false,
     }) {
       const W = state.width;
       const H = state.height;
@@ -878,7 +885,7 @@
         width: W, height: H, stageWidth: W, stageHeight: H,
         safe, aspect: state.overrideAspect || meta.aspect || (safe.isPortrait ? '9:16' : safe.isSquare ? '1:1' : '16:9'),
         isPortrait: safe.isPortrait, theme, styleConfig, assets: state.assets,
-        cinema: cinemaCfg,
+        cinema: cinemaCfg, sim: PHYSICS_KIT,
       });
 
       if (scene.type === 'montage') {
@@ -975,6 +982,14 @@
           threshold: cinemaCfg.world.halationThreshold,
           width: W,
           height: H,
+        });
+      }
+      if (applyGrain && cinemaCfg && (cinemaCfg.grain > 0 || cinemaCfg.vignette > 0)) {
+        applyFilmGrainAndVignette(targetCtx, W, H, timeSec, {
+          grain: cinemaCfg.grain,
+          vignette: cinemaCfg.vignette,
+          warm: cinemaCfg.warm,
+          isLight: cinemaCfg.isLight,
         });
       }
     }
@@ -1136,8 +1151,10 @@
       const u = safe.u;
       const W = state.width;
       const H = state.height;
-      const cinemaCfg = resolveActiveCinema(meta.cinema);
+      const cinemaCfg = resolveSceneCinema(meta, scene);
       const beatGrid = state.beatGrid || createSafeBeatGrid(state.bpm, meta.beatOffset);
+      const resolvedSeriesTag = typeof meta.cinema?.seriesTag === 'string' ? meta.cinema.seriesTag : 'VIBE 知识大赏';
+      const resolvedHudStyle = meta.hudStyle || styleConfig.hudStyle;
       const isCustom = scene.type === 'custom';
       const customProps = isCustom && scene.props ? scene.props : null;
 
@@ -1168,7 +1185,7 @@
         cinemaPostCanvas.style.display = 'none';
         cinemaGrainCanvas.style.display = 'none';
         cinemaMainCanvas.style.display = 'block';
-        stageEl.style.background = cinemaCfg.world.bg;
+        stageEl.style.background = cinemaCfg.bg || cinemaCfg.world.bg;
 
         const nextRawTr = String(scenes[index + 1]?.transition || '').trim().toLowerCase();
         const nextIsCross = nextRawTr === 'dissolve' || nextRawTr === 'zoom-through';
@@ -1176,7 +1193,8 @@
 
         if (inCinemaCross) {
           const prevIndex = index - 1;
-          const cacheKey = `${prevIndex}:${W}x${H}:${state.overrideStyle || ''}:${cinemaCfg.worldName}`;
+          const prevCinemaCfg = resolveSceneCinema(meta, prevSceneForCinema);
+          const cacheKey = `${prevIndex}:${W}x${H}:${state.overrideStyle || ''}:${prevCinemaCfg?.worldName || ''}`;
           if (state.prevCacheKey !== cacheKey) {
             const { start: prevStart, duration: prevDur } = getSceneTiming(prevSceneForCinema);
             const prevLt = Math.max(0, prevDur - 1e-3);
@@ -1185,16 +1203,16 @@
               scene: prevSceneForCinema, index: prevIndex, lt: prevLt, duration: prevDur,
               progress: clamp(prevLt / prevDur, 0, 1), timeSec: prevTimeSec,
               beat: sampleBeatEnergy(prevTimeSec), meta, theme, styleConfig, safe,
-              cinemaCfg, beatGrid, includeBg: true,
+              cinemaCfg: prevCinemaCfg, beatGrid, includeBg: true, applyGrain: true,
             });
             state.prevCacheKey = cacheKey;
           }
           renderCanvasSceneToComposed(offComposedCtx, {
             scene, index, lt, duration, progress, timeSec: t, beat,
-            meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: true,
+            meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: true, applyGrain: true,
           });
           cinemaMainCtx.setTransform(1, 0, 0, 1, 0, 0);
-          cinemaMainCtx.fillStyle = cinemaCfg.world.bg;
+          cinemaMainCtx.fillStyle = cinemaCfg.bg || cinemaCfg.world.bg;
           cinemaMainCtx.fillRect(0, 0, W, H);
           runCrossTransition(
             cinemaMainCtx, offPrevCanvas, offComposedCanvas, W, H, cinemaTrInfo.tr,
@@ -1210,7 +1228,7 @@
           });
           renderCanvasSceneToComposed(offComposedCtx, {
             scene, index, lt, duration, progress, timeSec: t, beat,
-            meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: false,
+            meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: false, applyGrain: false,
           });
           if (inSoloCross) {
             runCrossTransition(
@@ -1229,15 +1247,17 @@
         }
 
         drawCanvasCaptionsAndHud(cinemaMainCtx, {
-          plan: effectivePlan, scene, index, timeSec: t, lt, duration, beat,
+          plan: effectivePlan, scene, index, timeSec: t, lt, duration, beat, beatEnergy: beat,
+          beatGrid, seriesTag: resolvedSeriesTag, hudStyle: resolvedHudStyle, cinemaCfg,
           theme, styleConfig, safe, width: W, height: H, totalDuration: state.totalDuration,
         });
 
-        if (cinemaCfg.grain > 0 || cinemaCfg.vignette > 0) {
+        if (!inCinemaCross && (cinemaCfg.grain > 0 || cinemaCfg.vignette > 0)) {
           applyFilmGrainAndVignette(cinemaMainCtx, W, H, t, {
             grain: cinemaCfg.grain,
             vignette: cinemaCfg.vignette,
             warm: cinemaCfg.warm,
+            isLight: cinemaCfg.isLight,
           });
         }
         return { ok: true, time: t, sceneId: scene.id, sceneIndex: index };
@@ -1247,7 +1267,7 @@
       cinemaMainCanvas.style.display = 'none';
       sceneLayer.style.display = 'block';
       transitionLayer.style.display = 'block';
-      stageEl.style.background = cinemaCfg ? cinemaCfg.world.bg : theme.bg;
+      stageEl.style.background = cinemaCfg ? (cinemaCfg.bg || cinemaCfg.world.bg) : theme.bg;
       stageEl.style.fontFamily = styleConfig.spec.fontDisplay;
 
       if (cinemaCfg) {
@@ -1270,7 +1290,7 @@
       const sceneCtx = buildCustomSceneContext({
         scene, lt, duration, progress, timeSec: t, width: W, height: H,
         aspect: state.overrideAspect || meta.aspect || (safe.isPortrait ? '9:16' : safe.isSquare ? '1:1' : '16:9'),
-        theme, beat, beatEnergy: beat, beatGrid, meta, cinema: cinemaCfg,
+        theme, beat, beatEnergy: beat, beatGrid, meta, cinema: cinemaCfg, sim: PHYSICS_KIT,
         assets: state.assets, isPortrait: safe.isPortrait, styleConfig, safe,
         bpm: state.bpm, pace: meta.pace,
       });
@@ -1279,6 +1299,7 @@
       const inDomCross = index > 0 && cinemaTrInfo.isCrossKind && cinemaTrInfo.durationSec > 0 && lt < cinemaTrInfo.durationSec;
       if (inDomCross) {
         const prevSc = scenes[index - 1];
+        const prevCinemaCfg = resolveSceneCinema(meta, prevSc);
         const { start: prevStart, duration: prevDur } = getSceneTiming(prevSc);
         const prevLt = Math.max(0, prevDur - 1e-3);
         const prevT = clamp(prevStart + prevLt, 0, state.totalDuration);
@@ -1294,7 +1315,7 @@
           prevSceneLayer.innerHTML = renderScene(buildCustomSceneContext({
             scene: prevSc, lt: prevLt, duration: prevDur, progress: clamp(prevLt / prevDur, 0, 1),
             timeSec: prevT, width: W, height: H, aspect: sceneCtx.aspect,
-            theme, beat: prevBeat, beatEnergy: prevBeat, beatGrid, meta, cinema: cinemaCfg,
+            theme, beat: prevBeat, beatEnergy: prevBeat, beatGrid, meta, cinema: prevCinemaCfg, sim: PHYSICS_KIT,
             assets: state.assets, isPortrait: safe.isPortrait, styleConfig, safe,
             bpm: state.bpm, pace: meta.pace,
           }));
@@ -1331,7 +1352,8 @@
         cinemaPostCtx.setTransform(1, 0, 0, 1, 0, 0);
         cinemaPostCtx.clearRect(0, 0, W, H);
         drawCanvasCaptionsAndHud(cinemaPostCtx, {
-          plan: effectivePlan, scene, index, timeSec: t, lt, duration, beat,
+          plan: effectivePlan, scene, index, timeSec: t, lt, duration, beat, beatEnergy: beat,
+          beatGrid, seriesTag: resolvedSeriesTag, hudStyle: resolvedHudStyle, cinemaCfg,
           theme, styleConfig, safe, width: W, height: H, totalDuration: state.totalDuration,
         });
         if (cinemaCfg.vignette > 0) {
@@ -1339,6 +1361,7 @@
             grain: 0,
             vignette: cinemaCfg.vignette,
             warm: cinemaCfg.warm,
+            isLight: cinemaCfg.isLight,
           });
         }
 
@@ -1361,14 +1384,19 @@
       else drawFxCanvas(t, active, beat, theme, safe, styleConfig);
 
       const hasTimedSubtitles = Array.isArray(scene.subtitles) && scene.subtitles.length > 0;
-      if (meta.showCaptions !== false && hasTimedSubtitles) {
-        captionLayer.innerHTML = '';
+      const useMonitorHud = resolvedHudStyle === 'cinema-monitor' && typeof cinemaLookMod.drawCinemaMonitorHud === 'function';
+      if ((meta.showCaptions !== false && hasTimedSubtitles) || useMonitorHud) {
         cinemaPostCanvas.style.display = 'block';
         cinemaPostCtx.setTransform(1, 0, 0, 1, 0, 0);
         cinemaPostCtx.clearRect(0, 0, W, H);
-        drawCinemaSubtitles(cinemaPostCtx, lt, scene.subtitles, meta.captionStyle || 'cinema-serif', { width: W, height: H });
       } else {
         cinemaPostCanvas.style.display = 'none';
+      }
+
+      if (meta.showCaptions !== false && hasTimedSubtitles) {
+        captionLayer.innerHTML = '';
+        drawCinemaSubtitles(cinemaPostCtx, lt, scene.subtitles, meta.captionStyle || 'cinema-serif', { width: W, height: H, isLight: Boolean(theme.isLight) });
+      } else {
         const rawText = String(scene.caption || '').trim();
         const tokens = meta.showCaptions === false || !rawText ? [] : /[\u3400-\u9FFF\uF900-\uFAFF]/.test(rawText)
           ? (rawText.match(/[A-Za-z0-9_/+%#.-]+|[\u3400-\u9FFF\uF900-\uFAFF]{1,3}[，。！？、：；,.!?]?|[，。！？、：；,.!?]+|[^\s]/g) || [rawText])
@@ -1392,7 +1420,15 @@
       const tags = meta.chapterTag
         ? chapterTagHtml({ scene, index, sceneCount, safe, theme, spec: styleConfig.spec, u })
         : '';
-      if (meta.showProgress === false) {
+      if (useMonitorHud) {
+        const chapterLabel = String(scene?.props?.chapterZh || scene?.props?.kicker || scene?.id || `ACT ${pad2(index + 1)}`);
+        cinemaLookMod.drawCinemaMonitorHud(cinemaPostCtx, {
+          width: W, height: H, timeSec: t, totalDuration: state.totalDuration,
+          world: null, seriesTag: resolvedSeriesTag, chapterLabel,
+          beatEnergy: beat, beatGrid, alpha: 1,
+        });
+        hudLayer.innerHTML = '';
+      } else if (meta.showProgress === false) {
         hudLayer.innerHTML = tags;
       } else {
         const [barTop, sidePad] = [px(safe.isPortrait ? 20 : 18, u), px(safe.isPortrait ? 40 : 48, u)];

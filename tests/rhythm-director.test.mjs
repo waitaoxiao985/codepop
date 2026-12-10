@@ -27,7 +27,7 @@ test('rhythm director schema validates meta.bpm, meta.pace, meta.cutOnBeat, meta
   assert.equal(BGM_DEFAULT_BPM['cyber-120'], 120);
   assert.equal(BGM_DEFAULT_BPM['lofi-88'], 88);
   assert.equal(BGM_DEFAULT_BPM['arcade-136'], 136);
-  assert.equal(BGM_DEFAULT_BPM.none, 120);
+  assert.equal(BGM_DEFAULT_BPM.none, 112.5);
   assert.equal(PACE_PROFILES.calm.snapBeats, 2);
   assert.equal(PACE_PROFILES.standard.snapBeats, 1);
   assert.equal(PACE_PROFILES.rush.snapBeats, 0.5);
@@ -210,8 +210,9 @@ test('synthesizeTrack and prepareAudioBundle honor custom meta.bpm in BGM synthe
   const diffRms = Math.sqrt(diffSq / (slow.samples.length / 8));
   assert.ok(diffRms > 0.05, `expected audible tempo difference between 90 and 150 BPM (diffRms=${diffRms})`);
 
-  // bgm: 'none' with explicit bpm returns that bpm, without bpm returns 0
-  assert.equal(synthesizeTrack({ duration: 1.0, style: 'none', sampleRate: sr }).bpm, 0);
+  // bgm: 'none' defaults to silent visual beat clock 112.5 BPM; bpm: 0 disables silent clock; explicit bpm passes through
+  assert.equal(synthesizeTrack({ duration: 1.0, style: 'none', sampleRate: sr }).bpm, 112.5);
+  assert.equal(synthesizeTrack({ duration: 1.0, style: 'none', bpm: 0, sampleRate: sr }).bpm, 0);
   assert.equal(synthesizeTrack({ duration: 1.0, style: 'none', bpm: 108, sampleRate: sr }).bpm, 108);
 
   const plan = normalizeStoryboard({

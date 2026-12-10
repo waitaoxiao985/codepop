@@ -18,7 +18,7 @@ Direct deterministic, cinema-grade motion-graphics videos and **抖音「#Vibe�
 | **Mode B — Vibe Knowledge Film** *(抖音 #Vibe知识大赏 / Opus 5.5 知识电影 / 深度视觉科普)* | Concept explainers, math/CS/physics/history/psychology/philosophy films where physical visuals enact every line | **Native `16:9` (`1920×1080`)** *(横屏精选/B站/YT)* **OR `9:16` (`1080×2060`)** *(抖音竖屏流，自动避让顶部 12%/底部 22%/右侧 14%)* | Section **6** below + **MUST read** [`visualization-craft.md`](references/visualization-craft.md), [`vibe-film-director.md`](references/vibe-film-director.md) & [`cinema-worlds.md`](references/cinema-worlds.md) |
 
 ### 0.2 Dual Audio-Visual Flow (双声画模式 — 两者皆支持 `16:9` & `9:16`)
-1. **无旁白强卡点 MV 流 (Voiceless Beat-Locked MV Flow)**：无配音，`bgm: "ambient-drone"` 或外挂 `meta.bgmFile` + `meta.snapSubtitlesToBeat: true` 无框电影字幕（留 **26–42%** 无字幕呼吸时间）+ 拍点拟音/调内乐器 + `--sfx-only` 双成片（抖音/快手/视频号传纯拟音版开原声选官方曲库）。
+1. **无旁白纯音效卡点 MV 流 (Voiceless SFX-Only Flow — 抖音默认首选)**：无配音、**严禁默认加自制合成音乐，默认 `bgm: "none"` + `bpm: 112.5`**（导出音轨只保留干净的物理拟音与交互音效，发抖音直接套平台官方热曲享活动流量、零版权风险；引擎内置**静音视觉节拍时钟**，无音乐时仍按 `112.5 BPM` 驱动监视器频谱、`BEAT xx/yy` 与画面卡点）+ `meta.snapSubtitlesToBeat: true` 电影字幕（留 **26–42%** 无字幕呼吸时间）；如本地需合成完整版可显式传入 `meta.bgmFile` 外挂授权热曲或使用 `--no-bgm` 强制剥离任意分镜音乐。
 2. **磁性旁白解说流 (Narrated Cinema Explainer Flow)**：`edge-tts`（推荐 `zh-CN-YunxiNeural` / `zh-CN-XiaoxiaoNeural` / `en-US-AndrewNeural`）+ 引擎自动 **-10 dB 智能呼吸 Ducking**（快压慢放、停顿回弹 2–4 dB）+ **屏幕大字关键词 ≤ 8 汉字/组（同屏 ≤ 2 组）** + 精简字幕。
 
 ---
@@ -44,7 +44,7 @@ codepop from-repo [dir] \
   --style <kinetic-neon|swiss-editorial|neo-brutal|retro-crt|keynote-aurora> \
   --aspect <9:16|16:9|1:1> \
   --theme <candy-pop|cyber-neon|chalk-3b1b|studio-light|sunset-arcade> \
-  --bgm <pop-128|cyber-120|lofi-88|arcade-136|ambient-drone|none> \
+  --bgm <none|pop-128|cyber-120|lofi-88|arcade-136|ambient-drone|vibe-112>  --no-bgm \
   --lang <auto|en|zh> \
   [--out storyboard.json] [--render output/promo.mp4] [--force]
 ```
@@ -77,7 +77,7 @@ codepop bench storyboard.json --frames 30 --concurrency 1,2,4,6
 ### 3.1 Mode A Orthogonal Matrix (`theme` × `style`)
 - **`meta.theme`**: `candy-pop` | `cyber-neon` | `chalk-3b1b` | `studio-light` | `sunset-arcade`
 - **`meta.style`**: `kinetic-neon` | `swiss-editorial` | `neo-brutal` | `retro-crt` | `keynote-aurora`
-- **Overrides**: `bgPattern` (`grid|dots|aurora|scanlines|blueprint|clean`), `captionStyle` (`pill|subtitle-bar|editorial|sticker|terminal|cinema-serif|cinema-gilded|cinema-bilingual`), `hudStyle` (`pill|minimal|editorial|terminal`).
+- **Overrides**: `bgPattern` (`grid|dots|aurora|scanlines|blueprint|clean`), `captionStyle` (`pill|subtitle-bar|editorial|sticker|terminal|cinema-serif|cinema-gilded|cinema-bilingual|cinema-glass`), `hudStyle` (`pill|minimal|editorial|terminal|cinema-monitor`).
 - **Smart Pairings:** Linear/SaaS → `studio-light` + `keynote-aurora` (`lofi-88`); Deep math/arch → `chalk-3b1b` + `swiss-editorial` (`blueprint`); Benchmarks → `sunset-arcade` + `neo-brutal` (`arcade-136`); Hacker CLI → `cyber-neon` + `retro-crt` (`cyber-120`); Indie hype → `candy-pop` + `kinetic-neon` (`pop-128`).
 
 ### 3.2 Five Cinema Worlds (`meta.cinema.world`) — Mode B & Cinema `custom`
@@ -91,20 +91,24 @@ Full palettes, lighting & defaults in [`references/cinema-worlds.md`](references
 | **`vibe-editorial`** *(纸本杂志/蓝图)* | Product teardown, engineering, design, natural history | `#F4EFE6` warm paper + `#1A1D24` ink + blueprint cobalt/vermilion accent (`cinema-serif`) | `0.12` / `0.025` / `0.18` / `0.12` |
 | **`vibe-ink`** *(东方水墨宣纸)* | History, Eastern philosophy, poetry, cultural classics | `#EFE9DC` xuan paper (or `#0D1114` dark ink) + ink wash + `#C83E37` seal (`cinema-serif`) | `0.15` / `0.03` / `0.22` / `0.18` |
 
+> **跨世界反差切换（`scene.world`）& 高定外壳推荐配置：**
+> - **暗夜⇄浅底强反差**：长片（`≥ 40s`）主世界选暗夜（如 `vibe-nocturne`）时，强烈推荐在**论证举例 / 日常类比幕**显式声明 `scene.world: "vibe-fable"`（或 `"vibe-editorial"`）切出暖米白手绘反差，打破全程暗黑疲劳，并配 `dissolve` / `zoom-through` 丝滑过渡。
+> - **精密监视器壳子 + 自适应毛玻璃字幕盒**：推荐组合 `meta.hudStyle: "cinema-monitor"`（四角取景框 `┌ ┐ └ ┘`、`seriesTag / chapterLabel`、12 柱实时频谱、`WORLD`、`BEAT xx/yy`）+ `meta.captionStyle: "cinema-glass"`（暗底深蓝黑毛玻璃 + 琥珀金句内进度线，切到浅底世界自动变为暖白框 + 朱砂进度线）+ `meta.cinema.seriesTag: "VIBE 知识大赏"`。
+
 ---
 
 ## 4. Schema & All 20 Scene Types Quick Reference
 
 ### 4.1 Key `meta` & `scene` Capabilities
 - **Aspects**: `"9:16"` (`1080×2060`), `"16:9"` (`1920×1080`), `"1:1"` (`1080×1080`)
-- **Cinema**: `meta.cinema`: `true` | `{ world, halation?, grain?, vignette?, warm? }` (works in **both `16:9` and `9:16`**, WebCodecs, CDP, and Studio)
+- **Cinema**: `meta.cinema`: `true` | `{ world, halation?, grain?, vignette?, warm?, seriesTag?, monitorHud? }`, plus per-scene **`scene.world`** override (works in **both `16:9` and `9:16`**, WebCodecs, CDP, and Studio)
 - **Audio & Rhythm**:
-  - `meta.bgm`: `"pop-128"|"cyber-120"|"lofi-88"|"arcade-136"|"ambient-drone"|"none"`
+  - `meta.bgm`: **全局默认 `"none"`（纯音效 + 静音视觉节拍时钟 `bpm: 112.5`，严禁默认加自制合成音乐）**；如需本地试听可外挂 `meta.bgmFile` 真实曲目或显式选 `"vibe-112"|"ambient-drone"|"pop-128"|"cyber-120"|"lofi-88"|"arcade-136"`；CLI 支持 `--no-bgm` 强制剥离任意分镜音乐只留音效。
   - `meta.bgmFile` (safe relative `.mp3/.m4a/.wav/.ogg/.flac`), `meta.bgmOffset`, `meta.bgmGain` (recommend `0.62` for loud masters)
   - `meta.bpm` (`20..300`), `meta.beatOffset`, `meta.pace` (`"calm"|"standard"|"rush"`), `meta.cutOnBeat`, `scene.beats`
   - **`meta.musicKey`** (default `"F"`, supports `"C".."B"`, `"Am","Dm","Em","Fm","Gm"`) for in-key `bell` / `pluck` / `soft-piano` notes
   - **`meta.snapSubtitlesToBeat`** (`boolean`) snaps `scene.subtitles` start times to the half-beat grid
-  - **`scene.sfx`**: `"chime"|"swell"|"tick"|"bell"|"pluck"|"soft-piano"|"hush"|"page"|"gear"|"drop"|"sub-drop"` + `"pop"|"boing"|"whoosh"|"click"|"sparkle"|"ding"|"glitch"|"alarm"`. Event object supports `{ time?, atBeat?, atBar?, type, gain?, note?, key?, rotate?: true, durationSec? }`.
+  - **`scene.sfx`** (23 types): `"shatter"|"rewind"|"clatter"|"spark"|"page"|"gear"|"drop"|"sub-drop"|"chime"|"swell"|"tick"|"bell"|"pluck"|"soft-piano"|"hush"` + `"pop"|"boing"|"whoosh"|"click"|"sparkle"|"ding"|"glitch"|"alarm"`. Event object supports `{ time?, atBeat?, atBar?, type, gain?, note?, key?, rotate?: true, durationSec? }`.
   - **`scene.hush`**: `{ timeSec, durationSec }` (or array) carves a 2–3s digital silence slot out of BGM for theorem/climax drops.
 - **15 Transitions (`scene.transition` + `scene.transitionOptions`)**:
   - **True cross-scene cinema transitions**: **`"dissolve"`** (0.5–0.7s crossfade + subtle breath scale) and **`"zoom-through"`** (outgoing zoom-out fade + incoming center emergence), configurable via `scene.transitionOptions: { durationSec?, direction?, blurPx?, scale? }`.
@@ -134,8 +138,9 @@ Full palettes, lighting & defaults in [`references/cinema-worlds.md`](references
 20. **`custom`** — Tri-modal DIY escape hatch (**WebGL GLSL** + **Canvas 2D `drawUnder` & `draw`** + optional **DOM `render()`**):
     `{ module?: "./scenes/hero.mjs", html?: string, fragmentShader?: string, fullBleed?: boolean, hideBg?: boolean, hideFx?: boolean, uniforms?: Record<string, number|number[]> }`
     - **Stay DOM-free** (omit `render()`/`props.html`) to unlock **100–145+ fps WebCodecs Canvas**.
-    - **Injected `ctx`**: `lt`, `timeSec`, `duration`, `width`, `height`, `fps`, `props`, **`meta`**, **`beatEnergy`** (`0..1`), **`beatGrid`** (`bar/beat/half/e8/snap/phase`), `cinema`, `kit`, and **`look`**.
-    - **`ctx.look` Toolkit**: `worlds`, `getWorld`, `parseCinemaMarkup`, `applyHalation`, `applyFilmGrainAndVignette`, `drawStarfield`, `drawComet`, `drawLightShafts`, `drawBokeh`, `drawCinemaSubtitles`, `drawYearOdometerHud`, `drawChapterTagCinema`, `drawTitleCard`, plus **Room & Physical Craft APIs**: **`createRoomPlate`**, **`drawRoomPlate`**, **`drawBrassRing`**, **`drawHotCurve`**, **`drawLoupe`**, **`drawCutaway`**, **`drawSilhouetteFigure`**, **`drawPaperTexture`**, **`createLogCamera`**.
+    - **Injected `ctx`**: `lt`, `timeSec`, `duration`, `width`, `height`, `fps`, `props`, **`meta`**, **`beatEnergy`** (`0..1`), **`beatGrid`** (`bar/beat/half/e8/snap/phase`), `cinema`, `kit`, **`look`**, and **`sim`** (`physics-kit.mjs`).
+    - **`ctx.look` Toolkit**: `worlds`, `getWorld`, `resolveSceneCinemaConfig`, `parseCinemaMarkup`, `applyHalation`, `applyFilmGrainAndVignette`, `drawStarfield`, `drawComet`, `drawLightShafts`, `drawBokeh`, `drawCinemaSubtitles`, `drawCinemaMonitorHud`, `drawYearOdometerHud`, `drawChapterTagCinema`, `drawTitleCard`, plus **Room & Physical Craft APIs**: **`createRoomPlate`**, **`drawRoomPlate`**, **`drawBrassRing`**, **`drawHotCurve`**, **`drawLoupe`**, **`drawCutaway`**, **`drawSilhouetteFigure`**, **`drawPaperTexture`**, **`createLogCamera`**.
+    - **`ctx.sim` Physics & Science Theater Toolkit (`physics-kit.mjs`)**: 固定步长 `dt=1/60` 预计算、乱序时间戳 100% 确定性一致，覆盖 7 组高频科学演出原语：`createShatterGlass`/`drawShatterGlass`（落杯破碎与倒带失败）、`createParticleBox`/`drawParticleBox`（分子弹性碰撞扩散腔 + `W` 微观态计数）、`drawSwirlDiffusion`（咖啡牛奶阿基米德涡流扩散）、`createBlockTower`/`drawBlockTower`（刚体积木塔倒塌 + 比例胶囊）、`drawHelixStream`（3D 旋转 DNA 负熵流）、`drawFormulaHero`/`drawOdometerCounter`/`drawGaussianScan`（超大公式爆发 / 滚轮计数 / 高斯扫描）、`drawCosmosTimeline`（宇宙/历史时间轴 + 三概念卡片）。详表见 [`references/cinema-worlds.md`](references/cinema-worlds.md)。
     - **Determinism Rule**: Pure functions of `ctx.lt`/`ctx.timeSec`/`ctx.beatEnergy` only — NEVER `Date.now()`, `Math.random()`, `requestAnimationFrame`, or CSS `@keyframes`.
 
 ---
@@ -161,8 +166,8 @@ Full palettes, lighting & defaults in [`references/cinema-worlds.md`](references
 2. **六种画法 + 遮字幕三问：** 每句归入「亲自试 / 照着句子画 / 当场做一遍 / 并排比 / 统一坐标图 / 只上字」（加回场、合体）；任一帧遮住字幕都能答出*这是什么 / 在干什么 / 明白了什么*。
 3. **前 3 秒黄金钩子六铁律：** Frame 0 单一巨大 Money Shot（≥1/3 屏）+ `0.5s` 首句可读 + `0–3s` 可见因果变化 + 音画同义 + `8.6s` 核心概念大字 + 反常识/先猜后讲零废话开场。
 4. **五分之一不画 + 26–42% 无字幕呼吸感：** 提问、命名、刚演完的结论、引文不硬配新图（约 1/5 句）；全片留 26–42% 无字幕纯视觉呼吸，同时主画面静止绝不超过 3 秒。
-5. **房间化打光空间 & 实体分层：** 用 `createRoomPlate`+`drawRoomPlate` 建视差打光空间、用真实材质（黄铜/炽铁/纸纹/剖面/放大镜/剪影）反黑底飘线；实体画 `drawUnder`，发光画 `draw`，强调色严控 0.1–3.4%（防 `FLOOD` >6%）。
-6. **颜色即词汇 & 一母题一尺子：** 锁死 5 套电影世界之一及 3 行颜色语义全片不破例；一个母题世界+一把常驻尺子贯穿全片，结尾回到第 0 帧只改一处。
+5. **物理小剧场优于静态摆件 + 房间化打光 & 高对比语义三色：** 优先用 **`ctx.sim`（`physics-kit.mjs`）** 演真物理过程（碎裂倒带失败、分子碰撞扩散、涡流、积木倒塌、3D 螺旋负熵流）取代静态图标摆件；用 `createRoomPlate`+`drawRoomPlate` 建视差打光空间、实体画 `drawUnder`、发光画 `draw`；锁定**高对比语义三色（冰蓝 `#64E3F6` 秩序/基准 · 琥珀金 `#F8C967` 核心定律/能量 · 珊瑚红 `#FC593F`/`#E84B75` 混乱/废热/警示）**，严控暗底强调色 0.1–3.4%（防 `FLOOD` >6%）。
+6. **跨世界反差切换 & 一母题一尺子：** 确立主世界后，长片（`≥ 40s`）推荐在日常举例/论证幕用 **`scene.world: "vibe-fable"`**（或 `vibe-editorial`）切出暖米白反差打破暗黑疲劳；搭配 `hudStyle: "cinema-monitor"` + `captionStyle: "cinema-glass"` 实现深浅底自动适配；一个母题世界+一把常驻尺子贯穿全片，结尾回到第 0 帧只改一处。
 7. **事实表与零单帧跳变：** 所有数字/年份/引文核对一手出处，`示意`明确标注，零水印；所有显隐用 `0.3–1.2s` 包络（严禁 `if (lt < X)` 制造 `SINGLE_FRAME_POPS`），大幅推拉用 `createLogCamera`。
 8. **四道关口 + 三道打磨 + 至少两轮看图返工：** 选题与形象关 → 分镜过三问关 → 17–30s 样片+接触表/转场条带关 → 全片 Look/Motion/Sound 打磨与自动化终检关。
 
@@ -173,9 +178,11 @@ Full palettes, lighting & defaults in [`references/cinema-worlds.md`](references
     "title": "运气的形状",
     "aspect": "9:16",
     "fps": 30,
-    "cinema": { "world": "vibe-gilded", "halation": 0.42, "grain": 0.04, "vignette": 0.62, "warm": 0.35 },
-    "bgm": "ambient-drone",
-    "musicKey": "F",
+    "cinema": { "world": "vibe-nocturne", "seriesTag": "VIBE 知识大赏", "halation": 0.55, "grain": 0.045, "vignette": 0.52, "warm": 0.15 },
+    "hudStyle": "cinema-monitor",
+    "captionStyle": "cinema-glass",
+    "bgm": "none",
+    "musicKey": "Fm",
     "snapSubtitlesToBeat": true
   },
   "scenes": [

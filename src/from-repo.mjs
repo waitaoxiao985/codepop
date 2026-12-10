@@ -10,11 +10,11 @@ export const TEMPLATE_NAMES = Object.freeze([
 ]);
 
 const TEMPLATE_CONFIGS = Object.freeze({
-  'launch-reel': { style: 'keynote-aurora', theme: 'studio-light', bgm: 'pop-128', layouts: ['center', 'split-left', 'split-right', 'editorial', 'center', 'split-left', 'center'] },
-  'deep-dive': { style: 'swiss-editorial', theme: 'chalk-3b1b', bgm: 'lofi-88', bgPattern: 'blueprint', layouts: ['editorial', 'split-left', 'center', 'editorial', 'split-right', 'center', 'split-left', 'center'] },
-  'release-notes': { style: 'kinetic-neon', theme: 'candy-pop', bgm: 'pop-128', layouts: ['center', 'split-left', 'editorial', 'split-right', 'center', 'split-left', 'center'] },
-  'benchmark-battle': { style: 'neo-brutal', theme: 'sunset-arcade', bgm: 'arcade-136', layouts: ['center', 'editorial', 'center', 'split-left', 'split-right', 'editorial', 'center'] },
-  'quick-tip': { style: 'retro-crt', theme: 'cyber-neon', bgm: 'cyber-120', layouts: ['center', 'split-left', 'split-right', 'center'] },
+  'launch-reel': { style: 'keynote-aurora', theme: 'studio-light', bgm: 'none', layouts: ['center', 'split-left', 'split-right', 'editorial', 'center', 'split-left', 'center'] },
+  'deep-dive': { style: 'swiss-editorial', theme: 'chalk-3b1b', bgm: 'none', bgPattern: 'blueprint', layouts: ['editorial', 'split-left', 'center', 'editorial', 'split-right', 'center', 'split-left', 'center'] },
+  'release-notes': { style: 'kinetic-neon', theme: 'candy-pop', bgm: 'none', layouts: ['center', 'split-left', 'editorial', 'split-right', 'center', 'split-left', 'center'] },
+  'benchmark-battle': { style: 'neo-brutal', theme: 'sunset-arcade', bgm: 'none', layouts: ['center', 'editorial', 'center', 'split-left', 'split-right', 'editorial', 'center'] },
+  'quick-tip': { style: 'retro-crt', theme: 'cyber-neon', bgm: 'none', layouts: ['center', 'split-left', 'split-right', 'center'] },
 });
 
 const IGNORED_DIRS = new Set([

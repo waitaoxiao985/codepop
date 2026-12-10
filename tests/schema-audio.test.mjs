@@ -18,6 +18,7 @@ import {
   VALID_TEMPLATES,
   DEFAULT_STYLE_BY_THEME,
   VALID_BGMS,
+  VALID_BGM_STYLES,
   VALID_SFX_TYPES,
   validateStoryboard,
   normalizeStoryboard,
@@ -108,14 +109,15 @@ test('schema constants match v1.1 presets, 19 scenes, 10 transitions, styles, la
   assert.deepEqual([...VALID_THEMES], ['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade']);
   assert.deepEqual([...VALID_STYLES], ['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora']);
   assert.deepEqual([...VALID_BG_PATTERNS], ['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);
-  assert.deepEqual([...VALID_CAPTION_STYLES], ['pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal', 'cinema-serif', 'cinema-gilded', 'cinema-bilingual']);
-  assert.deepEqual([...VALID_HUD_STYLES], ['pill', 'minimal', 'editorial', 'terminal']);
+  assert.deepEqual([...VALID_CAPTION_STYLES], ['pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal', 'cinema-serif', 'cinema-gilded', 'cinema-bilingual', 'cinema-glass']);
+  assert.deepEqual([...VALID_HUD_STYLES], ['pill', 'minimal', 'editorial', 'terminal', 'cinema-monitor']);
   assert.deepEqual([...VALID_SCENE_LAYOUTS], ['center', 'split-left', 'split-right', 'editorial']);
   assert.deepEqual([...VALID_TEMPLATES], ['auto', 'launch-reel', 'deep-dive', 'release-notes', 'benchmark-battle', 'quick-tip']);
   for (const theme of VALID_THEMES) {
     assert.ok(VALID_STYLES.includes(DEFAULT_STYLE_BY_THEME[theme]), `missing default style for ${theme}`);
   }
-  assert.deepEqual([...VALID_BGMS], ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'ambient-drone', 'none']);
+  assert.deepEqual([...VALID_BGMS], ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'ambient-drone', 'vibe-112', 'none']);
+  assert.deepEqual([...VALID_BGM_STYLES], [...VALID_BGMS]);
   assert.deepEqual([...VALID_BGMS], [...BGM_STYLES]);
   assert.deepEqual([...VALID_SFX_TYPES], [...SFX_TYPES]);
   assert.equal(VALID_TRANSITIONS.length, 15);
@@ -458,16 +460,17 @@ test('writeWav and readWav perform accurate 16-bit PCM roundtrip (stereo and mon
   }
 });
 
-test('synthesizeTrack renders all 5 BGM styles (including arcade-136) with DC-clean stereo and 30Hz beatEnergy', () => {
+test('synthesizeTrack renders all BGM styles (including arcade-136 and vibe-112) with DC-clean stereo and 30Hz beatEnergy', () => {
   const expectedBpm = {
     'pop-128': 128,
     'cyber-120': 120,
     'lofi-88': 88,
     'arcade-136': 136,
     'ambient-drone': 60,
-    none: 0,
+    'vibe-112': 112.5,
+    none: 112.5,
   };
-  const duration = 4.0;
+  const duration = 6.0;
   const sr = 22050;
 
   for (const style of BGM_STYLES) {
@@ -510,8 +513,11 @@ test('synthesizeTrack renders all 5 BGM styles (including arcade-136) with DC-cl
 
     const rms = rmsOf(res.samples);
     if (style === 'none') {
-      assert.equal(rms, 0);
-      assert.equal(maxE, 0);
+      // Pure SFX-only mode: digital silence before cut, crisp auto-cut foley around t=2.0, silent 112.5 BPM visual clock active
+      const preCutRms = rmsOf(res.samples, 0, Math.floor(1.5 * sr));
+      assert.equal(preCutRms, 0, 'none mode must have zero synthetic music outside SFX/cuts');
+      assert.ok(rms > 0.005, 'none mode should still emit crisp cut transition foley');
+      assert.ok(maxE > 0.5 && maxE - minE > 0.15, 'none mode should drive silent visual beatEnergy clock');
     } else {
       assert.ok(rms > 0.05, `${style} RMS too quiet: ${rms}`);
       assert.ok(maxE > 0.5 && maxE - minE > 0.15, `${style} beatEnergy lacks rhythmic dynamics (${minE}..${maxE})`);
@@ -519,7 +525,7 @@ test('synthesizeTrack renders all 5 BGM styles (including arcade-136) with DC-cl
   }
 });
 
-test('all 19 SFX types (18 audible + hush silence control) behave deterministically when BGM style is none', () => {
+test('all 23 SFX types (22 audible + hush silence control) behave deterministically when BGM style is none', () => {
   const sr = 22050;
   const duration = 1.2;
   const signatures = new Map();
@@ -556,7 +562,7 @@ test('all 19 SFX types (18 audible + hush silence control) behave deterministica
     assert.ok(Number.isFinite(zcr));
   }
 
-  assert.equal(signatures.size, 19);
+  assert.equal(signatures.size, 23);
   const directEnergy = computeBeatEnergy(signatures.get('sub-drop'), duration, sr, 2, 30);
   assert.equal(directEnergy.length, Math.ceil(duration * 30));
   assert.ok(Math.max(...directEnergy) > 0.5);

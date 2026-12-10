@@ -395,7 +395,7 @@ export async function verifyDeterminism(scriptPathOrOpts, maybeOpts = {}) {
   const {
     storyboardPath, rawStoryboard, plan: prebuiltPlan = null,
     beatEnergy: prebuiltBeatEnergy = null, bpm: prebuiltBpm = null,
-    baseDir, aspect, fps, theme, style, bgm,
+    baseDir, aspect, fps, theme, style, bgm, noBgm = false,
     enableVo = false, engine = 'auto', browserGpu = 'auto',
     sampleCount = 8, seedA = 0xC0DE0001, seedB = 0xC0DE0002,
     onProgress, silent = false, throwOnMismatch = true,
@@ -418,8 +418,8 @@ export async function verifyDeterminism(scriptPathOrOpts, maybeOpts = {}) {
     if (!finalPlan) {
       const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
       const plan = rawStoryboard
-        ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm })
-        : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm });
+        ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm, noBgm })
+        : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm, noBgm });
       tempDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-det-'));
       const audioBundle = await prepareAudioBundle(plan, { outDir: tempDir, enableVo, reflowTimeline, exportSfxOnly: false });
       finalPlan = audioBundle?.plan || plan;
@@ -780,7 +780,7 @@ async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, tota
 }
 
 export async function renderVideo({
-  storyboardPath, rawStoryboard, baseDir, outPath, aspect, fps, theme, style, bgm,
+  storyboardPath, rawStoryboard, baseDir, outPath, aspect, fps, theme, style, bgm, noBgm = false,
   enableVo = true, concurrency = 'auto', format = 'jpeg', quality = 90,
   gifPath = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
   srtPath = null, stills = [], sheet = null, motion = null, sfxOnlyOut = null,
@@ -790,8 +790,8 @@ export async function renderVideo({
   if (!rawStoryboard && !storyboardPath) throw new Error('renderVideo requires either storyboardPath or rawStoryboard');
   const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
   const plan = rawStoryboard
-    ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm })
-    : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm });
+    ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm, noBgm })
+    : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm, noBgm });
 
   const isSheetMode = sheet !== null && sheet !== undefined && sheet !== false;
   const isMotionMode = !isSheetMode && motion !== null && motion !== undefined && motion !== false;

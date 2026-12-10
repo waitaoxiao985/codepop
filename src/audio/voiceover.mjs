@@ -241,7 +241,7 @@ export function collectSfxEvents(plan) {
       sceneEvents.push({ time: sceneStart + offset, type, gain: defaultSfxGain(type) });
     });
 
-    if (!hasTimedObject && sc.autoSfx !== false && (bgmStyle !== 'none' || rawList.length > 0)) {
+    if (!hasTimedObject && sc.autoSfx !== false) {
       addAutoSceneSfx(sceneEvents, sc, sceneStart, sceneDur);
     }
     events.push(...sceneEvents);
@@ -623,7 +623,8 @@ export async function prepareAudioBundle(plan, { outDir, enableVo = true, reflow
       finalSamples = mixVoiceoversWithDucking(baseSamples, updatedPlan.scenes, clipsBySceneId, sampleRate);
     }
     if (!bgmFileRel && bgmStyle === 'none') {
-      beatEnergy = computeBeatEnergy(finalSamples, updatedPlan.totalDuration, sampleRate, 2, 30);
+      const voEnergy = computeBeatEnergy(finalSamples, updatedPlan.totalDuration, sampleRate, 2, 30);
+      beatEnergy = voEnergy.map((v, idx) => Math.max(v, beatEnergy[idx] || 0));
     }
   }
 

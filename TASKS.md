@@ -5,6 +5,8 @@
 - [ ] 新增多流派示例分镜并同步文档
 
 ## done
+- [x] 全局默认纯音效（无自制合成音乐）：`schema`/`from-repo`/`init`/`SKILL`/`vibe-paper-fold.json` 全线默认 `bgm: "none"`；修复 `bgm: "none"` 自动转场/交互拟音；新增 4 种物理拟音（`shatter`/`rewind`/`clatter`/`spark`，共 23 种）；新增 `112.5 BPM` 静音视觉节拍时钟与 CLI `--no-bgm` 一键剥离音乐开关
+- [x] 电影级物理演出与跨世界引擎升级（4 大积木 + Skill + 全量 QA）：新增 `src/web/physics-kit.mjs` 7 组确定性原语并注入 `ctx.sim`、`scene.world` 单场景跨世界切换（`vibe-fable` 暖米白浅底）、`cinema-monitor` 监视器 HUD、`cinema-glass` 深浅自适应字幕盒、`vibe-112` 112.5 BPM BGM；同步 `skills/codepop/` 3 份导演手册，全量单测 `69/69`、`validate:examples` `8/8`、零 npm 依赖
 - [x] 发布 `v1.6.0`（`b3e865e` + tag `v1.6.0`，已推送至 `origin/main`；发版脚本内 `npm test` 65/65 通过）
 - [x] v1.6 提交与发版准备：用户审片通过后提交功能改动（`ab0e340`）；同步中英 README 至 v1.6、CHANGELOG 写入 1.6.0 条目、`validate:examples` 纳入 `vibe-paper-fold.json --strict`（8/8）、更新 CONTEXT 状态
 - [x] v1.6 电影级融合升级全栈落地：5 套电影世界（`vibe-nocturne`/`vibe-gilded`/`vibe-fable`/`vibe-editorial`/`vibe-ink`）、房间化 `plate` 与物理材质套件、`createLogCamera` 对数缩放相机、15 种转场（新增真跨镜 `dissolve`/`zoom-through`）及 CDP/WebCodecs/Studio 同步

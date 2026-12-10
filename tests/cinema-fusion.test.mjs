@@ -19,14 +19,34 @@ import {
   CINEMA_WORLD_DEFAULTS as LOOK_CINEMA_DEFAULTS,
   CINEMA_LOOK,
   resolveCinemaConfig,
+  resolveSceneCinemaConfig,
   createLogCamera,
   drawCinemaSubtitles,
+  drawCinemaMonitorHud,
 } from '../src/web/cinema-look.mjs';
+import {
+  PHYSICS_KIT,
+  binomialBigInt,
+  formatBigNumber,
+  createShatterGlass,
+  drawShatterGlass,
+  createParticleBox,
+  drawParticleBox,
+  drawSwirlDiffusion,
+  createBlockTower,
+  drawBlockTower,
+  drawHelixStream,
+  drawFormulaHero,
+  drawOdometerCounter,
+  drawGaussianScan,
+  drawCosmosTimeline,
+} from '../src/web/physics-kit.mjs';
 import { createBeatGrid, BGM_DEFAULT_BPM } from '../src/web/rhythm.mjs';
 import {
   SFX_TYPES,
   resolveNoteFreq,
   applyHushEnvelope,
+  renderVibe112,
   synthesizeTrack,
 } from '../src/audio/synth.mjs';
 import {
@@ -34,7 +54,7 @@ import {
   collectHushWindows,
   mixVoiceoversWithDucking,
 } from '../src/audio/voiceover.mjs';
-import { compositeCrossTransition } from '../src/web/canvas-scenes.mjs';
+import { compositeCrossTransition, drawCanvasCaptionsAndHud } from '../src/web/canvas-scenes.mjs';
 import {
   analyzeFloodFrames,
   analyzeHookQuality,
@@ -698,4 +718,473 @@ test('verifyDeterminism (--det) passes end-to-end with byte-identical shuffled r
   assert.equal(report.matched, report.total);
   assert.equal(report.diffs.length, 0);
   assert.ok(report.total >= 4);
+});
+
+function createRecordingCanvasContext(width = 1920, height = 1080) {
+  const ops = [];
+  const stateStack = [];
+  const state = {
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    filter: 'none',
+    fillStyle: '#000',
+    strokeStyle: '#000',
+    font: '24px sans-serif',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    shadowColor: 'transparent',
+    shadowBlur: 0,
+    shadowOffsetX: 0,
+    shadowOffsetY: 0,
+    lineDash: [],
+  };
+  const roundNum = (v) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(4)) : v);
+  const snapStyle = (v) => (v && typeof v === 'object' && v._grad ? { kind: v._grad, stops: v.stops } : v);
+  return {
+    canvas: { width, height },
+    ops,
+    get globalAlpha() { return state.globalAlpha; },
+    set globalAlpha(v) { state.globalAlpha = v; },
+    get globalCompositeOperation() { return state.globalCompositeOperation; },
+    set globalCompositeOperation(v) { state.globalCompositeOperation = v; },
+    get filter() { return state.filter; },
+    set filter(v) { state.filter = v; },
+    get fillStyle() { return state.fillStyle; },
+    set fillStyle(v) { state.fillStyle = v; },
+    get strokeStyle() { return state.strokeStyle; },
+    set strokeStyle(v) { state.strokeStyle = v; },
+    get font() { return state.font; },
+    set font(v) { state.font = v; },
+    get textAlign() { return state.textAlign; },
+    set textAlign(v) { state.textAlign = v; },
+    get textBaseline() { return state.textBaseline; },
+    set textBaseline(v) { state.textBaseline = v; },
+    get lineWidth() { return state.lineWidth; },
+    set lineWidth(v) { state.lineWidth = v; },
+    get lineCap() { return state.lineCap; },
+    set lineCap(v) { state.lineCap = v; },
+    get lineJoin() { return state.lineJoin; },
+    set lineJoin(v) { state.lineJoin = v; },
+    get shadowColor() { return state.shadowColor; },
+    set shadowColor(v) { state.shadowColor = v; },
+    get shadowBlur() { return state.shadowBlur; },
+    set shadowBlur(v) { state.shadowBlur = v; },
+    get shadowOffsetX() { return state.shadowOffsetX; },
+    set shadowOffsetX(v) { state.shadowOffsetX = v; },
+    get shadowOffsetY() { return state.shadowOffsetY; },
+    set shadowOffsetY(v) { state.shadowOffsetY = v; },
+    save() { stateStack.push({ ...state, lineDash: [...state.lineDash] }); },
+    restore() { Object.assign(state, stateStack.pop() || {}); },
+    setTransform() {},
+    translate(x, y) { ops.push({ op: 'translate', x: roundNum(x), y: roundNum(y) }); },
+    scale(sx, sy) { ops.push({ op: 'scale', sx: roundNum(sx), sy: roundNum(sy ?? sx) }); },
+    rotate(a) { ops.push({ op: 'rotate', a: roundNum(a) }); },
+    setLineDash(arr) { state.lineDash = Array.isArray(arr) ? arr.map(roundNum) : []; },
+    getLineDash() { return state.lineDash; },
+    beginPath() { ops.push({ op: 'beginPath' }); },
+    closePath() { ops.push({ op: 'closePath' }); },
+    clip() { ops.push({ op: 'clip' }); },
+    rect(x, y, w, h) { ops.push({ op: 'rect', x: roundNum(x), y: roundNum(y), w: roundNum(w), h: roundNum(h) }); },
+    roundRect(x, y, w, h, r) { ops.push({ op: 'roundRect', x: roundNum(x), y: roundNum(y), w: roundNum(w), h: roundNum(h), r: roundNum(r) }); },
+    moveTo(x, y) { ops.push({ op: 'moveTo', x: roundNum(x), y: roundNum(y) }); },
+    lineTo(x, y) { ops.push({ op: 'lineTo', x: roundNum(x), y: roundNum(y) }); },
+    arcTo(x1, y1, x2, y2, r) { ops.push({ op: 'arcTo', x1: roundNum(x1), y1: roundNum(y1), x2: roundNum(x2), y2: roundNum(y2), r: roundNum(r) }); },
+    arc(x, y, r, s, e) { ops.push({ op: 'arc', x: roundNum(x), y: roundNum(y), r: roundNum(r), s: roundNum(s), e: roundNum(e) }); },
+    ellipse(x, y, rx, ry, rot, s, e) { ops.push({ op: 'ellipse', x: roundNum(x), y: roundNum(y), rx: roundNum(rx), ry: roundNum(ry), rot: roundNum(rot), s: roundNum(s), e: roundNum(e) }); },
+    quadraticCurveTo(cpx, cpy, x, y) { ops.push({ op: 'qCurve', cpx: roundNum(cpx), cpy: roundNum(cpy), x: roundNum(x), y: roundNum(y) }); },
+    bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y) { ops.push({ op: 'bCurve', cp1x: roundNum(cp1x), cp1y: roundNum(cp1y), cp2x: roundNum(cp2x), cp2y: roundNum(cp2y), x: roundNum(x), y: roundNum(y) }); },
+    fill() { ops.push({ op: 'fill', fillStyle: snapStyle(state.fillStyle), alpha: roundNum(state.globalAlpha) }); },
+    stroke() { ops.push({ op: 'stroke', strokeStyle: snapStyle(state.strokeStyle), lineWidth: roundNum(state.lineWidth), alpha: roundNum(state.globalAlpha) }); },
+    fillRect(x, y, w, h) { ops.push({ op: 'fillRect', x: roundNum(x), y: roundNum(y), w: roundNum(w), h: roundNum(h), fillStyle: snapStyle(state.fillStyle), alpha: roundNum(state.globalAlpha) }); },
+    strokeRect(x, y, w, h) { ops.push({ op: 'strokeRect', x: roundNum(x), y: roundNum(y), w: roundNum(w), h: roundNum(h), strokeStyle: snapStyle(state.strokeStyle), alpha: roundNum(state.globalAlpha) }); },
+    fillText(text, x, y) { ops.push({ op: 'fillText', text: String(text), x: roundNum(x), y: roundNum(y), fillStyle: snapStyle(state.fillStyle), alpha: roundNum(state.globalAlpha), font: state.font, align: state.textAlign }); },
+    strokeText(text, x, y) { ops.push({ op: 'strokeText', text: String(text), x: roundNum(x), y: roundNum(y) }); },
+    drawImage(img, x, y, w, h) { ops.push({ op: 'drawImage', x: roundNum(x), y: roundNum(y), w: roundNum(w), h: roundNum(h) }); },
+    measureText(str) { return { width: String(str || '').length * 14 }; },
+    createLinearGradient(x0, y0, x1, y1) {
+      const grad = { _grad: 'linear', coords: [roundNum(x0), roundNum(y0), roundNum(x1), roundNum(y1)], stops: [] };
+      grad.addColorStop = (off, col) => grad.stops.push([roundNum(off), String(col)]);
+      return grad;
+    },
+    createRadialGradient(x0, y0, r0, x1, y1, r1) {
+      const grad = { _grad: 'radial', coords: [roundNum(x0), roundNum(y0), roundNum(r0), roundNum(x1), roundNum(y1), roundNum(r1)], stops: [] };
+      grad.addColorStop = (off, col) => grad.stops.push([roundNum(off), String(col)]);
+      return grad;
+    },
+  };
+}
+
+test('physics-kit.mjs renders all 7 scientific primitives cleanly with 100% out-of-order timestamp determinism', () => {
+  assert.equal(PHYSICS_KIT.FIXED_DT, 1 / 60);
+  assert.equal(binomialBigInt(48, 24), 32247603683100n);
+  assert.equal(formatBigNumber(32247603683100n), '32,247,603,683,100');
+  assert.equal(PHYSICS_KIT.createShatterGlass, createShatterGlass);
+  assert.equal(PHYSICS_KIT.drawShatterGlass, drawShatterGlass);
+  assert.equal(PHYSICS_KIT.createParticleBox, createParticleBox);
+  assert.equal(PHYSICS_KIT.drawParticleBox, drawParticleBox);
+  assert.equal(PHYSICS_KIT.drawSwirlDiffusion, drawSwirlDiffusion);
+  assert.equal(PHYSICS_KIT.createBlockTower, createBlockTower);
+  assert.equal(PHYSICS_KIT.drawBlockTower, drawBlockTower);
+  assert.equal(PHYSICS_KIT.drawHelixStream, drawHelixStream);
+  assert.equal(PHYSICS_KIT.drawFormulaHero, drawFormulaHero);
+  assert.equal(PHYSICS_KIT.drawOdometerCounter, drawOdometerCounter);
+  assert.equal(PHYSICS_KIT.drawGaussianScan, drawGaussianScan);
+  assert.equal(PHYSICS_KIT.drawCosmosTimeline, drawCosmosTimeline);
+
+  const glassSim = createShatterGlass({ dropDuration: 1.0, rewindStart: 3.0, rewindFailAt: 4.2, duration: 6.0, seed: 7 });
+  const boxSim = createParticleBox({ count: 48, dividerOpenAt: 2.0, duration: 8.0, seed: 11 });
+  const towerSim = createBlockTower({ layers: 8, collapseAt: 1.5, duration: 6.0, seed: 19 });
+
+  // Verify real diffusion after divider opens: starts 100% left, spreads rightward after dividerOpenAt
+  assert.equal(boxSim.leftCounts[0], 48);
+  const endLeft = boxSim.leftCounts[boxSim.leftCounts.length - 1];
+  assert.ok(endLeft < 40 && endLeft > 8, `expected particles to diffuse across chamber, got leftCount=${endLeft}/48`);
+
+  const renderAllPrimitivesAt = (t, width, height, isLight) => {
+    const g = createRecordingCanvasContext(width, height);
+    const common = { width, height, isLight };
+    drawShatterGlass(g, glassSim, t, common);
+    drawParticleBox(g, boxSim, t, { ...common, perspective: true });
+    drawSwirlDiffusion(g, width * 0.5, height * 0.48, Math.min(width, height) * 0.2, t, { ...common, progress: Math.min(1, t / 5) });
+    drawBlockTower(g, towerSim, t, { ...common, ratioLabel: '1 : 32,247,603,683,100' });
+    drawHelixStream(g, width * 0.5, height * 0.48, Math.min(width, height) * 0.22, t, common);
+    drawFormulaHero(g, width * 0.5, height * 0.44, t, { ...common, formula: 'S = k_B ln W', subtitle: 'BOLTZMANN ENTROPY', note: '统计力学核心公式' });
+    drawOdometerCounter(g, width * 0.5, height * 0.55, Math.round(t * 1e7 + 123456), { ...common, scientific: t > 3 });
+    drawGaussianScan(g, width * 0.15, height * 0.35, width * 0.7, height * 0.28, t, { ...common, progress: Math.min(1, t / 4) });
+    drawCosmosTimeline(g, width * 0.12, height * 0.42, width * 0.76, t, {
+      ...common,
+      cards: [
+        { title: '低熵起点', metric: '13.8 Gyr', body: '宇宙大爆炸初期高度有序' },
+        { title: '生命负熵', metric: 'ΔS < 0', body: '局部建立秩序并排放废热' },
+        { title: '热寂终点', metric: 'S_max', body: '一切温差归零' },
+      ],
+    });
+    return g.ops;
+  };
+
+  const timestamps = [0.25, 1.35, 2.8, 3.6, 4.9];
+  const shuffled = [4.9, 1.35, 3.6, 0.25, 2.8];
+
+  for (const [width, height, isLight] of [
+    [1920, 1080, false],
+    [1080, 2060, false],
+    [1080, 2060, true],
+  ]) {
+    const forwardMap = new Map();
+    for (const t of timestamps) {
+      const ops = renderAllPrimitivesAt(t, width, height, isLight);
+      assert.ok(ops.length > 200, `expected rich draw commands for ${width}x${height} t=${t}, got ${ops.length}`);
+      // Ensure zero NaN values leaked into any command
+      const serialized = JSON.stringify(ops);
+      assert.ok(!serialized.includes('NaN'), `NaN detected in physics-kit draw ops at ${width}x${height} t=${t}`);
+      forwardMap.set(t, serialized);
+    }
+    for (const t of shuffled) {
+      const opsShuffled = JSON.stringify(renderAllPrimitivesAt(t, width, height, isLight));
+      assert.equal(opsShuffled, forwardMap.get(t), `out-of-order determinism mismatch at ${width}x${height} isLight=${isLight} t=${t}`);
+    }
+  }
+});
+
+test('scene.world single-scene cross-world switching overrides isLight/bg/halation cleanly while preserving cinema HUD metadata', () => {
+  assert.equal(CINEMA_LOOK.resolveSceneCinemaConfig, resolveSceneCinemaConfig);
+  assert.equal(CINEMA_WORLDS['vibe-fable'].isLight, true);
+  assert.equal(CINEMA_WORLDS['vibe-fable'].bg, '#F5EFE2');
+
+  const meta = {
+    aspect: '9:16',
+    hudStyle: 'cinema-monitor',
+    captionStyle: 'cinema-glass',
+    cinema: {
+      world: 'vibe-nocturne',
+      seriesTag: 'VIBE 熵增特辑',
+      monitorHud: true,
+    },
+  };
+
+  const darkDefault = resolveSceneCinemaConfig(meta, { id: 's1', type: 'custom' });
+  assert.equal(darkDefault.worldName, 'vibe-nocturne');
+  assert.equal(darkDefault.isLight, false);
+  assert.equal(darkDefault.bg, '#010104');
+  assert.equal(darkDefault.halation, 0.55);
+  assert.equal(darkDefault.seriesTag, 'VIBE 熵增特辑');
+  assert.equal(darkDefault.monitorHud, true);
+
+  // Switch scene 2 to warm-cream light world vibe-fable
+  const fableOverride = resolveSceneCinemaConfig(meta, { id: 's2', type: 'custom', world: 'vibe-fable' });
+  assert.equal(fableOverride.worldName, 'vibe-fable');
+  assert.equal(fableOverride.isLight, true);
+  assert.equal(fableOverride.bg, '#F5EFE2');
+  assert.equal(fableOverride.halation, 0.25);
+  assert.equal(fableOverride.seriesTag, 'VIBE 熵增特辑');
+  assert.equal(fableOverride.monitorHud, true);
+  assert.equal(fableOverride.captionStyle, 'cinema-glass');
+
+  // Switch scene 3 to light paper world vibe-editorial
+  const editorialOverride = resolveSceneCinemaConfig(meta, { id: 's3', type: 'custom', world: 'vibe-editorial' });
+  assert.equal(editorialOverride.worldName, 'vibe-editorial');
+  assert.equal(editorialOverride.isLight, true);
+  assert.equal(editorialOverride.bg, '#F4EFE6');
+  assert.equal(editorialOverride.halation, 0.12);
+
+  // Schema validation & normalization pass through scene.world, seriesTag & monitorHud
+  const validSb = {
+    meta: {
+      title: 'Cross World Test',
+      aspect: '9:16',
+      bgm: 'vibe-112',
+      hudStyle: 'cinema-monitor',
+      captionStyle: 'cinema-glass',
+      cinema: { world: 'vibe-nocturne', seriesTag: 'VIBE 知识大赏' },
+    },
+    scenes: [
+      { id: 'act1', type: 'hook-burst', duration: 4, props: { title: 'Dark' } },
+      { id: 'act2', type: 'hook-burst', duration: 4, world: 'vibe-fable', props: { title: 'Light' } },
+    ],
+  };
+  const vOk = validateStoryboard(validSb);
+  assert.equal(vOk.valid, true, `unexpected schema errors: ${vOk.errors.join('; ')}`);
+  const plan = normalizeStoryboard(validSb);
+  assert.equal(plan.meta.hudStyle, 'cinema-monitor');
+  assert.equal(plan.meta.captionStyle, 'cinema-glass');
+  assert.equal(plan.meta.cinema.seriesTag, 'VIBE 知识大赏');
+  assert.equal(plan.meta.cinema.monitorHud, true);
+  assert.equal(plan.scenes[0].world, undefined);
+  assert.equal(plan.scenes[1].world, 'vibe-fable');
+
+  const badWorld = validateStoryboard({
+    meta: { cinema: { world: 'vibe-nocturne' } },
+    scenes: [{ id: 'bad', type: 'hook-burst', duration: 3, world: 'vibe-invalid', props: { title: 'Bad' } }],
+  });
+  assert.equal(badWorld.valid, false);
+  assert.ok(badWorld.errors.some((e) => e.includes('world')));
+});
+
+test('cinema-monitor HUD and cinema-glass adaptive subtitles adapt to dark/light worlds and hold cx=540 center in 9:16', () => {
+  assert.equal(CINEMA_LOOK.drawCinemaMonitorHud, drawCinemaMonitorHud);
+  const grid = createBeatGrid(112.5, 0);
+
+  // 1. cinema-monitor HUD in dark (vibe-nocturne) and light (vibe-fable) on 9:16 (1080x2060)
+  const gHudDark = createRecordingCanvasContext(1080, 2060);
+  drawCinemaMonitorHud(gHudDark, {
+    width: 1080,
+    height: 2060,
+    timeSec: 12.8,
+    totalDuration: 51.2,
+    world: 'vibe-nocturne',
+    seriesTag: 'VIBE 知识大赏',
+    chapterLabel: '01 破碎',
+    beatEnergy: 0.78,
+    beatGrid: grid,
+    alpha: 1,
+  });
+  const hudDarkTexts = gHudDark.ops.filter((o) => o.op === 'fillText').map((o) => o.text);
+  assert.ok(hudDarkTexts.some((t) => t.includes('VIBE 知识大赏')), 'monitor HUD missing seriesTag');
+  assert.ok(hudDarkTexts.some((t) => t.includes('01 破碎')), 'monitor HUD missing chapterLabel');
+  assert.ok(hudDarkTexts.some((t) => t.includes('WORLD C · NOCTURNE')), 'monitor HUD missing nocturne world label');
+  assert.ok(hudDarkTexts.some((t) => t.includes('BEAT 25/96')), `monitor HUD expected BEAT 25/96, got ${hudDarkTexts.join(' | ')}`);
+  // 12 spectrum bars + bottom progress track + progress fill = 14 fillRect ops
+  const darkHudRects = gHudDark.ops.filter((o) => o.op === 'fillRect');
+  assert.equal(darkHudRects.length, 14, `expected 12 spectrum bars + 2 progress rects, got ${darkHudRects.length}`);
+
+  // Verify 9:16 viewfinder brackets respect top 12% / bottom 22% and stay optically centered around cx=540
+  const hudMoveLines = gHudDark.ops.filter((o) => o.op === 'moveTo' || o.op === 'lineTo');
+  const minX = Math.min(...hudMoveLines.map((o) => o.x));
+  const maxX = Math.max(...hudMoveLines.map((o) => o.x));
+  const minY = Math.min(...hudMoveLines.map((o) => o.y));
+  const maxY = Math.max(...hudMoveLines.map((o) => o.y));
+  assert.ok(Math.abs((minX + maxX) * 0.5 - 540) <= 2, `9:16 viewfinder center ${(minX + maxX) * 0.5} drifted from 540`);
+  assert.ok(minY >= 2060 * 0.11, `9:16 viewfinder top ${minY} breached top 12% safe zone`);
+  assert.ok(maxY <= 2060 * 0.79, `9:16 viewfinder bottom ${maxY} breached bottom 22% safe zone`);
+
+  // Determinism check for drawCinemaMonitorHud
+  const gHudDark2 = createRecordingCanvasContext(1080, 2060);
+  drawCinemaMonitorHud(gHudDark2, {
+    width: 1080, height: 2060, timeSec: 12.8, totalDuration: 51.2,
+    world: 'vibe-nocturne', seriesTag: 'VIBE 知识大赏', chapterLabel: '01 破碎',
+    beatEnergy: 0.78, beatGrid: grid, alpha: 1,
+  });
+  assert.deepEqual(gHudDark.ops, gHudDark2.ops);
+
+  const gHudLight = createRecordingCanvasContext(1920, 1080);
+  drawCinemaMonitorHud(gHudLight, {
+    width: 1920, height: 1080, timeSec: 12.8, totalDuration: 51.2,
+    world: 'vibe-fable', seriesTag: 'VIBE 知识大赏', chapterLabel: '03 咖啡',
+    beatEnergy: 0.6, beatGrid: grid, alpha: 1,
+  });
+  const hudLightTexts = gHudLight.ops.filter((o) => o.op === 'fillText').map((o) => o.text);
+  assert.ok(hudLightTexts.some((t) => t.includes('WORLD B · FABLE') && t.includes('BEAT 25/96')));
+
+  // 2. cinema-glass adaptive frosted-glass subtitle box: dark deep-navy vs light warm-cream + 9:16 cx=540
+  const cues = [{ start: 0.1, end: 3.1, text: '玻璃碎裂{容易}，倒带却{!不可能}' }];
+
+  const gSubDark = createRecordingCanvasContext(1080, 2060);
+  drawCinemaSubtitles(gSubDark, 1.6, cues, 'cinema-glass', { width: 1080, height: 2060, world: 'vibe-nocturne' });
+  const darkBoxFill = gSubDark.ops.find((o) => o.op === 'fill' && typeof o.fillStyle === 'string' && o.fillStyle.includes('8,12,22'));
+  assert.ok(darkBoxFill, 'dark cinema-glass must render deep navy frosted box rgba(8,12,22,...)');
+  const darkProgRect = gSubDark.ops.find((o) => o.op === 'fillRect' && o.fillStyle?.kind === 'linear');
+  assert.ok(darkProgRect, 'dark cinema-glass must render linear gradient gold progress bar');
+  assert.ok(darkProgRect.fillStyle.stops.some(([, col]) => col.toUpperCase().includes('F8D893')), 'dark cinema-glass progress bar should use amber gold');
+
+  const gSubLight = createRecordingCanvasContext(1080, 2060);
+  drawCinemaSubtitles(gSubLight, 1.6, cues, 'cinema-glass', { width: 1080, height: 2060, world: 'vibe-fable' });
+  const lightBoxFill = gSubLight.ops.find((o) => o.op === 'fill' && typeof o.fillStyle === 'string' && o.fillStyle.includes('248,244,234'));
+  assert.ok(lightBoxFill, 'light cinema-glass must adapt to warm cream frosted box rgba(248,244,234,...)');
+  const lightProgRect = gSubLight.ops.find((o) => o.op === 'fillRect' && o.fillStyle?.kind === 'linear');
+  assert.ok(lightProgRect, 'light cinema-glass must render linear gradient vermilion progress bar');
+  assert.ok(lightProgRect.fillStyle.stops.some(([, col]) => col.toUpperCase().includes('E04A35') || col.toUpperCase().includes('C63D2F')), 'light cinema-glass progress bar should use coral/vermilion');
+
+  // Strict 9:16 optical centering (cx = 540) for both box track and rendered glyphs
+  const darkTrackRect = gSubDark.ops.find((o) => o.op === 'fillRect' && typeof o.fillStyle === 'string');
+  assert.ok(darkTrackRect, 'dark cinema-glass missing progress track rect');
+  const boxCenterX = darkTrackRect.x + darkTrackRect.w * 0.5;
+  assert.ok(Math.abs(boxCenterX - 540) <= 1, `9:16 cinema-glass box center ${boxCenterX} must equal 540`);
+
+  const subGlyphs = gSubDark.ops.filter((o) => o.op === 'fillText');
+  const glyphXs = subGlyphs.map((o) => o.x);
+  const glyphMidX = (Math.min(...glyphXs) + Math.max(...glyphXs)) * 0.5;
+  assert.ok(Math.abs(glyphMidX - 540) <= 20, `9:16 cinema-glass glyph midpoint ${glyphMidX} should stay centered around 540`);
+
+  // 3. drawCanvasCaptionsAndHud integrates scene.world + cinema-monitor + cinema-glass
+  const gIntegrated = createRecordingCanvasContext(1080, 2060);
+  const intPlan = {
+    meta: {
+      aspect: '9:16',
+      hudStyle: 'cinema-monitor',
+      captionStyle: 'cinema-glass',
+      showWaveform: false,
+      showProgress: false,
+      cinema: { world: 'vibe-nocturne', seriesTag: 'VIBE 知识大赏', monitorHud: true },
+    },
+    scenes: [
+      { id: 'fable-act', world: 'vibe-fable', duration: 8, subtitles: cues, props: { chapter: '03 咖啡' } },
+    ],
+    totalDuration: 51.2,
+  };
+  drawCanvasCaptionsAndHud(gIntegrated, {
+    plan: intPlan,
+    scene: intPlan.scenes[0],
+    index: 0,
+    width: 1080,
+    height: 2060,
+    timeSec: 6.4,
+    totalDuration: 51.2,
+    lt: 1.6,
+    duration: 8,
+    beat: 0.72,
+    beatEnergy: 0.72,
+    beatGrid: grid,
+    safe: { u: 1, isPortrait: true, left: 140, right: 140, top: 247, bottom: 453, width: 800, height: 1360, captionTop: 1520 },
+  });
+  const intTexts = gIntegrated.ops.filter((o) => o.op === 'fillText').map((o) => o.text);
+  assert.ok(intTexts.some((t) => t.includes('WORLD B · FABLE')), 'drawCanvasCaptionsAndHud must resolve scene.world=vibe-fable for monitor HUD');
+  assert.ok(gIntegrated.ops.some((o) => o.op === 'fill' && typeof o.fillStyle === 'string' && o.fillStyle.includes('248,244,234')), 'drawCanvasCaptionsAndHud must render light cinema-glass box on scene.world=vibe-fable');
+});
+
+test('vibe-112 BGM synthesizes 112.5 BPM deterministically with healthy loudness, DC cleanliness, and 30Hz beatEnergy peaks', () => {
+  assert.equal(BGM_DEFAULT_BPM['vibe-112'], 112.5);
+  const grid = createBeatGrid(112.5, 0);
+  assert.ok(Math.abs(grid.beat(96) - 51.2) < 1e-6, '112.5 BPM beat(96) must equal 51.2s');
+
+  const sr = 22050;
+  const dur = 10.0;
+  const rawA = renderVibe112(dur, sr);
+  const rawB = renderVibe112(dur, sr);
+  assert.equal(rawA.bpm, 112.5);
+  assert.equal(rawA.samples.length, Math.ceil(dur * sr) * 2);
+  assert.deepEqual(rawA.samples, rawB.samples, 'renderVibe112 must be 100% deterministic');
+  assert.deepEqual(rawA.beatEnergy, rawB.beatEnergy);
+
+  const trackA = synthesizeTrack({ duration: dur, style: 'vibe-112', sampleRate: sr });
+  const trackB = synthesizeTrack({ duration: dur, style: 'vibe-112', sampleRate: sr });
+  assert.equal(trackA.bpm, 112.5);
+  assert.deepEqual(trackA.samples, trackB.samples, 'synthesizeTrack(vibe-112) must be 100% deterministic');
+
+  // Loudness health, no clipping, DC cleanliness
+  let peak = 0;
+  let sumL = 0;
+  let sumR = 0;
+  const frames = Math.floor(trackA.samples.length / 2);
+  for (let f = 0; f < frames; f += 1) {
+    const l = trackA.samples[f * 2];
+    const r = trackA.samples[f * 2 + 1];
+    assert.ok(Number.isFinite(l) && Number.isFinite(r));
+    sumL += l;
+    sumR += r;
+    const a = Math.max(Math.abs(l), Math.abs(r));
+    if (a > peak) peak = a;
+  }
+  const dcL = Math.abs(sumL / frames);
+  const dcR = Math.abs(sumR / frames);
+  const introRms = rmsRange(trackA.samples, 0, Math.floor(4.0 * sr));
+  const grooveRms = rmsRange(trackA.samples, Math.floor(4.5 * sr), Math.floor(9.5 * sr));
+
+  assert.ok(peak > 0.35 && peak <= 0.99, `vibe-112 peak out of healthy range: ${peak}`);
+  assert.ok(dcL < 0.002 && dcR < 0.002, `vibe-112 DC offset too high: L=${dcL}, R=${dcR}`);
+  assert.ok(introRms > 0.04, `vibe-112 intro RMS too quiet: ${introRms}`);
+  assert.ok(grooveRms > introRms * 1.15, `vibe-112 groove (${grooveRms.toFixed(4)}) should lift above intro (${introRms.toFixed(4)})`);
+
+  // 30Hz beatEnergy rhythmic peak detection across the groove section (4.5s..9.5s)
+  assert.equal(trackA.beatEnergy.length, Math.ceil(dur * 30));
+  const grooveEnergy = trackA.beatEnergy.slice(Math.floor(4.5 * 30), Math.floor(9.5 * 30));
+  const minE = Math.min(...grooveEnergy);
+  const maxE = Math.max(...grooveEnergy);
+  assert.ok(maxE >= 0.65, `vibe-112 groove beatEnergy peak too low: ${maxE}`);
+  assert.ok(maxE - minE >= 0.35, `vibe-112 groove beatEnergy lacks rhythmic punch (${minE.toFixed(3)}..${maxE.toFixed(3)})`);
+
+  let localPeaks = 0;
+  for (let i = 1; i < grooveEnergy.length - 1; i += 1) {
+    if (grooveEnergy[i] > grooveEnergy[i - 1] && grooveEnergy[i] >= grooveEnergy[i + 1] && grooveEnergy[i] > minE + (maxE - minE) * 0.45) {
+      localPeaks += 1;
+    }
+  }
+  assert.ok(localPeaks >= 6, `expected >= 6 distinct rhythmic peaks in 5s of 112.5 BPM groove, got ${localPeaks}`);
+});
+
+test('SFX-only default (bgm: none), --no-bgm strip, 4 physical foley SFX, auto-cut foley, and silent 112.5 BPM visual clock', () => {
+  // 1. Default schema uses bgm: 'none' and 112.5 BPM silent visual beat clock
+  const defPlan = normalizeStoryboard({
+    meta: { title: 'Pure SFX Default' },
+    scenes: [
+      { id: 's1', type: 'hook-burst', duration: 3, props: { title: 'A' } },
+      { id: 's2', type: 'cta-finale', duration: 3, transition: 'dissolve', props: { title: 'B' } },
+    ],
+  });
+  assert.equal(defPlan.meta.bgm, 'none');
+  assert.equal(defPlan.meta.bpm, 112.5);
+
+  // 2. noBgm override strips both built-in BGM and external bgmFile
+  const stripped = normalizeStoryboard({
+    meta: { title: 'Strip Me', bgm: 'vibe-112', bgmFile: './fake.mp3' },
+    scenes: [{ id: 's1', type: 'hook-burst', duration: 3, props: { title: 'A' } }],
+  }, { noBgm: true });
+  assert.equal(stripped.meta.bgm, 'none');
+  assert.equal(stripped.meta.bgmFile, undefined);
+
+  // 3. Pure SFX-only synthesis: zero synthetic music, crisp physical foley & cut foley, active 112.5 BPM silent visual beat clock
+  const sr = 22050;
+  const pure = synthesizeTrack({
+    duration: 4.0,
+    style: 'none',
+    cuts: [2.5],
+    sfxEvents: [
+      { time: 0.4, type: 'shatter', gain: 0.85 },
+      { time: 1.1, type: 'rewind', gain: 0.8 },
+      { time: 1.8, type: 'clatter', gain: 0.85 },
+      { time: 3.2, type: 'spark', gain: 0.8 },
+    ],
+    sampleRate: sr,
+  });
+  assert.equal(pure.bpm, 112.5);
+  assert.equal(rmsRange(pure.samples, 0, Math.floor(0.35 * sr)), 0, 'SFX-only track must be digitally silent before first SFX');
+  assert.ok(rmsRange(pure.samples, Math.floor(0.4 * sr), Math.floor(0.85 * sr)) > 0.02, 'shatter foley silent');
+  assert.ok(rmsRange(pure.samples, Math.floor(1.1 * sr), Math.floor(1.6 * sr)) > 0.02, 'rewind foley silent');
+  assert.ok(rmsRange(pure.samples, Math.floor(1.8 * sr), Math.floor(2.3 * sr)) > 0.02, 'clatter foley silent');
+  assert.ok(rmsRange(pure.samples, Math.floor(2.34 * sr), Math.floor(2.7 * sr)) > 0.015, 'auto-cut foley missing in bgm:none');
+  assert.ok(rmsRange(pure.samples, Math.floor(3.2 * sr), Math.floor(3.6 * sr)) > 0.015, 'spark foley silent');
+  // Silent visual beat clock keeps beatEnergy alive even in silent audio window [0..0.35s]
+  assert.ok(Math.max(...pure.beatEnergy.slice(0, 10)) > 0.5, 'silent visual beat clock should pulse at t=0');
 });

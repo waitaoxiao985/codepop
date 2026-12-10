@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const BGM_STYLES = ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'ambient-drone', 'none'];
+export const BGM_STYLES = ['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'ambient-drone', 'vibe-112', 'none'];
 export const SFX_TYPES = [
   'pop', 'boing', 'whoosh', 'drop', 'click', 'sparkle', 'ding', 'glitch', 'alarm',
   'chime', 'swell', 'tick', 'bell', 'pluck', 'soft-piano', 'hush', 'page', 'gear', 'sub-drop',
+  'shatter', 'rewind', 'clatter', 'spark',
 ];
 
 const TWO_PI = Math.PI * 2;
-const STYLE_BPM = { 'pop-128': 128, 'cyber-120': 120, 'lofi-88': 88, 'arcade-136': 136, 'ambient-drone': 60, none: 0 };
+const STYLE_BPM = { 'pop-128': 128, 'cyber-120': 120, 'lofi-88': 88, 'arcade-136': 136, 'ambient-drone': 60, 'vibe-112': 112.5, none: 0 };
 
 function createRng(seed = 0xC0DE909) {
   let s = seed >>> 0;
@@ -538,6 +539,312 @@ function renderAmbientDrone({ drums, music, duration, sr, totalFrames, bpm = 60 
   }
 }
 
+function addDarkPianoNote(out, t0, sr, totalFrames, midi, {
+  dur = 1.2, gain = 0.15, pan = 0, brightness = 1900, haasMs = 3.2,
+} = {}) {
+  const freq = midiToFreq(midi);
+  addOscNote(out, t0, sr, totalFrames, freq,
+    (t, _u, i, len) => {
+      const att = t < 0.007 ? t / 0.007 : 1;
+      const relSamples = Math.min(len >> 2, Math.floor(0.06 * sr));
+      const rel = relSamples > 0 && i > len - relSamples ? (len - i) / relSamples : 1;
+      return att * rel * Math.exp(-t / Math.max(0.24, dur * 0.56));
+    },
+    {
+      dur, gain, pan, haasMs, detune: 1.0012,
+      cutoff: (t) => 340 + brightness * Math.exp(-t / 0.26),
+      wave: (ph, t) => Math.sin(TWO_PI * ph) * 0.66
+        + Math.sin(TWO_PI * ph * 2) * 0.24 * Math.exp(-t / 0.48)
+        + Math.sin(TWO_PI * ph * 3) * 0.11 * Math.exp(-t / 0.24)
+        + Math.sin(TWO_PI * ph * 4) * 0.05 * Math.exp(-t / 0.11),
+    });
+  // Soft felt hammer body click
+  addOscNote(out, t0, sr, totalFrames, 158,
+    (t) => (t < 0.0025 ? t / 0.0025 : 1) * Math.exp(-t / 0.013),
+    { dur: 0.036, gain: gain * 0.16, pan: pan * 0.6, wave: 'sine' });
+}
+
+function addRimshot(out, t0, sr, totalFrames, rng, { gain = 0.34, pan = 0.04 } = {}) {
+  const [gL, gR] = panGains(pan);
+  let prev = 0;
+  renderFrames(t0, sr, totalFrames, 0.085, (t, _i, p) => {
+    const n = rng() * 2 - 1;
+    const snap = (n - 0.82 * prev) * Math.exp(-t / 0.0045) * 0.52;
+    prev = n;
+    const wood = Math.sin(TWO_PI * 840 * t) * Math.exp(-t / 0.014) * 0.58
+      + Math.sin(TWO_PI * 1690 * t) * Math.exp(-t / 0.008) * 0.34
+      + Math.sin(TWO_PI * 390 * t) * Math.exp(-t / 0.022) * 0.28;
+    const val = (snap + wood) * gain;
+    out[p] += val * gL;
+    out[p + 1] += val * gR;
+  });
+}
+
+function applySpatialDelayReverb(buf, sr, totalFrames, beatSec) {
+  // 1) Stereo ping-pong dotted-eighth / eighth spatial delay with warm lowpass damping
+  const dL = Math.max(64, Math.round(beatSec * 0.75 * sr));
+  const dR = Math.max(64, Math.round(beatSec * 0.5 * sr));
+  const ringL = new Float32Array(dL);
+  const ringR = new Float32Array(dR);
+  let idxL = 0, idxR = 0, lpDL = 0, lpDR = 0;
+
+  // 2) Soft 4-tap early/diffused stereo reverb (prime lengths in ms)
+  const tapLens = [0.029, 0.043, 0.067, 0.097].map((s) => Math.max(32, Math.round(s * sr)));
+  const combs = tapLens.map((len) => ({ buf: new Float32Array(len), idx: 0, lp: 0, len }));
+  const combFb = [0.56, 0.52, 0.48, 0.44];
+
+  for (let i = 0; i < totalFrames; i++) {
+    const p = i * 2;
+    const inL = buf[p];
+    const inR = buf[p + 1];
+
+    const tapL = ringL[idxL];
+    const tapR = ringR[idxR];
+    lpDL += 0.24 * (tapL - lpDL);
+    lpDR += 0.24 * (tapR - lpDR);
+    ringL[idxL] = inL * 0.36 + lpDR * 0.38;
+    ringR[idxR] = inR * 0.36 + lpDL * 0.38;
+    if (++idxL >= dL) idxL = 0;
+    if (++idxR >= dR) idxR = 0;
+
+    const monoIn = (inL + inR) * 0.5 + (lpDL + lpDR) * 0.22;
+    let revL = 0, revR = 0;
+    for (let c = 0; c < 4; c++) {
+      const cb = combs[c];
+      const y = cb.buf[cb.idx];
+      cb.lp += 0.32 * (y - cb.lp);
+      cb.buf[cb.idx] = monoIn + cb.lp * combFb[c];
+      if (++cb.idx >= cb.len) cb.idx = 0;
+      if (c % 2 === 0) revL += cb.lp;
+      else revR += cb.lp;
+    }
+
+    buf[p] = inL + lpDL * 0.34 + revL * 0.14 + revR * 0.05;
+    buf[p + 1] = inR + lpDR * 0.34 + revR * 0.14 + revL * 0.05;
+  }
+}
+
+function renderVibe112Into({ drums, music, duration, sr, totalFrames, bpm = 112.5, rng }) {
+  const safeBpm = Number.isFinite(bpm) && bpm >= 20 && bpm <= 300 ? bpm : 112.5;
+  const beat = 60 / safeBpm;
+  const step16 = beat / 4;
+  const barDur = beat * 4;
+  const totalBars = Math.ceil(duration / barDur) + 1;
+  // First ~4.27s (2 bars at 112.5 BPM) enters with restrained dark suspense, then groove blooms
+  const introBars = duration >= 7.5 ? 2 : (duration >= 4.5 ? 1 : 0);
+
+  // Iconic F minor intellectual suspense progression: Fm9 -> DbMaj7 -> Eb6 -> Cm7
+  const chords = [
+    { root: 41, pad: [53, 56, 60, 67], piano: [53, 60, 63, 67], arp: [72, 68, 67, 65, 67, 68, 72, 75], hi: [84, 80, 79, 77] },
+    { root: 37, pad: [49, 53, 56, 60], piano: [49, 56, 60, 65], arp: [72, 68, 65, 61, 65, 68, 72, 73], hi: [84, 80, 77, 73] },
+    { root: 39, pad: [51, 55, 58, 60], piano: [51, 58, 60, 67], arp: [70, 67, 63, 60, 63, 67, 70, 72], hi: [82, 79, 75, 72] },
+    { root: 36, pad: [48, 51, 55, 58], piano: [48, 55, 58, 63], arp: [70, 67, 63, 60, 63, 67, 70, 67], hi: [82, 79, 75, 79] },
+  ];
+
+  // Separate melodic bus (piano + strings) for spatial ping-pong delay + soft reverb
+  const melodic = new Float32Array(totalFrames * 2);
+
+  for (let bar = 0; bar < totalBars; bar++) {
+    const barStart = bar * barDur;
+    if (barStart > duration) break;
+    const chord = chords[bar % chords.length];
+    const isIntro = bar < introBars;
+    const isLift = bar >= introBars + 2;
+    const isClimax = bar >= introBars + 6;
+    const phrase = Math.floor(bar / 4);
+    const barEnergy = isIntro ? (0.68 + 0.16 * (bar / Math.max(1, introBars))) : (isClimax ? 1.06 : isLift ? 1.0 : 0.92);
+
+    // 1) Dark atmospheric string pad underneath
+    const padDur = Math.min(barDur * 1.06, Math.max(0.6, duration - barStart + 0.2));
+    const padCutoff = isIntro ? 540 + bar * 150 : (isLift ? 1080 : 860);
+    chord.pad.forEach((midi, idx) => {
+      const pan = ((idx / Math.max(1, chord.pad.length - 1)) * 2 - 1) * 0.62;
+      addOscNote(melodic, barStart + idx * 0.02, sr, totalFrames, midiToFreq(midi),
+        (t, _u, i, len) => {
+          const att = Math.min(1, t / 0.36);
+          const relSamples = Math.min(len >> 2, Math.floor(0.28 * sr));
+          const rel = relSamples > 0 && i > len - relSamples ? (len - i) / relSamples : 1;
+          return att * rel;
+        },
+        {
+          dur: padDur,
+          gain: (isIntro ? 0.048 : isLift ? 0.068 : 0.056),
+          pan,
+          haasMs: 4.2,
+          detune: 1.0038,
+          cutoff: (t) => padCutoff * (0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, t / Math.max(0.2, padDur)))),
+          wave: (ph) => (ph * 2 - 1) * 0.54 + (1 - 4 * Math.abs(ph - 0.5)) * 0.46,
+          minAlpha: 0.006,
+          maxAlpha: 0.45,
+        });
+    });
+
+    // 2) Modern dark piano chord anchor (gentle staggered roll on bar downbeat)
+    chord.piano.forEach((midi, idx) => {
+      const tChord = barStart + idx * 0.015;
+      if (tChord > duration) return;
+      const pan = ((idx / Math.max(1, chord.piano.length - 1)) * 2 - 1) * 0.46;
+      addDarkPianoNote(melodic, tChord, sr, totalFrames, midi, {
+        dur: Math.min(barDur * 0.92, Math.max(0.45, duration - tChord + 0.15)),
+        gain: (idx === 0 ? 0.125 : 0.095) * barEnergy,
+        pan,
+        brightness: isIntro ? 1150 : (isLift ? 2150 : 1750),
+      });
+    });
+
+    // Syncopated piano re-strike on beat 2.5 (step 10) for forward propulsion
+    const tRestrike = barStart + 10 * step16;
+    if (!isIntro && tRestrike <= duration) {
+      [chord.piano[1], chord.piano[3]].forEach((midi, idx) => {
+        addDarkPianoNote(melodic, tRestrike + idx * 0.01, sr, totalFrames, midi, {
+          dur: beat * 1.45,
+          gain: 0.075 * barEnergy,
+          pan: idx === 0 ? -0.34 : 0.36,
+          brightness: 1850,
+        });
+      });
+    }
+
+    // 3) Hypnotic F-minor dark piano ostinato motif (drives emotional tension)
+    const arpSteps = isIntro ? [0, 3, 6, 10, 12] : [0, 2, 3, 6, 8, 10, 12, 14];
+    arpSteps.forEach((s, k) => {
+      const tNote = barStart + s * step16;
+      if (tNote > duration) return;
+      const noteMidi = chord.arp[(k + (phrase % 2 === 1 ? 1 : 0)) % chord.arp.length];
+      addDarkPianoNote(melodic, tNote, sr, totalFrames, noteMidi, {
+        dur: isIntro ? beat * 1.35 : step16 * 3.1,
+        gain: (s % 4 === 0 ? 0.125 : 0.092) * barEnergy,
+        pan: (k % 2 === 0 ? -0.32 : 0.34),
+        brightness: isIntro ? 1350 : (s % 4 === 0 ? 2450 : 1950),
+      });
+    });
+
+    // Shimmering upper-octave piano counter-melody once groove opens up
+    if (isLift) {
+      const hiHits = isClimax ? [0, 6, 10, 14] : [0, 10];
+      hiHits.forEach((s, k) => {
+        const tHi = barStart + s * step16;
+        if (tHi > duration) return;
+        const midiHi = chord.hi[(k + phrase) % chord.hi.length];
+        addDarkPianoNote(melodic, tHi, sr, totalFrames, midiHi, {
+          dur: beat * 1.65,
+          gain: (k === 0 ? 0.078 : 0.058),
+          pan: k % 2 === 0 ? 0.42 : -0.4,
+          brightness: 2800,
+        });
+      });
+    }
+
+    // 4) Warm thick Sub-Bass (dry into music bus for tight low end)
+    const bassPattern = isIntro ? [[0, 14]] : (isLift ? [[0, 6], [6, 4], [10, 6]] : [[0, 10], [10, 6]]);
+    for (const [s, lenSteps] of bassPattern) {
+      const tBass = barStart + s * step16;
+      if (tBass > duration) break;
+      const bDur = Math.min(lenSteps * step16 * 0.96, Math.max(0.18, duration - tBass + 0.05));
+      const rootHz = midiToFreq(chord.root);
+      addOscNote(music, tBass, sr, totalFrames, rootHz,
+        (t, _u, i, len) => {
+          const att = t < 0.012 ? t / 0.012 : 1;
+          const relSamples = Math.min(len >> 2, Math.floor(0.035 * sr));
+          const rel = relSamples > 0 && i > len - relSamples ? (len - i) / relSamples : 1;
+          return att * rel * Math.exp(-t / Math.max(0.45, bDur * 1.45));
+        },
+        {
+          dur: bDur,
+          gain: (isIntro ? 0.25 : 0.34) * (s === 0 ? 1 : 0.86),
+          cutoff: isIntro ? 220 : 320,
+          wave: (ph) => Math.sin(TWO_PI * ph) * 0.72 + (1 - 4 * Math.abs(ph - 0.5)) * 0.28,
+          postMix: (filt, subPh) => Math.tanh((filt * 0.68 + Math.sin(subPh) * 0.48) * 1.38),
+        });
+    }
+
+    // 5) Modern Deep Electronic Drums (Kick + Crisp Rim/Snare + 16th Hi-Hat groove)
+    for (let s = 0; s < 16; s++) {
+      const t = barStart + s * step16;
+      if (t > duration) break;
+
+      if (isIntro) {
+        // Restrained deep cinematic heartbeat pulse in the first ~4s
+        if (s === 0 || s === 8) {
+          addKick(drums, t, sr, totalFrames, {
+            gain: s === 0 ? 0.52 : 0.38, startHz: 112, endHz: 42,
+            pitchDecay: 0.042, ampDecay: 0.16, dur: 0.3, clickGain: 0.05, drive: 1.2,
+          });
+        }
+        if (s % 4 === 2) {
+          addHiHat(drums, t, sr, totalFrames, rng, { gain: 0.048, dur: 0.042, pan: s % 8 === 2 ? -0.18 : 0.18 });
+        }
+        if (bar === introBars - 1 && (s === 12 || s === 14)) {
+          addRimshot(drums, t, sr, totalFrames, rng, { gain: s === 12 ? 0.22 : 0.3, pan: s === 12 ? -0.1 : 0.12 });
+        }
+      } else {
+        // Deep punchy modern kick locking every quarter beat + syncopated turnaround ghost
+        if (s === 0 || s === 4 || s === 8 || s === 12) {
+          addKick(drums, t, sr, totalFrames, {
+            gain: s === 0 || s === 8 ? 0.84 : 0.74,
+            startHz: 156, endHz: 43, pitchDecay: 0.036, ampDecay: 0.145, dur: 0.28, clickGain: 0.16, drive: 1.55,
+          });
+        } else if ((bar % 2 === 1 && s === 14) || (isLift && bar % 4 === 3 && s === 10)) {
+          addKick(drums, t, sr, totalFrames, {
+            gain: 0.48, startHz: 138, endHz: 46, pitchDecay: 0.03, ampDecay: 0.11, dur: 0.2, clickGain: 0.1, drive: 1.35,
+          });
+        }
+
+        // Crisp rimshot + tight electronic snare on beats 2 & 4
+        if (s === 4 || s === 12) {
+          addRimshot(drums, t, sr, totalFrames, rng, { gain: 0.36, pan: s === 4 ? -0.05 : 0.06 });
+          addSnare(drums, t, sr, totalFrames, rng, { gain: 0.29, bodyHz: 185, dur: 0.165, snappy: 0.74, tone: 0.34 });
+        } else if (bar % 4 === 3 && s === 15) {
+          addRimshot(drums, t, sr, totalFrames, rng, { gain: 0.2, pan: 0.16 });
+        }
+
+        // Crisp 16th hi-hat pocket with stereo shimmer + open-hat lifts
+        const isOpen = s === 14 || (isLift && s === 6);
+        const hatVel = isOpen ? 0.135 : (s % 4 === 2 ? 0.115 : (s % 2 === 0 ? 0.075 : 0.052));
+        const hatPan = isOpen ? 0.26 : (s % 2 === 0 ? -0.22 : 0.2);
+        addHiHat(drums, t, sr, totalFrames, rng, {
+          gain: hatVel * (isClimax ? 1.12 : 1.0),
+          dur: isOpen ? 0.17 : 0.048,
+          open: isOpen,
+          pan: hatPan,
+        });
+      }
+    }
+  }
+
+  // Apply lush spatial ping-pong delay + soft reverb to piano & strings, then merge into music bus
+  applySpatialDelayReverb(melodic, sr, totalFrames, beat);
+  for (let i = 0; i < totalFrames * 2; i++) {
+    music[i] += melodic[i];
+  }
+
+  // Beat-locked sidechain ducking so the kick punches cleanly & beatEnergy tracks every beat
+  const introEndFrame = Math.floor(introBars * barDur * sr);
+  for (let i = 0; i < totalFrames; i++) {
+    const t = i / sr;
+    const inIntro = i < introEndFrame;
+    const scPeriod = inIntro ? beat * 2 : beat;
+    const scDepth = inIntro ? 0.16 : 0.38;
+    const scTau = inIntro ? 0.16 : 0.13;
+    const duck = 1 - scDepth * Math.exp(-(t % scPeriod) / scTau);
+    music[i * 2] *= duck;
+    music[i * 2 + 1] *= duck;
+  }
+}
+
+/**
+ * Synthesize the standalone 112.5 BPM "vibe-112" modern dark piano + strings + sub-bass + electronic drums track.
+ * Pure JS, zero dependencies, 100% deterministic stereo PCM + 30Hz beatEnergy envelope.
+ */
+export function renderVibe112(totalSec = 8, sampleRate = 44100, bpmOverride = undefined) {
+  return synthesizeTrack({
+    duration: totalSec,
+    style: 'vibe-112',
+    bpm: bpmOverride,
+    sampleRate,
+  });
+}
+
 /* ============================================================================
  * Musical Key / Note Resolution, Rotate Seeds & Hush Silence Envelope
  * ============================================================================ */
@@ -987,6 +1294,85 @@ const SFX_SYNTH = {
   alarm: (out, t0, g, sr, tf, ctx) => [[0, 0.125, 988, 1318], [0.175, 0.155, 1046, 1396]].forEach(([off, dur, f1, f2]) =>
     addOscNote(out, t0 + off, sr, tf, (_t, u) => (u < 0.5 ? f1 : f2) * ctx.pitchMul, (t, u) => (t < 0.004 ? t / 0.004 : 1) * (u > 0.85 ? (1 - u) / 0.15 : 1),
       { dur, gain: 0.38 * g, pan: ctx.panJitter * 0.3, wave: (ph) => Math.tanh((Math.sin(TWO_PI * ph) + 0.35 * Math.sin(TWO_PI * ph * 3)) * 1.6) })),
+
+  // Glass shatter: sharp crisp impact burst + 16 deterministic high-frequency glass shards settling across stereo
+  shatter: (out, t0, g, sr, tf, ctx) => {
+    const rng = createRng(ctx.seed ^ 0x54A77E1);
+    const [gl, gr] = panGains(ctx.panJitter * 0.2);
+    let prev = 0;
+    renderFrames(t0, sr, tf, 0.055, (t, _i, idx) => {
+      const n = rng() * 2 - 1;
+      const hp = n - prev * 0.86;
+      prev = n;
+      const env = Math.exp(-t * 62);
+      const v = Math.tanh(hp * 2.1) * env * 0.44 * g;
+      out[idx] += v * gl;
+      out[idx + 1] += v * gr;
+    });
+    for (let k = 0; k < 16; k++) {
+      const off = 0.006 + (k / 16) * 0.24 + rng() * 0.035;
+      const dur = 0.14 + rng() * 0.24;
+      const freq = (2100 + rng() * 5200) * ctx.pitchMul;
+      const shardGain = (0.14 + rng() * 0.12) * Math.exp(-k * 0.075) * g;
+      const pan = clamp((rng() * 2 - 1) * 0.78 + ctx.panJitter * 0.2, -0.95, 0.95);
+      addOscNote(out, t0 + off, sr, tf, () => freq,
+        (t) => (t < 0.0018 ? t / 0.0018 : 1) * Math.exp(-t * (14 + (k % 5) * 4)),
+        { dur, gain: shardGain, pan, wave: (ph) => Math.sin(TWO_PI * ph) * 0.72 + Math.sin(TWO_PI * ph * 2.41) * 0.28 });
+    }
+  },
+
+  // Tape/time rewind spin-back: rising reverse sweep + fluttery filtered hiss + stop click
+  rewind: (out, t0, g, sr, tf, ctx) => {
+    const rng = createRng(ctx.seed ^ 0x4E01AD);
+    const dur = 0.56;
+    const [gl, gr] = panGains(ctx.panJitter * 0.35);
+    let bp = 0, lp = 0;
+    renderFrames(t0, sr, tf, dur, (t, _i, idx) => {
+      const u = t / dur;
+      const sweepHz = (280 + 1650 * Math.pow(Math.sin(Math.PI * u), 1.4)) * ctx.pitchMul;
+      const flutter = 0.78 + 0.22 * Math.sin(TWO_PI * 26 * t);
+      const env = Math.sin(Math.PI * Math.min(1, u)) * (u < 0.06 ? u / 0.06 : 1);
+      const tone = Math.sin(TWO_PI * sweepHz * t * 0.5) * 0.28 + Math.sin(TWO_PI * sweepHz * t) * 0.16;
+      const n = rng() * 2 - 1;
+      lp += 0.22 * (n - lp);
+      bp += 0.14 * (n - lp - bp);
+      const v = (tone + bp * 0.65) * env * flutter * 0.42 * g;
+      out[idx] += v * gl;
+      out[idx + 1] += v * gr;
+    });
+    addOscNote(out, t0 + dur - 0.03, sr, tf, (_t, u) => (920 - 540 * u) * ctx.pitchMul,
+      (t) => Math.exp(-t * 70), { dur: 0.04, gain: 0.26 * g, pan: -ctx.panJitter * 0.3 });
+  },
+
+  // Wooden block tower collapse: 9 staggered deterministic resonant wood knocks settling on floor
+  clatter: (out, t0, g, sr, tf, ctx) => {
+    const rng = createRng(ctx.seed ^ 0xC1A77E4);
+    const times = [0.0, 0.065, 0.115, 0.175, 0.22, 0.295, 0.38, 0.485, 0.61];
+    for (let k = 0; k < times.length; k++) {
+      const off = times[k] + rng() * 0.018;
+      const f0 = (260 + rng() * 480) * ctx.pitchMul;
+      const f1 = f0 * (1.88 + rng() * 0.24);
+      const hitGain = (0.34 - k * 0.022) * (0.85 + rng() * 0.3) * g;
+      const pan = clamp((rng() * 2 - 1) * 0.7 + ctx.panJitter * 0.2, -0.9, 0.9);
+      addOscNote(out, t0 + off, sr, tf, (_t, u) => f0 * (1 - 0.16 * u),
+        (t) => (t < 0.002 ? t / 0.002 : 1) * Math.exp(-t * 36),
+        { dur: 0.095, gain: hitGain, pan, wave: (ph) => Math.sin(TWO_PI * ph) * 0.68 + Math.sin(TWO_PI * ph * (f1 / f0)) * 0.32 });
+    }
+  },
+
+  // Crystalline particle spark shimmer: 6 rapid high-tech micro-pings
+  spark: (out, t0, g, sr, tf, ctx) => {
+    const rng = createRng(ctx.seed ^ 0x59A4C);
+    const notes = [1760, 2349, 2637, 3520, 4186, 5274];
+    for (let k = 0; k < notes.length; k++) {
+      const off = k * 0.036 + rng() * 0.012;
+      const freq = notes[k] * ctx.pitchMul;
+      const pan = clamp(((k % 2 === 0 ? -1 : 1) * (0.2 + k * 0.11)) + ctx.panJitter * 0.25, -0.9, 0.9);
+      addOscNote(out, t0 + off, sr, tf, () => freq,
+        (t) => (t < 0.002 ? t / 0.002 : 1) * Math.exp(-t * 20),
+        { dur: 0.16, gain: (0.18 - k * 0.014) * g, pan });
+    }
+  },
 };
 
 function resolveSfxType(rawType) {
@@ -1050,12 +1436,33 @@ export function computeBeatEnergy(samples, duration, sampleRate = 44100, channel
   return beatEnergy;
 }
 
+export function computeSilentBeatEnergy(duration, bpm = 112.5, hz = 30) {
+  const safeDur = Math.max(0.05, Number(duration) || 0.05);
+  const count = Math.max(1, Math.ceil(safeDur * hz));
+  const beatEnergy = new Array(count).fill(0);
+  if (!Number.isFinite(bpm) || bpm <= 0) return beatEnergy;
+  const beatSec = 60 / bpm;
+  for (let b = 0; b < count; b++) {
+    const t = b / hz;
+    const beatFloat = t / beatSec;
+    const beatIdx = Math.floor(beatFloat);
+    const phase = beatFloat - beatIdx;
+    const isBar = beatIdx % 4 === 0;
+    const isHalf = beatIdx % 2 === 0;
+    const kickEnv = Math.exp(-phase * 5.8) * (isBar ? 0.92 : isHalf ? 0.72 : 0.56);
+    const offPhase = ((t + beatSec * 0.5) / beatSec) % 1;
+    const offEnv = Math.exp(-offPhase * 8.5) * 0.24;
+    beatEnergy[b] = Math.round(clamp(kickEnv + offEnv, 0, 1) * 10000) / 10000;
+  }
+  return beatEnergy;
+}
+
 export function synthesizeTrack({
-  duration, style = 'pop-128', bpm, musicKey = 'F', cuts = [], sfxEvents = [], hushWindows = [], sampleRate = 44100,
+  duration, style = 'none', bpm, musicKey = 'F', cuts = [], sfxEvents = [], hushWindows = [], sampleRate = 44100,
 } = {}) {
   const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 1.0;
   const sr = Number.isFinite(sampleRate) && sampleRate >= 8000 ? Math.floor(sampleRate) : 44100;
-  const normalizedStyle = BGM_STYLES.includes(style) ? style : 'pop-128';
+  const normalizedStyle = BGM_STYLES.includes(style) ? style : 'none';
   const customBpm = Number.isFinite(bpm) && bpm >= 20 && bpm <= 300 ? bpm : null;
   const totalFrames = Math.max(1, Math.ceil(safeDuration * sr));
   const drums = new Float32Array(totalFrames * 2);
@@ -1066,22 +1473,34 @@ export function synthesizeTrack({
 
   const cfg = BGM_CONFIGS[normalizedStyle];
   const defaultBpm = STYLE_BPM[normalizedStyle] ?? 0;
-  const effectiveBpm = normalizedStyle === 'none' ? (customBpm ?? 0) : (customBpm ?? cfg?.bpm ?? defaultBpm);
+  const effectiveBpm = normalizedStyle === 'none'
+    ? (bpm === 0 ? 0 : (customBpm ?? 112.5))
+    : (customBpm ?? cfg?.bpm ?? defaultBpm);
   if (normalizedStyle === 'ambient-drone') {
     renderAmbientDrone({ drums, music, duration: safeDuration, sr, totalFrames, bpm: effectiveBpm });
+  } else if (normalizedStyle === 'vibe-112') {
+    renderVibe112Into({ drums, music, duration: safeDuration, sr, totalFrames, bpm: effectiveBpm, rng });
   } else if (cfg) {
     const activeCfg = effectiveBpm === cfg.bpm ? cfg : { ...cfg, bpm: effectiveBpm };
     renderPattern({ drums, music, duration: safeDuration, sr, totalFrames, rng, cfg: activeCfg });
   }
 
   const allHush = Array.isArray(hushWindows) ? [...hushWindows] : [];
-  if (normalizedStyle !== 'none' && Array.isArray(cuts)) {
+  const manualSfxList = Array.isArray(sfxEvents) ? sfxEvents : [];
+  if (Array.isArray(cuts) && cuts.length > 0) {
     const isAmbient = normalizedStyle === 'ambient-drone';
-    const hitType = isAmbient ? 'ding' : normalizedStyle === 'cyber-120' ? 'sub-drop' : 'pop';
+    const isVibe112 = normalizedStyle === 'vibe-112';
+    const isPureSfx = normalizedStyle === 'none';
+    const hitType = isAmbient ? 'ding' : (normalizedStyle === 'cyber-120' || isVibe112 || isPureSfx) ? 'sub-drop' : 'pop';
     for (const cutTime of cuts) {
       if (!Number.isFinite(cutTime) || cutTime <= 0.12 || cutTime >= safeDuration - 0.08) continue;
-      addSfxEvent(sfxBuf, { time: Math.max(0, cutTime - 0.16), type: 'whoosh', gain: isAmbient ? 0.12 : 0.24 }, sr, totalFrames, sfxState);
-      addSfxEvent(sfxBuf, { time: cutTime, type: hitType, gain: isAmbient ? 0.08 : 0.22 }, sr, totalFrames, sfxState);
+      // In pure-SFX mode, skip auto-cut foley if explicit SFX already sits near this cut
+      if (isPureSfx && manualSfxList.some((ev) => {
+        const et = Number.isFinite(ev?.time) ? ev.time : Number.isFinite(ev?.timeSec) ? ev.timeSec : -99;
+        return Math.abs(et - cutTime) <= 0.18;
+      })) continue;
+      addSfxEvent(sfxBuf, { time: Math.max(0, cutTime - 0.16), type: 'whoosh', gain: isAmbient ? 0.12 : (isVibe112 || isPureSfx) ? 0.18 : 0.24 }, sr, totalFrames, sfxState);
+      addSfxEvent(sfxBuf, { time: cutTime, type: hitType, gain: isAmbient ? 0.08 : (isVibe112 || isPureSfx) ? 0.2 : 0.22 }, sr, totalFrames, sfxState);
     }
   }
   for (const ev of Array.isArray(sfxEvents) ? sfxEvents : []) {
@@ -1098,7 +1517,7 @@ export function synthesizeTrack({
 
   const fadeIn = Math.min(totalFrames >> 3, Math.floor(0.06 * sr));
   const fadeOut = Math.min(totalFrames >> 2, Math.floor(0.35 * sr));
-  const bgmMaster = normalizedStyle === 'ambient-drone' ? 0.72 : normalizedStyle === 'lofi-88' ? 0.85 : 0.78;
+  const bgmMaster = normalizedStyle === 'ambient-drone' ? 0.72 : normalizedStyle === 'lofi-88' ? 0.85 : normalizedStyle === 'vibe-112' ? 0.84 : 0.78;
   const hpAlpha = (1 / (TWO_PI * 30)) / (1 / (TWO_PI * 30) + 1 / sr);
 
   // Filter BGM bus first, then apply hush digital-silence slots so hush has zero HPF ringing
@@ -1134,8 +1553,15 @@ export function synthesizeTrack({
     samples[p + 1] = mixR === 0 ? 0 : Math.tanh(mixR * 1.12) * 0.94;
   }
 
+  const audioBeatEnergy = computeBeatEnergy(samples, safeDuration, sr, 2, 30);
+  let beatEnergy = audioBeatEnergy;
+  if (normalizedStyle === 'none' && effectiveBpm > 0) {
+    const silentClock = computeSilentBeatEnergy(safeDuration, effectiveBpm, 30);
+    beatEnergy = audioBeatEnergy.map((v, idx) => Math.round(clamp(Math.max(v, (silentClock[idx] || 0) * 0.72), 0, 1) * 10000) / 10000);
+  }
+
   return {
     samples, channels: 2, sampleRate: sr, bpm: effectiveBpm,
-    beatEnergy: computeBeatEnergy(samples, safeDuration, sr, 2, 30),
+    beatEnergy,
   };
 }

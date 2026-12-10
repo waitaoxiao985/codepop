@@ -29,12 +29,13 @@ export const VALID_STYLES = Object.freeze(['kinetic-neon', 'swiss-editorial', 'n
 export const VALID_BG_PATTERNS = Object.freeze(['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);
 export const VALID_CAPTION_STYLES = Object.freeze([
   'pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal',
-  'cinema-serif', 'cinema-gilded', 'cinema-bilingual',
+  'cinema-serif', 'cinema-gilded', 'cinema-bilingual', 'cinema-glass',
 ]);
-export const VALID_HUD_STYLES = Object.freeze(['pill', 'minimal', 'editorial', 'terminal']);
+export const VALID_HUD_STYLES = Object.freeze(['pill', 'minimal', 'editorial', 'terminal', 'cinema-monitor']);
 export const VALID_SCENE_LAYOUTS = Object.freeze(['center', 'split-left', 'split-right', 'editorial']);
 export const VALID_TEMPLATES = Object.freeze(['auto', 'launch-reel', 'deep-dive', 'release-notes', 'benchmark-battle', 'quick-tip']);
-export const VALID_BGMS = Object.freeze(['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'ambient-drone', 'none']);
+export const VALID_BGMS = Object.freeze(['pop-128', 'cyber-120', 'lofi-88', 'arcade-136', 'ambient-drone', 'vibe-112', 'none']);
+export const VALID_BGM_STYLES = VALID_BGMS;
 export const VALID_CINEMA_WORLDS = Object.freeze([
   'vibe-nocturne', 'vibe-gilded', 'vibe-fable', 'vibe-editorial', 'vibe-ink',
 ]);
@@ -42,6 +43,7 @@ export const VALID_SUBTITLE_TONES = Object.freeze(['gold', 'red', 'normal']);
 export const VALID_SFX_TYPES = Object.freeze([
   'pop', 'boing', 'whoosh', 'drop', 'click', 'sparkle', 'ding', 'glitch', 'alarm',
   'chime', 'swell', 'tick', 'bell', 'pluck', 'soft-piano', 'hush', 'page', 'gear', 'sub-drop',
+  'shatter', 'rewind', 'clatter', 'spark',
 ]);
 export const VALID_MUSIC_KEYS = Object.freeze([
   'C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B',
@@ -67,7 +69,7 @@ export const CINEMA_WORLD_DEFAULTS = Object.freeze({
 });
 
 const DEFAULT_META = Object.freeze({
-  title: 'Untitled CodePop', aspect: '9:16', fps: 60, theme: 'candy-pop', bgm: 'pop-128',
+  title: 'Untitled CodePop', aspect: '9:16', fps: 60, theme: 'candy-pop', bgm: 'none',
   musicKey: 'F',
   voice: 'zh-CN-YunxiNeural', voiceRate: '+16%',
   showCaptions: true, showWaveform: true, showProgress: true, brand: '',
@@ -82,7 +84,7 @@ const META_ENUMS = [
 ];
 const META_STRINGS = ['title', 'voice', 'voiceRate', 'brand'];
 const META_BOOLS = ['showCaptions', 'showWaveform', 'showProgress', 'cutOnBeat', 'snapSubtitlesToBeat'];
-const SCENE_ENUMS = [['transition', VALID_TRANSITIONS], ['layout', VALID_SCENE_LAYOUTS]];
+const SCENE_ENUMS = [['transition', VALID_TRANSITIONS], ['layout', VALID_SCENE_LAYOUTS], ['world', VALID_CINEMA_WORLDS]];
 
 const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const isFiniteNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -219,6 +221,12 @@ function validateCinemaField(errors, cinema) {
   }
   if (cinema.warm !== undefined && (!isFiniteNum(cinema.warm) || cinema.warm < 0 || cinema.warm > 1)) {
     errors.push(`meta.cinema.warm must be a finite number between 0 and 1 (got ${cinema.warm})`);
+  }
+  if (cinema.seriesTag !== undefined && typeof cinema.seriesTag !== 'string') {
+    errors.push('meta.cinema.seriesTag must be a string');
+  }
+  if (cinema.monitorHud !== undefined && typeof cinema.monitorHud !== 'boolean') {
+    errors.push('meta.cinema.monitorHud must be a boolean');
   }
 }
 
@@ -476,19 +484,23 @@ function normalizeTransitionOptions(rawOpts) {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps, theme, bgm, style } = {}) {
+export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps, theme, bgm, style, noBgm = false } = {}) {
   if (!isPlainObject(raw)) throw new Error('Invalid storyboard: root must be a plain object');
   const metaOverrides = Object.fromEntries(
     Object.entries({ aspect, fps, theme, bgm, style })
       .filter(([, v]) => v !== undefined && v !== null && v !== '')
       .map(([k, v]) => [k, k === 'fps' ? Number(v) : v]),
   );
-  const hasOverrides = Object.keys(metaOverrides).length > 0;
+  const hasOverrides = Object.keys(metaOverrides).length > 0 || noBgm === true;
   const mergedMeta = raw.meta === undefined
-    ? metaOverrides
+    ? { ...metaOverrides }
     : isPlainObject(raw.meta)
       ? { ...raw.meta, ...metaOverrides }
       : raw.meta;
+  if (noBgm === true && isPlainObject(mergedMeta)) {
+    mergedMeta.bgm = 'none';
+    delete mergedMeta.bgmFile;
+  }
   const mergedRaw = hasOverrides ? { ...raw, meta: mergedMeta } : raw;
 
   const validation = validateStoryboard(mergedRaw);
@@ -518,6 +530,8 @@ export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps,
       grain: rawCinema.grain !== undefined ? rawCinema.grain : worldDef.grain,
       vignette: rawCinema.vignette !== undefined ? rawCinema.vignette : worldDef.vignette,
       warm: rawCinema.warm !== undefined ? rawCinema.warm : worldDef.warm,
+      seriesTag: typeof rawCinema.seriesTag === 'string' ? rawCinema.seriesTag : 'VIBE 知识大赏',
+      monitorHud: Boolean(rawCinema.monitorHud === true || m.hudStyle === 'cinema-monitor'),
     };
   }
   const meta = {
@@ -591,6 +605,7 @@ export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps,
     };
     const transitionOptions = normalizeTransitionOptions(scene.transitionOptions);
     if (transitionOptions) normalizedScene.transitionOptions = transitionOptions;
+    if (typeof scene.world === 'string' && scene.world.trim() !== '') normalizedScene.world = scene.world.trim();
     const normalizedHush = normalizeHushList(scene.hush, beatGrid, index);
     if (normalizedHush) normalizedScene.hush = normalizedHush;
     if (hasExplicitBeats) normalizedScene.beats = roundTime(scene.beats);

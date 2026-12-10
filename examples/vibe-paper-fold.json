@@ -11,8 +11,7 @@
       "warm": 0.35
     },
     "captionStyle": "cinema-gilded",
-    "bgm": "ambient-drone",
-    "bgmGain": 0.72,
+    "bgm": "none",
     "bpm": 75,
     "beatOffset": 0,
     "musicKey": "F",

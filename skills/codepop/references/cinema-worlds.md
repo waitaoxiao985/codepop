@@ -27,19 +27,22 @@ CodePop 电影管线原生支持双画幅，同一套 `ctx.look` 工具与 `scen
     "fps": 30,
     "cinema": {
       "world": "vibe-nocturne",
+      "seriesTag": "VIBE 知识大赏",
+      "monitorHud": true,
       "halation": 0.55,
       "grain": 0.045,
       "vignette": 0.52,
       "warm": 0.15
     },
-    "captionStyle": "cinema-bilingual",
-    "bgm": "ambient-drone",
+    "hudStyle": "cinema-monitor",
+    "captionStyle": "cinema-glass",
+    "bgm": "none",
     "bgmFile": "./assets/bgm.m4a",
     "bgmOffset": 0,
     "bgmGain": 0.62,
-    "bpm": 56.5,
-    "beatOffset": 0.092,
-    "musicKey": "F",
+    "bpm": 112.5,
+    "beatOffset": 0,
+    "musicKey": "Fm",
     "snapSubtitlesToBeat": true,
     "showCaptions": false,
     "showProgress": false,
@@ -49,14 +52,14 @@ CodePop 电影管线原生支持双画幅，同一套 `ctx.look` 工具与 `scen
     {
       "id": "hook",
       "type": "custom",
-      "duration": 17.1,
+      "duration": 17.067,
       "transition": "dissolve",
       "transitionOptions": { "durationSec": 0.6, "scale": 1.03 },
       "sfx": [
         { "atBar": 0, "type": "sub-drop", "gain": 0.72 },
         { "atBeat": 4, "type": "bell", "note": "C5", "gain": 0.52 },
         { "atBeat": 6, "type": "gear", "rotate": true, "gain": 0.42 },
-        { "atBeat": 8, "type": "pluck", "key": "F", "note": "A4", "gain": 0.48 }
+        { "atBeat": 8, "type": "pluck", "key": "Fm", "note": "Ab4", "gain": 0.48 }
       ],
       "hush": { "timeSec": 11.4, "durationSec": 2.4 },
       "subtitles": [
@@ -65,34 +68,51 @@ CodePop 电影管线原生支持双画幅，同一套 `ctx.look` 工具与 `scen
         { "start": 8.6, "end": 12.2, "text": "它是被消除的{不确定性}。", "big": true }
       ],
       "props": { "module": "./scenes/hook.mjs", "fullBleed": true, "hideBg": true }
+    },
+    {
+      "id": "everyday-analogy",
+      "type": "custom",
+      "world": "vibe-fable",
+      "duration": 10.667,
+      "transition": "dissolve",
+      "transitionOptions": { "durationSec": 0.6 },
+      "subtitles": [
+        { "start": 0.2, "end": 4.0, "text": "倒进热咖啡的一勺牛奶，从不自己退回杯沿。" }
+      ],
+      "props": { "module": "./scenes/coffee.mjs", "fullBleed": true, "hideBg": true }
     }
   ]
 }
 ```
 
 ### 关键新增 Schema 字段速查
-- **`meta.cinema`**：`true` 或 `{ world, halation, grain, vignette, warm }`。开启后默认 `showProgress: false`、`showWaveform: false`，并按世界匹配默认 `captionStyle`。
+- **`meta.cinema`**：`true` 或 `{ world, halation, grain, vignette, warm, seriesTag?, monitorHud? }`。开启后默认 `showProgress: false`、`showWaveform: false`，并按世界匹配默认 `captionStyle`。`seriesTag` 默认 `'VIBE 知识大赏'`。
+- **单场景跨世界切换 `scene.world`**：可选覆盖当前幕的电影世界（属于 5 套 `VALID_CINEMA_WORLDS`）。主世界用暗夜 `vibe-nocturne` 时，长片（`≥ 40s`）推荐在日常举例/寓言幕写 `scene.world: "vibe-fable"`（或 `"vibe-editorial"`）切出暖米白反差；双端播放器在渲染当前幕与跨镜转场前幕（`prevSceneCanvas`）时均各自调用 `resolveSceneCinemaConfig(meta, targetScene)`，保证 `dissolve` / `zoom-through` 跨世界丝滑融合。
+- **精密监视器壳子 & 自适应字幕盒（高定爆款推荐组合）**：
+  - **`meta.hudStyle: "cinema-monitor"`**（或 `meta.cinema.monitorHud: true`）：自动激活 `drawCinemaMonitorHud`，呈现四角取景框 `┌ ┐ └ ┘`、左上 `● <seriesTag> / <chapterLabel>`、右上 12 柱实时音频频谱 + `WORLD <SHORT>` + `BEAT xx/yy`、底部全宽 2px 进度线，自适应暗底/浅底世界与 9:16 顶部 12%/底部 22% 安全区。
+  - **`meta.captionStyle: "cinema-glass"`**：自适应毛玻璃圆角字幕盒——暗底世界渲染半透明深蓝黑圆角盒 + 琥珀金句内阅读进度线，切到浅底世界（`isLight: true`）自动变为暖米白圆角盒 + 朱砂红进度线；保留 `{}` 金 / `{!}` 红染色，9:16 严守 `cx = W * 0.50`（`540px`）光学居中。
+- **默认纯音效规范（`meta.bgm: "none"`）**：CodePop 全局默认不生成自制合成音乐，只输出干净的物理拟音/转场音效（与可选配音），发抖音时直接叠加官方曲库热曲；同时引擎在 `bgm: "none"` 下自动启用**静音视觉节拍时钟**（默认 `112.5 BPM`），让监视器频谱、`BEAT xx/yy` 与画面呼吸依然精准卡拍。CLI 可用 `--no-bgm` 强制剥离任意分镜的音乐（含 `bgmFile`）。（旧内置 `"vibe-112"` / `"ambient-drone"` 仅作显式兼容保留。）
 - **`meta.musicKey`**：默认 `'F'`，支持 `'C'|'D'|'E'|'F'|'G'|'A'|'B'|'Am'|'Dm'|'Em'|'Fm'|'Gm'`，用于 `bell`/`pluck`/`soft-piano` 调内定音。
 - **`meta.snapSubtitlesToBeat`**：`boolean`，开启后自动通过 `BeatGrid` 将 `scene.subtitles` 起始时间吸附至半拍网格。
 - **跨场景真过渡 `scene.transition` + `scene.transitionOptions`**：
   - 新增 **`'dissolve'`**（默认 `0.55s`，真跨镜叠化 + 微呼吸缩放）与 **`'zoom-through'`**（默认 `0.55s`，前镜放大穿屏淡出 + 后镜中心涌现）。
   - `scene.transitionOptions`：`{ durationSec?: number, direction?: string, blurPx?: number, scale?: number }`。
 - **`scene.sfx` 增强事件**：
-  - 支持全部拟音与调内乐器：`'chime'` | `'swell'` | `'tick'` | `'bell'` | `'pluck'` | `'soft-piano'` | `'hush'` | `'page'` | `'gear'` | `'drop'` | `'sub-drop'`（以及基础 `'pop'|'boing'|'whoosh'|'click'|'sparkle'|'ding'|'glitch'|'alarm'`）。
+  - 支持全部 23 种拟音与调内乐器：`'shatter'` | `'rewind'` | `'clatter'` | `'spark'` | `'page'` | `'gear'` | `'drop'` | `'sub-drop'` | `'chime'` | `'swell'` | `'tick'` | `'bell'` | `'pluck'` | `'soft-piano'` | `'hush'`（以及基础 `'pop'|'boing'|'whoosh'|'click'|'sparkle'|'ding'|'glitch'|'alarm'`）。
   - 支持定位与防重：`{ time?: number, atBeat?: number, atBar?: number, type: string, gain?: number, note?: string | number, key?: string, rotate?: boolean /* default true */, durationSec?: number }`。
 - **`scene.hush`**：快捷声明 2–3s 绝对静音槽（`{ timeSec, durationSec }` 或数组），在定理/金句落地瞬间对 BGM 做 `0.12s 淡出 → 数字静音 → 0.25s 淡入`。
 
 ---
 
-## 3. 五大精品电影世界（`CINEMA_WORLDS`）
+## 3. 五大精品电影世界（`CINEMA_WORLDS`）与跨世界反差切换
 
-每部作品只选 **1 套世界**，并锁死它的颜色语义从第 0 帧贯穿到片尾（以下默认值与 `src/schema.mjs` 及 `src/web/cinema-look.mjs` 单一数据源严格一致）：
+每部作品先锁定 **1 套主世界** 作为视觉基准，同时保留固定语义三色（如暗夜科普推荐**冰蓝 `#64E3F6` 秩序/基准 · 琥珀金 `#F8C967` 定律/关键量 · 珊瑚红 `#FC593F`/`#E84B75` 无序/错误/热寂**）。对于 **≥ 40s 的长片**，推荐在论证举例或日常类比幕通过 **`scene.world: "vibe-fable"`**（或 `"vibe-editorial"`）切出暖米白手绘反差，打破全程暗黑视觉疲劳，再切回主世界收束高潮（以下默认值与 `src/schema.mjs` 及 `src/web/cinema-look.mjs` 单一数据源严格一致）：
 
 | 世界名 | 气质定位 & 最佳题材 | 底盘 / 氛围 / 材质 | `halation` | `grain` | `vignette` | `warm` | 默认字幕样式 |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **`vibe-nocturne`** *(极夜蓝金)* | 数学、信息论、CS、物理、实时微实验 *(不确定时默认)* | `#010104` 深空 + `#0B1830` 深蓝光池 + 380 星点 + 彗星轨迹；高通透泛光 | `0.55` | `0.045` | `0.52` | `0.15` | `cinema-bilingual` |
 | **`vibe-gilded`** *(鎏金典籍)* | 思想史、科学编年史、人物传记、经典证明 | `#070401`/`#271B10` 暖暗画室切 `#030306` 现代冷暗；悬浮金尘 Bokeh + 滚轮年份 + 朱砂文献印 | `0.42` | `0.04` | `0.62` | `0.35` | `cinema-gilded` |
-| **`vibe-fable`** *(暖色寓言)* | 心理学、行为经济学、生物本能、动物→人类寓言 | 3 层扁平插画视差空间（远景 20% / 中景 100% / 前景 130%）+ 常驻 0–150 仪表盘 | `0.25` | `0.035` | `0.38` | `0.25` | `cinema-serif` |
+| **`vibe-fable`** *(暖色寓言)* | 心理学、行为经济学、生物本能、动物→人类寓言 | `#F5EFE2` 暖米白纸纹浅底（`isLight: true`，另备暗版 `darkBg`）+ 3 层扁平插画视差 + 常驻 0–150 仪表盘 | `0.25` | `0.035` | `0.38` | `0.25` | `cinema-serif` |
 | **`vibe-editorial`** *(纸本杂志 / 蓝图编辑)* | 产品拆解、系统工程、博物科普、设计/建筑原理、财经图解 | `#F4EFE6` 暖米白纸纹 + `#1A1D24` 深墨正文 + 蓝图钴蓝/朱砂克制强调；低泛光保印刷锐度 | `0.12` | `0.025` | `0.18` | `0.12` | `cinema-serif` |
 | **`vibe-ink`** *(东方水墨宣纸)* | 历史典故、东方哲学、诗词文学、文化史（如商鞅立木/道/古建） | `#EFE9DC` 暖宣纸（或 `#0D1114` 暗墨可配）+ 宣纸纤维肌理 + 墨韵笔触 + `#C83E37` 朱砂印 | `0.15` | `0.03` | `0.22` | `0.18` | `cinema-serif` |
 
@@ -211,11 +231,14 @@ export function draw(g, ctx) {
   - `ctx.beatGrid`：由 `createBeatGrid(meta.bpm, meta.beatOffset)` 生成的确定性节拍时钟：
     - `{ bpm, offset, beatSec, barSec, bar(n), beat(n), half(n), e8(n), snap(sec, div = 0.5), phase(sec) }`（1 bar = 4 beats）
 - 确定性工具箱：`ctx.kit`（`clamp, lerp, remap, easeOutCubic, easeInOutCubic, spring, popScale, floatWave, wiggle, seededRandom, alphaColor, resolveAsset, renderMotionText, ...`）
-- 电影美学工具箱：**`ctx.look`**（完整导出表如下）：
+- 电影美学工具箱：**`ctx.look`**（完整导出表如下）
+- 物理与科学演出原语库：**`ctx.sim`**（来自 `src/web/physics-kit.mjs`，详见第 5.2 节）
+
+### 5.1 `ctx.look` 电影美学与外壳 API
 
 | 类别 | 函数 / 符号 | 签名 | 用途与关键要点 |
 | :--- | :--- | :--- | :--- |
-| **世界配置** | `worlds` / `getWorld` | `getWorld(name)` | 解析 5 套电影世界（`vibe-nocturne` / `vibe-gilded` / `vibe-fable` / `vibe-editorial` / `vibe-ink`）与单源默认值 |
+| **世界配置** | `worlds` / `getWorld` / `resolveSceneCinemaConfig` | `resolveSceneCinemaConfig(meta, scene)` | 解析 5 套电影世界与单场景 `scene.world` 跨世界覆盖（含 `isLight`/`bg`/`halation`/`grain`/`vignette`/`warm`） |
 | **房间景深** *(新增)* | `createRoomPlate` | `createRoomPlate(w, h, drawFn, { blurPx=6, seed=1 })` | 离线预绘房间/建筑背景并烘焙景深模糊，返回可复用 Canvas（放模块外缓存，避免每帧重绘） |
 | **房间景深** *(新增)* | `drawRoomPlate` | `drawRoomPlate(g, plate, w, h, { parallaxX, parallaxY, zoom, alpha })` | 零开销视差绘制房间 Plate（典型视差 `0.4–0.5×` 相机位移） |
 | **对数相机** *(新增)* | `createLogCamera` | `createLogCamera({ s0, s1, x0, y0, x1, y1, width, height })` | 返回 `{ eval(k), project(lx, ly, state), screenScale(state) }`，严格 `exp(lerp(ln s0, ln s1, k))` + `1/s` 焦点加权 |
@@ -228,8 +251,25 @@ export function draw(g, ctx) {
 | **光学氛围** | `drawStarfield` / `drawComet` | `drawStarfield(g,w,h,lt,opts)` / `drawComet(g,x,y,vx,vy,opts)` | 夜曲 380 闪烁星野与白热核心彗星 |
 | **光学氛围** | `drawLightShafts` / `drawBokeh` | `drawLightShafts(g,lt,opts)` / `drawBokeh(g,w,h,lt,opts)` | 窗口/台灯丁达尔光束（`a ~0.045–0.06`）+ 前景镜头散景光斑 |
 | **光学后处理** | `applyHalation` / `applyFilmGrainAndVignette` | 引擎自动调用（也可手动中间层调用） | 双级 `1/4+1/8` 阈值泛光（绝不跑慢速全屏 blur）+ 确定性胶片颗粒与冷暖暗角 |
-| **字幕与 HUD** | `parseCinemaMarkup` / `drawCinemaSubtitles` | 自动由 `scene.subtitles` 触发 | 双画幅响应式无框字幕，解析 `{gold}` / `{!red}` 内联染色 |
+| **字幕与 HUD** | `parseCinemaMarkup` / `drawCinemaSubtitles` | 自动由 `scene.subtitles` 触发 | 双画幅响应式无框字幕 + **`cinema-glass`** 深浅自适应毛玻璃圆角字幕盒（含句内进度条），解析 `{gold}` / `{!red}` 内联染色 |
+| **字幕与 HUD** | `drawCinemaMonitorHud` *(新增)* | `drawCinemaMonitorHud(g, { width, height, timeSec, totalDuration, world, seriesTag, chapterLabel, beatEnergy, beatGrid, alpha })` | 精密监视器外壳：四角取景框、`seriesTag / chapterLabel`、12 柱确定性实时频谱、`WORLD`、`BEAT xx/yy` 与底部 2px 进度线 |
 | **字幕与 HUD** | `drawYearOdometerHud` / `drawChapterTagCinema` / `drawTitleCard` | 传入 `{ width, height, ... }` 自动双画幅避让 | 滚轮鎏金年份+`文献`朱印 / 30% 低调章节标 / 夜曲聚字与鎏金射光片名卡 |
+
+### 5.2 `ctx.sim` 物理与科学演出原语速查表（`src/web/physics-kit.mjs`）
+
+所有 `ctx.sim` 物理模拟均以固定步长 `dt = 1/60` 确定性预计算并缓存轨迹（**严禁 `Math.random()` / `Date.now()`**），保证乱序任意时间戳 `t` 逐像素 100% 一致，并原生适配 `16:9` / `9:16`（`cx = W * 0.50` 视觉居中）及暗夜/浅底世界。推荐在模块顶层（或按配置 key 缓存）创建一次模拟实例，渲染帧直接传入局部时间 `lt`：
+
+| 演出原语 | 工厂 / 绘制签名 | 核心视觉与物理行为 | 典型用途 |
+| :--- | :--- | :--- | :--- |
+| **1. 落杯破碎与倒带失败** | `createShatterGlass(opts)` + `drawShatterGlass(g, sim, t, opts)` | 玻璃杯下落（`dropDuration`）撞击透视桌面碎成 36–48 块确定性刚体碎片（重力+旋转+地面弹跳）；支持 `rewindStart` / `rewindFailAt` 展示 `[<< ATTEMPTING REWIND // t → -t]` 回溯虚线短暂回聚后物理失稳二次崩塌 | 不可逆过程、时间之箭、破镜难圆钩子 |
+| **2. 分子碰撞扩散腔室** | `createParticleBox(opts)` + `drawParticleBox(g, sim, t, opts)` | 48 颗冰蓝/琥珀金分子在左半腔做真实 2D 弹性碰壁与粒子间碰撞；`dividerOpenAt` 抽掉隔板自然扩散全腔；自动统计左右分子数、计算微观态数 `W = C(N, k)` 并渲染 `MICROSTATES (W)` 读数面板 | 统计力学、热力学第二定律、扩散与概率 |
+| **3. 咖啡牛奶涡流扩散** | `drawSwirlDiffusion(g, cx, cy, r, t, opts)` | 精细俯视陶瓷杯（杯耳+柔阴影）+ 深棕浓缩液面 + 确定性阿基米德螺旋奶泡随 `progress ∈ [0,1]` 旋转、拉伸、羽化并趋于均匀（暗夜与暖米白 `vibe-fable` 均高质感） | 日常生活类比幕（切 `scene.world: "vibe-fable"`） |
+| **4. 刚体积木塔倒塌** | `createBlockTower(opts)` + `drawBlockTower(g, sim, t, opts)` | 7–9 层阶梯彩色积木竖立 → `collapseAt` 受微扰动后按重力+角动量+地面碰撞确定性倾倒散落并静置；支持比例胶囊（如 `1 : 32,247,603,683,100`） | 有序态 vs 无序态数量级悬殊、系统崩塌 |
+| **5. 3D 旋转 DNA 负熵流** | `drawHelixStream(g, cx, cy, r, t, opts)` | 左侧有序冰蓝能量射线射入中央虚线能量环 + 中央 3D 深度排序旋转双螺旋（金/冰蓝碱基对）+ 右侧珊瑚红无序高熵废热粒子喷散 + 底部双对比公式胶囊（如 `ΔS_生命 < 0` vs `ΔS_宇宙 > 0`） | 生命以负熵为食、耗散结构、系统开放性 |
+| **6. 公式爆发 / 滚轮 / 高斯扫描** | `drawFormulaHero(g, x, y, t, opts)` / `drawOdometerCounter(g, x, y, value, opts)` / `drawGaussianScan(g, x, y, w, h, t, opts)` | 屏高 20%+ 超大核心字与科学公式爆发（支持 `_` 下标、`^` 上标、语义分色与胶囊副注）；等宽不抖动滚轮计数（千分位/科学计数法）；发光扫描光头高斯钟形分布曲线 | `8.6s` 核心概念大字、定理降临、天文级数字飙升、正态分布 |
+| **7. 宇宙/历史时间轴与三卡片** | `drawCosmosTimeline(g, x, y, w, t, opts)` | 左低熵冰蓝 → 中当前琥珀金点 → 右热寂珊瑚红渐变时间轴 + 节点标 + 下方 1–3 张发光极简概念卡片逐拍显现 | 终章升华、宇宙尺度收束、三要点总结回顾 |
+
+> **爆款铁律：** 能用 `ctx.sim` 演真物理过程，绝不画静态箭头配圆角卡片；语义三色保持**冰蓝（秩序/输入）· 琥珀金（规律/焦点）· 珊瑚红（混乱/废热/警示）**，一镜内同时呈现“变化前”与“变化中”的因果张力。
 
 ---
 
@@ -239,13 +279,13 @@ export function draw(g, ctx) {
 | 类别 | `type` | 用途与听感 | 推荐参数 |
 | :--- | :--- | :--- | :--- |
 | **调内乐器** | `bell` / `pluck` / `soft-piano` | 概念揭晓、公式落地、章节起拍、金句定音，按 `meta.musicKey` 精确合调 | `{ atBar: 2, type: "bell", note: "C5", gain: 0.5 }` |
-| **物理拟音** | `page` / `gear` / `drop` / `sub-drop` | 翻页/手稿、齿轮/机制步进、水滴/点落、电影低频下潜重拍（90→32Hz） | `{ atBeat: 4, type: "gear", rotate: true, gain: 0.42 }` |
+| **物理拟音** | `shatter` / `rewind` / `clatter` / `spark` / `page` / `gear` / `drop` / `sub-drop` | 玻璃碎裂、倒带回卷、木块/积木倒塌、粒子闪烁、翻页/手稿、齿轮、水滴、电影低频下潜重拍（90→32Hz） | `{ atBeat: 4, type: "shatter", rotate: true, gain: 0.72 }` |
 | **经典电影音** | `chime` / `swell` / `tick` / `sparkle` | 轻钟提示、推镜气流、计数器脉冲、星尘闪现 | `{ atBeat: 1, type: "swell", gain: 0.55 }` |
 | **绝对静音槽** | `hush` 或 `scene.hush` | 定理落地、灵魂反问前的 2–3s 真空静音呼吸（0.12s 淡出 → 静音 → 0.25s 淡入） | `scene.hush: { timeSec: 11.4, durationSec: 2.4 }` |
 
 ### 6.2 双声画模式混音与交付
-1. **无旁白强卡点 MV 流（`--sfx-only` 双成片）**：
-   - 使用 `meta.bgm: "ambient-drone"` 或本地授权 `meta.bgmFile: "./assets/bgm.m4a"`（建议 `bgmGain: 0.62` 防母带削波）+ 帧级拟音与调内乐器。
+1. **无旁白纯音效流（抖音默认）**：
+   - **默认 `meta.bgm: "none"` + `bpm: 112.5`**（零自制音乐，仅保留物理拟音、调内点睛与自动转场音效，音轨干净、画布按 112.5 BPM 静音节拍时钟律动，上传抖音直接选官方曲库）；如需本地生成带真实授权配乐的完整版再配 `meta.bgmFile: "./assets/bgm.m4a"`（`bgmGain: 0.62`）+ `--sfx-only` 双成片。
    - 一条命令同时产出完整混音版与纯拟音无 BGM 复封装版（`-c:v copy` 零重编码）：
      ```bash
      codepop render film.json --aspect 16:9 --fps 30 --engine auto --det \

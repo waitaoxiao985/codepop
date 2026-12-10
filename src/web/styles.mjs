@@ -7,9 +7,9 @@ export const STYLE_NAMES = Object.freeze(['kinetic-neon', 'swiss-editorial', 'ne
 export const BG_PATTERNS = Object.freeze(['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);
 export const CAPTION_STYLES = Object.freeze([
   'pill', 'subtitle-bar', 'editorial', 'sticker', 'terminal',
-  'cinema-serif', 'cinema-gilded', 'cinema-bilingual',
+  'cinema-serif', 'cinema-gilded', 'cinema-bilingual', 'cinema-glass',
 ]);
-export const HUD_STYLES = Object.freeze(['pill', 'minimal', 'editorial', 'terminal']);
+export const HUD_STYLES = Object.freeze(['pill', 'minimal', 'editorial', 'terminal', 'cinema-monitor']);
 
 export const DEFAULT_STYLE_BY_THEME = Object.freeze({
   'candy-pop': 'kinetic-neon', 'cyber-neon': 'kinetic-neon', 'chalk-3b1b': 'swiss-editorial',

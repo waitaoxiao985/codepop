@@ -19,7 +19,9 @@
       CUSTOM_KIT, CINEMA_LOOK, hexToRgb01, preloadCustomModules,
       createWebGlController, createSafeBeatGrid, resolveActiveCinema, buildCustomSceneContext,
     } from './custom-runtime.mjs';
-    import { applyHalation, applyFilmGrainAndVignette } from './cinema-look.mjs';
+    import { PHYSICS_KIT } from './physics-kit.mjs';
+    import * as cinemaLookMod from './cinema-look.mjs';
+    const { applyHalation, applyFilmGrainAndVignette } = cinemaLookMod;
     import * as canvasScenesMod from './canvas-scenes.mjs';
     import {
       drawCanvasBg, drawCanvasMontage, drawCanvasHookBurst,
@@ -89,9 +91,16 @@
       return { tr, options, durationSec, isCrossKind };
     }
 
+    function resolveSceneCinema(meta, targetScene) {
+      if (typeof cinemaLookMod.resolveSceneCinemaConfig === 'function') {
+        return cinemaLookMod.resolveSceneCinemaConfig(meta, targetScene);
+      }
+      return resolveActiveCinema(meta, targetScene);
+    }
+
     function drawSceneBackground(ctx, { timeSec, beat, theme, styleConfig, width, height, u, cinemaCfg, meta, hideBg }) {
       if (hideBg) {
-        ctx.fillStyle = cinemaCfg ? cinemaCfg.world.bg : (theme.bg || '#05060D');
+        ctx.fillStyle = cinemaCfg ? (cinemaCfg.bg || cinemaCfg.world.bg) : (theme.bg || '#05060D');
         ctx.fillRect(0, 0, width, height);
       } else {
         drawCanvasBg(ctx, { timeSec, beat, theme, styleConfig, width, height, u, cinema: cinemaCfg || meta.cinema });
@@ -100,7 +109,7 @@
 
     function renderSceneToComposed(targetCtx, {
       scene, index, lt, duration, progress, timeSec, beat,
-      meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg,
+      meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg, applyGrain = false,
     }) {
       const W = state.width;
       const H = state.height;
@@ -127,7 +136,7 @@
         width: W, height: H, stageWidth: W, stageHeight: H,
         safe, aspect: meta.aspect || (safe.isPortrait ? '9:16' : safe.isSquare ? '1:1' : '16:9'),
         isPortrait: safe.isPortrait, theme, styleConfig, assets: {},
-        cinema: cinemaCfg,
+        cinema: cinemaCfg, sim: PHYSICS_KIT,
       });
 
       if (scene.type === 'montage') {
@@ -229,6 +238,14 @@
           height: H,
         });
       }
+      if (applyGrain && cinemaCfg && (cinemaCfg.grain > 0 || cinemaCfg.vignette > 0)) {
+        applyFilmGrainAndVignette(targetCtx, W, H, timeSec, {
+          grain: cinemaCfg.grain,
+          vignette: cinemaCfg.vignette,
+          warm: cinemaCfg.warm,
+          isLight: cinemaCfg.isLight,
+        });
+      }
     }
 
     function runCrossTransition(g, prevCanvas, currCanvas, w, h, tr, progress, options, legacyCtx) {
@@ -300,8 +317,10 @@
       const u = safe.u;
       const isCustom = scene.type === 'custom';
       const customProps = isCustom && scene.props ? scene.props : null;
-      const cinemaCfg = resolveActiveCinema(meta.cinema);
+      const cinemaCfg = resolveSceneCinema(meta, scene);
       const beatGrid = state.beatGrid || createSafeBeatGrid(state.bpm, meta.beatOffset);
+      const resolvedSeriesTag = typeof meta.cinema?.seriesTag === 'string' ? meta.cinema.seriesTag : 'VIBE 知识大赏';
+      const resolvedHudStyle = meta.hudStyle || styleConfig.hudStyle;
       const trInfo = resolveTransitionInfo(scene, index, duration);
       const nextScene = scenes[index + 1] || null;
       const nextRawTr = String(nextScene?.transition || '').trim().toLowerCase();
@@ -312,9 +331,10 @@
 
       if (inCrossWindow) {
         const prevIndex = index - 1;
-        const cacheKey = `${prevIndex}:${W}x${H}:${state.overrideStyle || ''}`;
+        const prevScene = scenes[prevIndex];
+        const prevCinemaCfg = resolveSceneCinema(meta, prevScene);
+        const cacheKey = `${prevIndex}:${W}x${H}:${state.overrideStyle || ''}:${prevCinemaCfg?.worldName || ''}`;
         if (state.prevCacheKey !== cacheKey) {
-          const prevScene = scenes[prevIndex];
           const { start: prevStart, duration: prevDur } = getSceneTiming(prevScene);
           const prevLt = Math.max(0, prevDur - 1e-3);
           const prevTimeSec = clamp(prevStart + prevLt, 0, state.totalDuration);
@@ -322,18 +342,18 @@
             scene: prevScene, index: prevIndex, lt: prevLt, duration: prevDur,
             progress: clamp(prevLt / prevDur, 0, 1), timeSec: prevTimeSec,
             beat: sampleBeatEnergy(prevTimeSec), meta, theme, styleConfig, safe,
-            cinemaCfg, beatGrid, includeBg: true,
+            cinemaCfg: prevCinemaCfg, beatGrid, includeBg: true, applyGrain: true,
           });
           state.prevCacheKey = cacheKey;
         }
 
         renderSceneToComposed(composedCtx, {
           scene, index, lt, duration, progress, timeSec: t, beat,
-          meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: true,
+          meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: true, applyGrain: true,
         });
 
         mainCtx.setTransform(1, 0, 0, 1, 0, 0);
-        mainCtx.fillStyle = cinemaCfg ? cinemaCfg.world.bg : (theme.bg || '#05060D');
+        mainCtx.fillStyle = cinemaCfg ? (cinemaCfg.bg || cinemaCfg.world.bg) : (theme.bg || '#05060D');
         mainCtx.fillRect(0, 0, W, H);
         runCrossTransition(
           mainCtx, prevSceneCanvas, composedCanvas, W, H, trInfo.tr,
@@ -352,7 +372,7 @@
         // 2) Render active scene (+ optional glowCanvas & halation) into composedCanvas ONCE
         renderSceneToComposed(composedCtx, {
           scene, index, lt, duration, progress, timeSec: t, beat,
-          meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: false,
+          meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: false, applyGrain: false,
         });
 
         // 3) Single transition composite pass onto mainCanvas (never double-composited)
@@ -374,16 +394,19 @@
 
       // 4) Captions, cinema subtitles, waveform & HUD
       drawCanvasCaptionsAndHud(mainCtx, {
-        plan: state.plan, scene, index, timeSec: t, lt, duration, beat,
+        plan: state.plan, scene, index, timeSec: t, lt, duration, beat, beatEnergy: beat,
+        beatGrid, seriesTag: resolvedSeriesTag, hudStyle: resolvedHudStyle, cinemaCfg,
         theme, styleConfig, safe, width: W, height: H, totalDuration: state.totalDuration,
       });
 
       // 5) Cinema deterministic film grain + radial vignette post-pass before VideoFrame capture
-      if (cinemaCfg && (cinemaCfg.grain > 0 || cinemaCfg.vignette > 0)) {
+      // (During cross-scene transitions, each world already baked its own grain/vignette pre-blend.)
+      if (!inCrossWindow && cinemaCfg && (cinemaCfg.grain > 0 || cinemaCfg.vignette > 0)) {
         applyFilmGrainAndVignette(mainCtx, W, H, t, {
           grain: cinemaCfg.grain,
           vignette: cinemaCfg.vignette,
           warm: cinemaCfg.warm,
+          isLight: cinemaCfg.isLight,
         });
       }
     }

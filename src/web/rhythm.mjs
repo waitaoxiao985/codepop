@@ -8,7 +8,8 @@ export const BGM_DEFAULT_BPM = Object.freeze({
   'lofi-88': 88,
   'arcade-136': 136,
   'ambient-drone': 60,
-  none: 120,
+  'vibe-112': 112.5,
+  none: 112.5,
 });
 
 export const PACE_PROFILES = Object.freeze({

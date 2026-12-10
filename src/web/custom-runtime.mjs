@@ -10,9 +10,12 @@ import {
   renderStyleTag, renderCardFrame, renderMotionText, renderHandCircle, renderHandUnderline,
 } from './scene-kit.mjs';
 import * as rhythmMod from './rhythm.mjs';
-import { CINEMA_LOOK, resolveCinemaConfig, applyHalation } from './cinema-look.mjs';
+import * as cinemaLookMod from './cinema-look.mjs';
+import { PHYSICS_KIT } from './physics-kit.mjs';
 
-export { CINEMA_LOOK };
+const { CINEMA_LOOK, resolveCinemaConfig, applyHalation } = cinemaLookMod;
+
+export { CINEMA_LOOK, PHYSICS_KIT };
 
 export function createSafeBeatGrid(bpm = 120, beatOffset = 0) {
   const safeBpm = Number.isFinite(Number(bpm)) && Number(bpm) > 0 ? Number(bpm) : 120;
@@ -43,9 +46,27 @@ export function createSafeBeatGrid(bpm = 120, beatOffset = 0) {
   });
 }
 
-export function resolveActiveCinema(metaCinema) {
+export function resolveActiveCinema(metaOrCinema, scene = null) {
+  if (!metaOrCinema) return null;
+  const isFullMeta = typeof metaOrCinema === 'object'
+    && ('cinema' in metaOrCinema || 'hudStyle' in metaOrCinema || 'title' in metaOrCinema || 'aspect' in metaOrCinema);
+  const metaCinema = isFullMeta ? metaOrCinema.cinema : metaOrCinema;
   if (!metaCinema) return null;
   if (typeof metaCinema === 'object' && metaCinema.enabled === false) return null;
+  if (typeof cinemaLookMod.resolveSceneCinemaConfig === 'function') {
+    const metaArg = isFullMeta ? metaOrCinema : { cinema: metaCinema };
+    return cinemaLookMod.resolveSceneCinemaConfig(metaArg, scene);
+  }
+  if (scene && typeof scene.world === 'string' && scene.world.trim()) {
+    const base = typeof metaCinema === 'object' ? { ...metaCinema } : {};
+    delete base.bg;
+    delete base.halation;
+    delete base.grain;
+    delete base.vignette;
+    delete base.warm;
+    base.world = scene.world.trim();
+    return resolveCinemaConfig(base);
+  }
   return resolveCinemaConfig(metaCinema);
 }
 
@@ -61,7 +82,7 @@ export function buildCustomSceneContext(ctx = {}, overrides = {}) {
     : (Number.isFinite(Number(meta.bpm)) && Number(meta.bpm) > 0 ? Number(meta.bpm) : 124);
   const beatOffset = Number.isFinite(Number(meta.beatOffset)) ? Number(meta.beatOffset) : 0;
   const beatGrid = ctx.beatGrid || createSafeBeatGrid(bpm, beatOffset);
-  const cinema = ctx.cinema !== undefined ? ctx.cinema : resolveActiveCinema(meta.cinema);
+  const cinema = ctx.cinema !== undefined ? ctx.cinema : resolveActiveCinema(meta, scene);
   return {
     ...ctx,
     props,
@@ -73,6 +94,7 @@ export function buildCustomSceneContext(ctx = {}, overrides = {}) {
     cinema,
     kit: CUSTOM_KIT,
     look: CINEMA_LOOK,
+    sim: PHYSICS_KIT,
     ...overrides,
   };
 }

@@ -20,8 +20,8 @@
 | 维度 | ① 无旁白强卡点 MV 流 *(Voiceless MV)* | ② 磁性旁白解说流 *(Narrated Explainer)* |
 | :--- | :--- | :--- |
 | **最佳题材** | 高级美学科普、概念推演、思想史、艺术 MV 质感短片 | 硬核长逻辑拆解、技术架构、新闻/商业深度解读 |
-| **音频配置** | `meta.bgm: "ambient-drone"` 或外挂 `meta.bgmFile` + `meta.musicKey` + 帧级拟音 + `--sfx-only` 双成片 | `edge-tts`（`zh-CN-YunxiNeural` 等）+ **严格 `-10dB` 智能呼吸 Ducking**（停顿自动回弹 2–4 dB）+ BGM + 拟音 |
-| **文字与字幕** | 底部单行无框电影字幕（`scene.subtitles` + `snapSubtitlesToBeat: true`），留 **26–42%** 无字幕呼吸时间 | 旁白讲完整逻辑；**屏幕大字关键词 ≤ 8 汉字/组、同屏 ≤ 2 组** + 底部精简字幕 |
+| **音频配置** | **默认 `meta.bgm: "none"` 纯音效 + `bpm: 112.5` 静音视觉节拍时钟**（仅输出干净物理拟音与转场音效，发抖音直接套官方热曲；可选外挂 `meta.bgmFile` 授权曲目或 `--no-bgm` 剥离音乐） | `edge-tts`（`zh-CN-YunxiNeural` 等）+ 物理拟音（默认 `bgm: "none"` 无自制音乐；外挂 `meta.bgmFile` 时自动 `-10dB` 呼吸 Ducking） |
+| **文字与字幕** | 底部电影字幕（推荐 `captionStyle: "cinema-glass"` 自适应毛玻璃框 + `hudStyle: "cinema-monitor"` 精密监视器壳子，或无框字幕，`snapSubtitlesToBeat: true`），留 **26–42%** 无字幕呼吸时间 | 旁白讲完整逻辑；**屏幕大字关键词 ≤ 8 汉字/组、同屏 ≤ 2 组** + 底部精简字幕 |
 | **节奏法则** | 画面事件、字幕进场与拟音严丝合缝卡在 `ctx.beatGrid` 拍点上 | 旁白触发时间轴自动重排，画面每 `≤ 3s` 必有结构推进 |
 
 ---
@@ -107,11 +107,12 @@
 
 初版能讲清故事，但决定“普通代码动画”与“Opus 5.5 电影级爆款”分水岭的，是以下三道专项打磨：
 
-### 4.1 Look Pass — “房间化打光空间”（反黑底飘线）
-浮在纯黑背景上的细线叫**图表**；放进打好光的低对比空间里的同一机构，叫**电影场景**。
-- **离线房间 Plate + 视差**：用 `ctx.look.createRoomPlate(w, h, drawFn, { blurPx: 6 })` 预绘书架、拱窗、砖墙、实验台或建筑剪影（中心留白、道具靠边），再用 `drawRoomPlate` 以 `0.4–0.5×` 相机视差叠加纵深。
-- **物理材质取代色块**：用 `drawBrassRing`（斜切高光黄铜环）、`drawHotCurve`（白热炽铁冷却余烬）、`drawCutaway`（纵剖面多孔墙体与内部流体）、`drawLoupe`（`×4–×6` 黄铜放大镜重绘同一微几何）、`drawSilhouetteFigure`（冷月背光+暖烛手光无脸剪影）、`drawPaperTexture`（纤维纸纹毛边）。
-- **空气感与分层泛光**：在 `draw` 层叠 `drawLightShafts`（`a ~0.045–0.06` 丁达尔光束）与 `drawBokeh`（前景散景）；一切实体放 `drawUnder`，避免 Halation 冲白；严控高亮强调色像素占比在 **0.1%–3.4%**（超过 6% 触发 `FLOOD`）。
+### 4.1 Look Pass — “物理小剧场 + 房间化打光 + 跨世界反差”（反黑底静态摆件）
+浮在纯黑背景上的静态图标与细线叫**图表**；在精密监视器视框内实时演物理因果、并随论证节奏切换深浅世界的，才叫**顶级知识电影**。
+- **物理小剧场优于静态摆件（`ctx.sim`）**：优先调用 `ctx.sim`（`physics-kit.mjs`）7 组确定性原语——`createShatterGlass`/`drawShatterGlass`（碎裂与倒带失败）、`createParticleBox`/`drawParticleBox`（分子弹性碰撞扩散 + `W` 微观态计数）、`drawSwirlDiffusion`（咖啡牛奶阿基米德涡流）、`createBlockTower`/`drawBlockTower`（积木塔倒塌）、`drawHelixStream`（3D DNA 负熵流）、`drawFormulaHero`/`drawOdometerCounter`/`drawGaussianScan`（超大公式爆发/滚轮计数/高斯扫描）、`drawCosmosTimeline`（宇宙时间轴与三卡片），让定律当场“自己演出来”。
+- **高对比语义三色铁律**：全片仅用**冰蓝 `#64E3F6`（秩序/低熵/基准）· 琥珀金 `#F8C967`（规律/公式/焦点）· 珊瑚红 `#FC593F`/`#E84B75`（混乱/高熵/废热/警示）**承载信息对比；严控暗底高亮强调色占比 **0.1%–3.4%**（超过 6% 触发 `FLOOD`）。
+- **跨世界反差切换（`scene.world`）**：长片（`≥ 40s`）若主世界是暗夜 `vibe-nocturne`，强烈建议在日常举例/寓言幕用 **`scene.world: "vibe-fable"`**（或 `"vibe-editorial"`）切出暖米白手绘反差，一键打破暗黑疲劳；同时推荐启用 **`hudStyle: "cinema-monitor"`**（四角取景框、`seriesTag / chapterLabel`、12 柱实时频谱、`WORLD`、`BEAT xx/yy`）+ **`captionStyle: "cinema-glass"`**（暗底深蓝毛玻璃+金进度线，浅底自动暖白框+朱砂线）+ `meta.cinema.seriesTag`，让跨世界转场仍保持统一节目质感。
+- **离线房间 Plate + 物理材质 + 分层泛光**：用 `ctx.look.createRoomPlate` / `drawRoomPlate` 建视差景深；用 `drawBrassRing` / `drawHotCurve` / `drawCutaway` / `drawLoupe` / `drawSilhouetteFigure` / `drawPaperTexture` 取代纯色块；在 `draw` 层叠 `drawLightShafts` 与 `drawBokeh`，一切实体放 `drawUnder` 防 Halation 冲白。
 
 ### 4.2 Motion Pass — 让机制当场活起来（零硬开关、因果转场）
 - **同一帧内演完因果**：把“静态结果切换”改为实时连续演化（新圆环从笔尖长出、轨迹保留旧态的**记忆曲线**、热笔尖过后 1.2s **平滑冷却**、拨弦振幅指数衰减、入场新成员单次闪光）。
@@ -122,9 +123,9 @@
 ### 4.3 Sound Pass — 拍点网格、调内乐器、轮换拟音与 2–3s 静音槽
 - **声音必有画面原因**：每记拟音对应具体画面动作，且峰值落在画面动作当帧或后 1 帧（光先于声）。
 - **节拍网格对齐**：用 `sfx[].atBar` / `atBeat` 与 `ctx.beatGrid`（`bar/beat/half/e8/snap`）对齐音乐重拍；开启 `meta.snapSubtitlesToBeat: true` 让无旁白字幕自然落拍。
-- **调内乐器点睛 + 轮换防重**：概念揭晓/金句落地用 `bell` / `pluck` / `soft-piano`（跟随 `meta.musicKey` 合调）；高频机械/材质动作配 `gear` / `page` / `drop` / `sub-drop` 并保持默认 `rotate: true`，消除“同一声效重复 10 遍”的塑料感。
+- **调内乐器点睛 + 物理拟音 + 轮换防重**：物理动作优先配 `shatter`（玻璃碎裂）/ `rewind`（倒带）/ `clatter`（积木倒塌）/ `spark`（粒子闪烁）/ `gear` / `page` / `drop` / `sub-drop`；概念揭晓用 `bell` / `pluck` / `soft-piano`（跟随 `meta.musicKey` 合调），并保持默认 `rotate: true` 消除机械重复塑料感。
 - **2–3 秒绝对静音槽（`scene.hush`）**：在核心定理揭晓、灵魂反问或认知反转瞬间放入 `scene.hush: { timeSec, durationSec: 2.2 }`，让 BGM 瞬间真空退场再缓缓抬起，戏剧张力远胜加响鼓点。
-- **双模式混音纪律**：无旁白流同时导出完整版与 `--sfx-only` 供抖音选官方曲库；旁白流依赖引擎 `-10dB` 智能呼吸 Ducking，绝不让 BGM 与人声打架。
+- **纯音效优先纪律**：成片**默认 `meta.bgm: "none"`（不要自己设计的合成音乐）**，只输出干净的物理拟音/转场音效 + 可选配音，同时由 `meta.bpm`（默认 `112.5`）驱动静音视觉节拍时钟，方便发抖音直接套官方曲库热曲；任意旧分镜可用 `--no-bgm` 一键剥离音乐。若本地需要带真实配乐的完整版，再外挂 `meta.bgmFile` 授权曲目并配 `--sfx-only` 双成片。
 
 ---
 
@@ -144,9 +145,9 @@
 
 | 维度 | ❌ 红线禁止（AI 味 / PPT 味 / 塑料感） | ✅ 电影级必达标准（Opus 5.5 质感） |
 | :--- | :--- | :--- |
-| **构图与空间** | 满屏默认居中大字 + 3 个圆角卡片并排 + 纯黑底飘孤立线条（“4K 述职 PPT”） | **房间化打光空间**（`createRoomPlate` 视差 + 光束 + 前景散景）、三层景深、有效留白 ≥30%、主体宽 ≥60% |
-| **讲解与形象** | 通用星点折线、发光圆环贴标签、纯柱状图充数、无生活锚点 | **先找具象日常形象**、画得像它本身、每镜通过**遮字幕三问**、动词当场发生 |
-| **色彩与材质** | 默认赛博蓝紫霓虹渐变、高饱和荧光色满屏（`FLOOD` >6%）、实心色块吃辉光发白、满屏廉价 Drop Shadow | 锁死 **5 套电影世界之一** + 固定 3 行颜色语义表；强调色仅占 **0.1–3.4%**；实体放 `drawUnder`、发光放 `draw`；叠加真实物理材质与胶片颗粒 |
+| **构图与空间** | 满屏默认居中大字 + 3 个圆角卡片并排 + 纯黑底飘孤立线条 + 全程死黑单一色调无反差 | **物理小剧场（`ctx.sim`）+ 房间化打光空间**（`createRoomPlate` 视差）+ 长片 **`scene.world: "vibe-fable"`** 暖米白反差幕 + **`cinema-monitor`** 精密监视器壳子，有效留白 ≥30% |
+| **讲解与形象** | 通用星点折线、发光圆环贴标签、静态图标摆件、纯柱状图充数 | **先找具象日常形象**、用 `ctx.sim` 演真物理过程（碎裂/分子碰撞/涡流/积木/DNA 负熵流）、每镜过**遮字幕三问**、动词当场发生 |
+| **色彩与材质** | 默认赛博蓝紫霓虹渐变、高饱和荧光色满屏（`FLOOD` >6%）、实心色块吃辉光发白、满屏廉价 Drop Shadow | 锁死 **5 套电影世界** + **高对比语义三色（冰蓝/琥珀金/珊瑚红）**；暗底强调色仅占 **0.1–3.4%**；实体放 `drawUnder`、发光放 `draw`；`cinema-glass` 深浅自适应字幕盒 |
 | **前 3 秒钩子** | 慢黑淡入 >0.3s、“大家好今天聊…”、“两千多年前”、前 3s 只有背景星尘微动、首句与首帧脱节 | Frame 0 **单一巨大 Money Shot**、**`0.5s` 首句可读**、**`0–3s` 可见因果变化**、音画同义、**`8.6s` 核心概念大字** |
 | **运动与镜头** | 线性匀速运动、硬切 / 默认 slide 翻页、`if (lt < X)` 单帧硬开关、大幅推拉用线性缩放漂移、画面静止 >3 秒 | 物理惯性缓动 + **`createLogCamera` 对数缩放** + 真跨镜 **`dissolve` / `zoom-through`** + 零单帧跳变 + 画面静止 ≤3 秒 |
 | **字幕与节奏** | 无休止每句强塞新图（0% 不画）、文字墙超过安全区、长破折号泛滥（>3 次）、阅读超速（>5.5 字/秒）、无字幕呼吸 <15% | **五分之一不画原则** + **26–42% 无字幕呼吸感**；单行不折行（`16:9 ≤20` / `9:16 ≤14`）；旁白流屏幕关键词 ≤8 字；双画幅严守安全区 |

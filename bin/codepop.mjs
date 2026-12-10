@@ -52,7 +52,7 @@ ${c.bold}COMMANDS${c.reset}
     --quality <draft|standard|delivery> (default standard)  --gpu  --browser-gpu <auto|hardware|software>  --engine <auto|cdp|webcodecs>  --concurrency <auto|n>
     --theme <${VALID_THEMES.join('|')}>
     --style <${VALID_STYLES.join('|')}>
-    --bgm <${VALID_BGMS.join('|')}>
+    --bgm <${VALID_BGMS.join('|')}>  --no-bgm
     --srt <path.srt>  --stills <t1,t2,...>  --sheet <N|t1,t2,...>  --motion <t0,t1>  --sfx-only [path.mp4]  --det
     --gif <path.gif>  --gif-fps <n>  --gif-width <n>  --gif-full
   ${c.cyan}audit${c.reset} <mp4> [--script <storyboard>] [--json] [--strict]  Run visual QA & Anti-Slop audit (dark, freeze, pops, FLOOD, HOOK)
@@ -217,7 +217,7 @@ function createStarterStoryboard({ theme = 'candy-pop', style, aspect = '9:16' }
     meta: {
       title: 'My Awesome Project Promo', aspect, fps: 30, theme,
       style: style || DEFAULT_STYLE_BY_THEME[theme] || 'kinetic-neon',
-      bgm: THEME_BGM[theme] || 'pop-128', voice: 'en-US-AndrewNeural', voiceRate: '+10%',
+      bgm: 'none', bpm: 112.5, voice: 'en-US-AndrewNeural', voiceRate: '+10%',
       showCaptions: true, showWaveform: true, showProgress: true, brand: 'codepop',
     },
     scenes: scenes.map(([id, type, duration, transition, sfx, voiceover, props]) => ({
@@ -497,7 +497,7 @@ async function cmdRender(positionals, flags) {
   };
 
   const result = await renderVideo({
-    storyboardPath: resolved, outPath, enableVo: !flags['no-vo'], concurrency,
+    storyboardPath: resolved, outPath, enableVo: !flags['no-vo'], noBgm: Boolean(flags['no-bgm']), concurrency,
     gifPath: pathFlag('gif'), gifFull: Boolean(flags['gif-full']), srtPath: pathFlag('srt'),
     stills, sheet, motion, sfxOnlyOut, supersample, verifyDet, onProgress,
     qualityPreset: qualityName, gpuEncoder: Boolean(flags.gpu), browserGpu, engine,

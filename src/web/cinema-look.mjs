@@ -95,15 +95,17 @@ export const CINEMA_WORLDS = Object.freeze({
   'vibe-fable': Object.freeze({
     name: 'vibe-fable',
     label: 'Vibe Fable',
-    isLight: false,
+    isLight: true,
     defaultCaptionStyle: 'cinema-serif',
-    bg: '#0E0B09',
-    bgWarm: '#140E09',
-    bgCold: '#0A0B12',
-    pool: '#241B12',
-    poolCold: '#141720',
+    bg: '#F5EFE2',
+    bgWarm: '#F8F2E4',
+    bgCold: '#EEE8DA',
+    darkBg: '#0E0B09',
+    darkPool: '#241B12',
+    pool: '#FFFDF7',
+    poolCold: '#EDE4D3',
     poolAlpha: 0.45,
-    floorGlow: '#332212',
+    floorGlow: null,
     halation: 0.25,
     halationFarRatio: 0.58,
     halationThreshold: 'contrast(2.2) brightness(0.92)',
@@ -111,7 +113,25 @@ export const CINEMA_WORLDS = Object.freeze({
     vignette: 0.38,
     warm: 0.25,
     starCount: 0,
+    paperFiberAlpha: 0.065,
     palette: Object.freeze({
+      ink: '#241D17',
+      sub: '#241D17',
+      en: '#6B5D4D',
+      label: '#7A6A58',
+      gold: '#B87D28',
+      goldHi: '#D99E3E',
+      goldLo: '#8E5E1A',
+      red: '#E04A35',
+      rose: '#E04A35',
+      seal: '#D64531',
+      paper: '#F5EFE2',
+      rule: '#D8CEBC',
+      accent: '#E04A35',
+      dim: '#6B5D4D',
+      mute: '#9A8C7A',
+    }),
+    darkPalette: Object.freeze({
       ink: '#FFFAEB',
       sub: '#FFFAEB',
       en: '#D8CFBF',
@@ -247,7 +267,17 @@ export const CINEMA_WORLD_DEFAULTS = Object.freeze(
     ]),
   ),
 );
-export const CINEMA_CAPTION_STYLES = Object.freeze(['cinema-serif', 'cinema-gilded', 'cinema-bilingual']);
+export const CINEMA_CAPTION_STYLES = Object.freeze([
+  'cinema-serif', 'cinema-gilded', 'cinema-bilingual', 'cinema-glass',
+]);
+
+const WORLD_SHORT_LABELS = Object.freeze({
+  'vibe-gilded': 'WORLD A · GILDED',
+  'vibe-fable': 'WORLD B · FABLE',
+  'vibe-nocturne': 'WORLD C · NOCTURNE',
+  'vibe-editorial': 'WORLD D · EDITORIAL',
+  'vibe-ink': 'WORLD E · INK',
+});
 
 const WORLD_ALIASES = Object.freeze({
   nocturne: 'vibe-nocturne',
@@ -295,6 +325,10 @@ export function resolveCinemaConfig(metaCinema) {
   const captionStyle = typeof raw.captionStyle === 'string' && CINEMA_CAPTION_STYLES.includes(raw.captionStyle.trim().toLowerCase())
     ? raw.captionStyle.trim().toLowerCase()
     : world.defaultCaptionStyle;
+  const seriesTag = typeof raw.seriesTag === 'string' && raw.seriesTag.trim()
+    ? raw.seriesTag.trim()
+    : 'VIBE 知识大赏';
+  const monitorHud = Boolean(raw.monitorHud);
   return {
     enabled: true,
     worldName: world.name,
@@ -308,7 +342,82 @@ export function resolveCinemaConfig(metaCinema) {
     grain,
     vignette,
     warm,
+    seriesTag,
+    monitorHud,
   };
+}
+
+/**
+ * Resolves the effective cinema configuration for a single scene, allowing per-scene
+ * `scene.world` contrast switching (e.g. dark `vibe-nocturne` -> warm cream `vibe-fable`)
+ * with dynamic palette, halation, grain, vignette, warm, and `isLight` overrides.
+ * Falls back to `resolveCinemaConfig(meta)` when `scene?.world` is absent.
+ */
+export function resolveSceneCinemaConfig(meta, scene = null) {
+  const isMetaEnvelope = Boolean(
+    meta && typeof meta === 'object'
+    && ('cinema' in meta || 'hudStyle' in meta || 'captionStyle' in meta || 'aspect' in meta || 'title' in meta),
+  );
+  const rawBaseCinema = isMetaEnvelope ? meta.cinema : meta;
+  const baseCfg = resolveCinemaConfig(rawBaseCinema);
+
+  const sceneCinemaRaw = scene && typeof scene === 'object' && scene.cinema && typeof scene.cinema === 'object'
+    ? scene.cinema
+    : null;
+  const rawSceneWorld = scene && typeof scene === 'object'
+    ? (scene.world ?? sceneCinemaRaw?.world ?? null)
+    : null;
+  const hasSceneWorld = Boolean(
+    (typeof rawSceneWorld === 'string' && rawSceneWorld.trim())
+    || (rawSceneWorld && typeof rawSceneWorld === 'object' && typeof rawSceneWorld.name === 'string'),
+  );
+
+  if (!hasSceneWorld && !sceneCinemaRaw) {
+    return baseCfg;
+  }
+
+  const targetWorld = hasSceneWorld
+    ? getWorld(rawSceneWorld)
+    : (baseCfg ? baseCfg.world : getWorld('vibe-nocturne'));
+  const sameWorld = Boolean(baseCfg && baseCfg.worldName === targetWorld.name);
+
+  if (sameWorld && !sceneCinemaRaw) {
+    return baseCfg;
+  }
+
+  const rawMetaCinemaObj = rawBaseCinema && typeof rawBaseCinema === 'object' ? rawBaseCinema : {};
+  const metaCapStyle = isMetaEnvelope && typeof meta.captionStyle === 'string'
+    ? meta.captionStyle.trim().toLowerCase()
+    : '';
+  const inheritedCapStyle = CINEMA_CAPTION_STYLES.includes(metaCapStyle)
+    ? metaCapStyle
+    : (typeof rawMetaCinemaObj.captionStyle === 'string' && CINEMA_CAPTION_STYLES.includes(rawMetaCinemaObj.captionStyle.trim().toLowerCase())
+      ? rawMetaCinemaObj.captionStyle.trim().toLowerCase()
+      : undefined);
+
+  const merged = {
+    world: targetWorld.name,
+    seriesTag: sceneCinemaRaw?.seriesTag ?? baseCfg?.seriesTag ?? rawMetaCinemaObj.seriesTag,
+    monitorHud: sceneCinemaRaw?.monitorHud ?? baseCfg?.monitorHud ?? rawMetaCinemaObj.monitorHud,
+    ...(inheritedCapStyle ? { captionStyle: inheritedCapStyle } : {}),
+  };
+
+  if (sameWorld && baseCfg) {
+    merged.halation = baseCfg.halation;
+    merged.grain = baseCfg.grain;
+    merged.vignette = baseCfg.vignette;
+    merged.warm = baseCfg.warm;
+    if (baseCfg.dark) merged.dark = true;
+    if (rawMetaCinemaObj.bg) merged.bg = rawMetaCinemaObj.bg;
+  }
+
+  if (sceneCinemaRaw) {
+    for (const key of ['halation', 'grain', 'vignette', 'warm', 'bg', 'dark', 'mode', 'captionStyle']) {
+      if (sceneCinemaRaw[key] !== undefined) merged[key] = sceneCinemaRaw[key];
+    }
+  }
+
+  return resolveCinemaConfig(merged);
 }
 
 function getCinemaMetrics(width, height) {
@@ -719,8 +828,8 @@ export function drawCinemaBackdrop(g, width, height, lt = 0, cinemaCfg = null) {
   const t = Number(lt) || 0;
 
   g.save();
-  const isDarkInk = world.name === 'vibe-ink' && cfg.dark;
-  const baseBg = isDarkInk
+  const isDarkVariant = (world.name === 'vibe-ink' || world.name === 'vibe-fable') && cfg.dark;
+  const baseBg = isDarkVariant
     ? (cfg.bg || world.darkBg || '#0D1114')
     : (cfg.bg && cfg.bg !== world.bg
       ? cfg.bg
@@ -730,6 +839,19 @@ export function drawCinemaBackdrop(g, width, height, lt = 0, cinemaCfg = null) {
 
   if (world.name === 'vibe-nocturne') {
     drawStarfield(g, W, H, t, { count: world.starCount || 380, glowColor: world.pool, glowAlpha: world.poolAlpha });
+  } else if (world.name === 'vibe-fable' && !cfg.dark) {
+    drawPaperTexture(g, W, H, {
+      tone: baseBg,
+      fiberAlpha: world.paperFiberAlpha ?? 0.065,
+      deckle: false,
+      seed: 37,
+    });
+    const poolCol = mixHex(world.poolCold || '#EDE4D3', world.pool || '#FFFDF7', cfg.warm);
+    const pg = g.createRadialGradient(W * 0.5, H * (isPortrait ? 0.38 : 0.4), 0, W * 0.5, H * 0.42, Math.max(W, H) * 0.62);
+    pg.addColorStop(0, rgbStr(poolCol, world.poolAlpha * 0.78));
+    pg.addColorStop(1, rgbStr(poolCol, 0));
+    g.fillStyle = pg;
+    g.fillRect(0, 0, W, H);
   } else if (world.name === 'vibe-editorial') {
     drawPaperTexture(g, W, H, {
       tone: baseBg,
@@ -769,7 +891,7 @@ export function drawCinemaBackdrop(g, width, height, lt = 0, cinemaCfg = null) {
       g.stroke();
     }
   } else if (world.name === 'vibe-ink') {
-    if (isDarkInk) {
+    if (isDarkVariant) {
       // Dark Xuan-ink wash mode (#0D1114)
       const pg = g.createRadialGradient(W * 0.5, H * (isPortrait ? 0.42 : 0.44), 0, W * 0.5, H * 0.46, Math.max(W, H) * 0.56);
       pg.addColorStop(0, rgbStr(world.darkPool || '#1B2329', 0.55));
@@ -822,7 +944,8 @@ export function drawCinemaBackdrop(g, width, height, lt = 0, cinemaCfg = null) {
       }
     }
   } else {
-    const poolCol = mixHex(world.poolCold || world.pool, world.pool, cfg.warm);
+    const activePool = isDarkVariant && world.darkPool ? world.darkPool : world.pool;
+    const poolCol = mixHex(world.poolCold || activePool, activePool, cfg.warm);
     const poolCy = H * (isPortrait ? 0.42 : 0.44);
     const poolR = Math.max(W, H) * (isPortrait ? 0.5 : 0.58);
     const pg = g.createRadialGradient(W * 0.5, poolCy, 0, W * 0.5, poolCy, poolR);
@@ -1206,7 +1329,7 @@ export function drawCinemaSubtitles(g, lt, subtitles, style = 'cinema-serif', op
   const { W, H, isPortrait, isSquare, s, contentW, contentCx } = metrics;
   const t = Number(lt) || 0;
   const cleanStyle = CINEMA_CAPTION_STYLES.includes(style) ? style : 'cinema-serif';
-  const defaultWorldName = cleanStyle === 'cinema-bilingual'
+  const defaultWorldName = cleanStyle === 'cinema-bilingual' || cleanStyle === 'cinema-glass'
     ? 'vibe-nocturne'
     : cleanStyle === 'cinema-gilded'
       ? 'vibe-gilded'
@@ -1233,6 +1356,149 @@ export function drawCinemaSubtitles(g, lt, subtitles, style = 'cinema-serif', op
     const customY = Number.isFinite(Number(item.y))
       ? (Number(item.y) <= 1 ? H * Number(item.y) : Number(item.y) * s)
       : null;
+
+    if (cleanStyle === 'cinema-glass') {
+      const size = Math.round((bigLevel === 2 ? 48 : bigLevel === 1 ? 42 : 36) * s * (isPortrait ? 0.92 : isSquare ? 0.94 : 1));
+      const track = size * (isPortrait ? 0.04 : 0.06);
+      const font = `700 ${size}px ${isLight ? FONT_SERIF : FONT_SANS}`;
+      const padX = Math.round((isPortrait ? 28 : 34) * s);
+      const padY = Math.round((isPortrait ? 16 : 18) * s);
+      const maxBoxW = isPortrait ? contentW : (isSquare ? W * 0.84 : W * 0.82);
+      const innerMaxW = Math.max(80 * s, maxBoxW - padX * 2);
+      const lines = wrapMarkupChars(g, chars, font, size, track, innerMaxW, isPortrait ? 2 : 2);
+      const lineStep = Math.round(size * 1.32);
+
+      const enText = String(item.en || '').trim();
+      const enSize = Math.round(20 * s * (isPortrait ? 0.88 : 1));
+      const enGap = enText ? Math.round(size * 0.56) : 0;
+
+      g.save();
+      g.font = font;
+      let maxLineW = 0;
+      for (const ln of lines) {
+        maxLineW = Math.max(maxLineW, measureTrackedLine(g, ln, size, track));
+      }
+      if (enText) {
+        g.font = `italic 400 ${enSize}px ${FONT_LATIN_ITALIC}`;
+        const enW = g.measureText(enText)?.width || enText.length * enSize * 0.55;
+        maxLineW = Math.max(maxLineW, Math.min(innerMaxW, enW));
+      }
+      g.restore();
+
+      const textBlockH = lines.length * lineStep + (enText ? enGap + enSize * 0.65 : 0);
+      const boxW = clamp(maxLineW + padX * 2, Math.min(maxBoxW, 240 * s), maxBoxW);
+      const boxH = textBlockH + padY * 2;
+      const boxR = Math.round((isPortrait ? 16 : 18) * s);
+      const enterK = smooth01(seg(t, start, start + 0.24));
+      const alpha = fadeInOut(t, start, end, 0.24, 0.24);
+      if (alpha <= 0.002) continue;
+
+      const defaultCenterY = isPortrait ? H * 0.722 : (isSquare ? H * 0.855 : H * 0.875);
+      const safeMaxBottom = isPortrait ? H - metrics.safeBottom - 10 * s : H - 14 * s;
+      const boxCy = Math.min(customY ?? defaultCenterY, safeMaxBottom - boxH * 0.5) + lerp(8 * s, 0, easeOutCubic(enterK));
+      const boxX = cx - boxW * 0.5;
+      const boxY = boxCy - boxH * 0.5;
+      const progress = clamp((t - start) / Math.max(0.05, end - start), 0, 1);
+
+      const traceBox = (x, y, w, h, r) => {
+        const rad = Math.max(0, Math.min(r, Math.min(w, h) * 0.5));
+        g.beginPath();
+        g.moveTo(x + rad, y);
+        g.arcTo(x + w, y, x + w, y + h, rad);
+        g.arcTo(x + w, y + h, x, y + h, rad);
+        g.arcTo(x, y + h, x, y, rad);
+        g.arcTo(x, y, x + w, y, rad);
+        g.closePath();
+      };
+
+      g.save();
+      g.globalAlpha *= alpha;
+
+      // Frosted-glass rounded container (adaptive dark deep-navy vs light warm-cream)
+      g.save();
+      g.shadowColor = isLight ? 'rgba(64,46,28,0.14)' : 'rgba(0,0,0,0.48)';
+      g.shadowBlur = Math.round((isLight ? 18 : 26) * s);
+      g.shadowOffsetY = Math.round(6 * s);
+      traceBox(boxX, boxY, boxW, boxH, boxR);
+      g.fillStyle = isLight ? 'rgba(248,244,234,0.90)' : 'rgba(8,12,22,0.84)';
+      g.fill();
+      g.restore();
+
+      // Crisp 1px adaptive border
+      traceBox(boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1, boxR);
+      g.strokeStyle = isLight ? 'rgba(116,92,64,0.28)' : 'rgba(255,255,255,0.16)';
+      g.lineWidth = Math.max(1, 1.1 * s);
+      g.stroke();
+
+      // Subtle inner top specular edge
+      g.save();
+      traceBox(boxX, boxY, boxW, boxH, boxR);
+      g.clip();
+      g.strokeStyle = isLight ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.12)';
+      g.lineWidth = Math.max(1, s);
+      g.beginPath();
+      g.moveTo(boxX + boxR * 0.6, boxY + 1);
+      g.lineTo(boxX + boxW - boxR * 0.6, boxY + 1);
+      g.stroke();
+
+      // In-sentence hairline reading progress bar along bottom edge of glass box
+      const progH = Math.max(2, Math.round(2.5 * s));
+      const progY = boxY + boxH - progH;
+      g.fillStyle = isLight ? 'rgba(116,92,64,0.14)' : 'rgba(255,255,255,0.10)';
+      g.fillRect(boxX, progY, boxW, progH);
+      if (progress > 0.002) {
+        const pGrad = g.createLinearGradient(boxX, progY, boxX + boxW, progY);
+        if (isLight) {
+          pGrad.addColorStop(0, pal.red || '#E04A35');
+          pGrad.addColorStop(1, pal.seal || '#C63D2F');
+        } else {
+          pGrad.addColorStop(0, pal.gold || '#F8D893');
+          pGrad.addColorStop(1, pal.goldHi || '#FFF0C2');
+        }
+        g.fillStyle = pGrad;
+        g.fillRect(boxX, progY, boxW * progress, progH);
+      }
+      g.restore();
+
+      // Subtitle glyphs (preserves {} amber-gold & {!} coral-red markup, strictly centered at cx)
+      const baseColor = item.tone === 'gold'
+        ? (pal.gold || (isLight ? '#B87D28' : '#F8D893'))
+        : item.tone === 'red'
+          ? (pal.red || (isLight ? '#C63D2F' : '#FC593F'))
+          : (isLight ? (pal.ink || '#241D17') : (pal.sub || pal.ink || '#F8F9F8'));
+      const goldColor = pal.gold || (isLight ? '#B87D28' : '#F8D893');
+      const redColor = pal.red || (isLight ? '#C63D2F' : '#FC593F');
+      const firstLineY = boxY + padY + lineStep * 0.48;
+
+      lines.forEach((lineChars, li) => {
+        drawTrackedChars(g, lineChars, cx, firstLineY + li * lineStep, {
+          font,
+          size,
+          track,
+          baseColor,
+          shadowColor: isLight ? 'rgba(255,252,244,0.55)' : 'rgba(0,0,0,0.45)',
+          shadowBlur: Math.round((isLight ? 2 : 6) * s),
+          shadowY: isLight ? 0 : Math.round(1.5 * s),
+          maxWidth: innerMaxW,
+          perChar: (_i, c) => ({
+            alpha: 1,
+            color: c.tone === 'red' ? redColor : c.tone === 'gold' ? goldColor : baseColor,
+          }),
+        });
+      });
+
+      if (enText) {
+        const enY = firstLineY + (lines.length - 1) * lineStep + enGap + enSize * 0.35;
+        g.font = `italic 400 ${enSize}px ${FONT_LATIN_ITALIC}`;
+        g.fillStyle = isLight ? (pal.en || '#6B5D4D') : (pal.en || '#9AA4B2');
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(enText, cx, enY, innerMaxW);
+      }
+
+      g.restore();
+      continue;
+    }
 
     if (cleanStyle === 'cinema-bilingual') {
       const size = Math.round((bigLevel === 2 ? 54 : bigLevel === 1 ? 47 : 41) * s * portraitSizeFactor);
@@ -1679,7 +1945,211 @@ export function drawChapterTagCinema(g, {
   g.restore();
 }
 
-// Cached glyph particle point clouds for Nocturne particle-gathering titles
+/**
+ * High-precision `#Vibe知识大赏` Cinema Monitor HUD shell.
+ * - Four corner viewfinder brackets `┌ ┐ └ ┘` (respects 9:16 top 12% / bottom 22% / symmetric 13% side safe zones)
+ * - Top-left `● <seriesTag> / <chapterLabel>` with world accent indicator dot
+ * - Top-right 12 deterministic bouncing micro audio spectrum bars + `WORLD <WORLD_SHORT>` + `BEAT <cur>/<total>`
+ * - Bottom full-width 2px hairline progress gradient (dark gold-red / light warm-brown-vermilion)
+ */
+export function drawCinemaMonitorHud(g, {
+  width = 1920,
+  height = 1080,
+  timeSec = 0,
+  totalDuration = 1,
+  world = 'vibe-nocturne',
+  isLight = undefined,
+  seriesTag = 'VIBE 知识大赏',
+  chapterLabel = '',
+  beatEnergy = 0,
+  beatGrid = null,
+  alpha = 1,
+} = {}) {
+  if (!g) return;
+  const a = clamp(Number(alpha), 0, 1);
+  if (a <= 0.002) return;
+
+  const metrics = getCinemaMetrics(width, height);
+  const { W, H, isPortrait, isSquare, s, safeTop, safeBottom, safeLeft, safeRight } = metrics;
+  const t = Math.max(0, Number(timeSec) || 0);
+  const dur = Math.max(0.1, Number(totalDuration) || 1);
+  const pct = clamp(t / dur, 0, 1);
+
+  const wSpec = getWorld(world);
+  const lightMode = isLight !== undefined ? Boolean(isLight) : Boolean(wSpec.isLight);
+  const pal = !lightMode && wSpec.darkPalette ? wSpec.darkPalette : wSpec.palette;
+  const worldShort = WORLD_SHORT_LABELS[wSpec.name] || `WORLD · ${String(wSpec.name || 'CINEMA').toUpperCase()}`;
+  const tagText = typeof seriesTag === 'string' && seriesTag.trim() ? seriesTag.trim() : 'VIBE 知识大赏';
+  const chapText = typeof chapterLabel === 'string' ? chapterLabel.trim() : '';
+  const energy = clamp(Number(beatEnergy) || 0, 0, 1.5);
+
+  // Beat counter derived dynamically from beatGrid (zero hardcoding)
+  const beatSec = beatGrid && Number.isFinite(Number(beatGrid.beatSec)) && Number(beatGrid.beatSec) > 0
+    ? Number(beatGrid.beatSec)
+    : (beatGrid && Number.isFinite(Number(beatGrid.bpm)) && Number(beatGrid.bpm) > 0
+      ? 60 / Number(beatGrid.bpm)
+      : 0.5);
+  const beatOffset = beatGrid && Number.isFinite(Number(beatGrid.offset)) ? Number(beatGrid.offset) : 0;
+  const totalBeats = Math.max(1, Math.round(dur / beatSec));
+  const curBeat = clamp(Math.floor(Math.max(0, t - beatOffset) / beatSec) + 1, 1, totalBeats);
+  const beatPad = Math.max(2, String(totalBeats).length);
+  const beatStr = `BEAT ${String(curBeat).padStart(beatPad, '0')}/${String(totalBeats).padStart(beatPad, '0')}`;
+
+  // Viewfinder frame coordinates (9:16 clears top 12%, bottom 22%, and symmetric 13% sides around cx = W * 0.50)
+  const frameL = isPortrait ? safeLeft : (isSquare ? Math.round(48 * s) : Math.round(44 * s));
+  const frameR = isPortrait ? W - safeRight : (isSquare ? W - Math.round(48 * s) : W - Math.round(44 * s));
+  const frameT = isPortrait ? safeTop : (isSquare ? Math.round(40 * s) : Math.round(34 * s));
+  const frameB = isPortrait ? H - safeBottom : (isSquare ? H - Math.round(40 * s) : H - Math.round(34 * s));
+  const frameW = Math.max(1, frameR - frameL);
+
+  const cornerCol = lightMode ? `rgba(36,29,23,${(0.36 * a).toFixed(4)})` : `rgba(240,244,252,${(0.32 * a).toFixed(4)})`;
+  const textMainCol = lightMode ? `rgba(36,29,23,${(0.84 * a).toFixed(4)})` : `rgba(238,242,248,${(0.82 * a).toFixed(4)})`;
+  const textSubCol = lightMode ? `rgba(92,78,64,${(0.72 * a).toFixed(4)})` : `rgba(168,182,198,${(0.68 * a).toFixed(4)})`;
+  const accentCol = pal.accent || pal.gold || (lightMode ? '#C63D2F' : '#64E3F6');
+  const goldCol = pal.gold || (lightMode ? '#9B6B23' : '#F8D893');
+  const redCol = pal.red || (lightMode ? '#C63D2F' : '#E84B75');
+
+  g.save();
+
+  // 1. Four ultra-thin viewfinder corner brackets: ┌ ┐ └ ┘
+  const arm = Math.round((isPortrait ? 18 : 22) * s);
+  g.strokeStyle = cornerCol;
+  g.lineWidth = Math.max(1.2, 1.5 * s);
+  g.lineCap = 'square';
+  g.beginPath();
+  // Top-left ┌
+  g.moveTo(frameL, frameT + arm);
+  g.lineTo(frameL, frameT);
+  g.lineTo(frameL + arm, frameT);
+  // Top-right ┐
+  g.moveTo(frameR - arm, frameT);
+  g.lineTo(frameR, frameT);
+  g.lineTo(frameR, frameT + arm);
+  // Bottom-left └
+  g.moveTo(frameL, frameB - arm);
+  g.lineTo(frameL, frameB);
+  g.lineTo(frameL + arm, frameB);
+  // Bottom-right ┘
+  g.moveTo(frameR - arm, frameB);
+  g.lineTo(frameR, frameB);
+  g.lineTo(frameR, frameB - arm);
+  g.stroke();
+
+  // 2. Top-left: ● <seriesTag> / <chapterLabel>
+  const topY = frameT + Math.round((isPortrait ? 20 : 22) * s);
+  const leftX = frameL + Math.round((isPortrait ? 16 : 20) * s);
+  const dotR = Math.max(3, (isPortrait ? 4 : 4.5) * s * (1 + energy * 0.16));
+
+  g.save();
+  g.fillStyle = accentCol;
+  g.globalAlpha *= a;
+  if (!lightMode) {
+    g.shadowColor = accentCol;
+    g.shadowBlur = Math.round(8 * s);
+  }
+  g.beginPath();
+  g.arc(leftX + dotR, topY, dotR, 0, TAU);
+  g.fill();
+  g.restore();
+
+  const tagFontSize = Math.round((isPortrait ? 14 : 15) * s);
+  const leftTextX = leftX + dotR * 2 + Math.round(10 * s);
+  const leftMaxW = frameW * (isPortrait ? 0.54 : 0.44);
+  const fullLeftLabel = chapText ? `${tagText} / ${chapText}` : tagText;
+  g.font = `600 ${tagFontSize}px ${FONT_SANS}`;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  if (chapText) {
+    const prefixStr = `${tagText} / `;
+    const prefixW = g.measureText(prefixStr)?.width || prefixStr.length * tagFontSize * 0.85;
+    if (prefixW < leftMaxW - 24 * s) {
+      g.fillStyle = textMainCol;
+      g.fillText(prefixStr, leftTextX, topY, leftMaxW);
+      g.fillStyle = textSubCol;
+      g.fillText(chapText, leftTextX + prefixW, topY, Math.max(24 * s, leftMaxW - prefixW));
+    } else {
+      g.fillStyle = textMainCol;
+      g.fillText(fullLeftLabel, leftTextX, topY, leftMaxW);
+    }
+  } else {
+    g.fillStyle = textMainCol;
+    g.fillText(tagText, leftTextX, topY, leftMaxW);
+  }
+
+  // 3. Top-right: 12 deterministic micro audio spectrum bars + WORLD <WORLD_SHORT> + BEAT <cur>/<total>
+  const rightX = frameR - Math.round((isPortrait ? 16 : 20) * s);
+  const metaFontSize = Math.round((isPortrait ? 12.5 : 13.5) * s);
+  g.font = `600 ${metaFontSize}px ${FONT_MONO}`;
+  g.textAlign = 'right';
+  g.textBaseline = 'middle';
+
+  const barCount = 12;
+  const barW = Math.max(2, (isPortrait ? 2.4 : 2.8) * s);
+  const barGap = Math.max(1.5, (isPortrait ? 1.8 : 2.2) * s);
+  const spectrumW = barCount * barW + (barCount - 1) * barGap;
+  const maxBarH = (isPortrait ? 14 : 16) * s;
+  const minBarH = Math.max(2, 2.4 * s);
+
+  let specRightX;
+  if (isPortrait) {
+    // Row 1 (right): [12 spectrum bars]  BEAT xx/yy
+    g.fillStyle = textMainCol;
+    g.fillText(beatStr, rightX, topY);
+    const beatW = g.measureText(beatStr)?.width || beatStr.length * metaFontSize * 0.65;
+    specRightX = rightX - beatW - Math.round(12 * s);
+    // Row 2 (right): WORLD <WORLD_SHORT>
+    g.fillStyle = textSubCol;
+    g.fillText(worldShort, rightX, topY + Math.round(20 * s), frameW * 0.56);
+  } else {
+    // Landscape / Square single crisp telemetry line: [12 spectrum bars]  WORLD <WORLD_SHORT> · BEAT xx/yy
+    const telemetry = `${worldShort} · ${beatStr}`;
+    g.fillStyle = textMainCol;
+    g.fillText(telemetry, rightX, topY);
+    const telW = g.measureText(telemetry)?.width || telemetry.length * metaFontSize * 0.65;
+    specRightX = rightX - telW - Math.round(14 * s);
+  }
+
+  const specStartX = specRightX - spectrumW;
+  const specBaseY = topY + maxBarH * 0.48;
+  g.save();
+  g.globalAlpha *= a;
+  for (let i = 0; i < barCount; i += 1) {
+    const wave = 0.5 + 0.5 * Math.sin(t * (5.2 + i * 0.73) + i * 1.15);
+    const harm = 0.5 + 0.5 * Math.cos(t * (2.7 + (barCount - 1 - i) * 0.41) + i * 0.6);
+    const level = clamp(0.2 + 0.8 * (0.42 * wave + 0.58 * harm * (0.35 + clamp(energy, 0, 1.2) * 0.65)), 0, 1);
+    const bh = lerp(minBarH, maxBarH, level);
+    const bx = specStartX + i * (barW + barGap);
+    const by = specBaseY - bh;
+    g.fillStyle = i >= 9 ? redCol : (i >= 5 ? goldCol : accentCol);
+    g.fillRect(bx, by, barW, bh);
+  }
+  g.restore();
+
+  // 4. Bottom full-width 2px hairline progress bar
+  const lineH = Math.max(2, Math.round(2 * s));
+  const lineY = isPortrait ? frameB - lineH : H - lineH;
+  g.save();
+  g.globalAlpha *= a;
+  g.fillStyle = lightMode ? 'rgba(36,29,23,0.12)' : 'rgba(255,255,255,0.12)';
+  g.fillRect(0, lineY, W, lineH);
+  if (pct > 0.001) {
+    const grad = g.createLinearGradient(0, lineY, W, lineY);
+    if (lightMode) {
+      grad.addColorStop(0, pal.goldLo || '#8E5E1A');
+      grad.addColorStop(0.55, pal.red || '#C63D2F');
+      grad.addColorStop(1, pal.seal || '#D64531');
+    } else {
+      grad.addColorStop(0, pal.gold || '#F8D893');
+      grad.addColorStop(0.65, '#F08A5D');
+      grad.addColorStop(1, pal.red || '#E84B75');
+    }
+    g.fillStyle = grad;
+    g.fillRect(0, lineY, W * pct, lineH);
+  }
+  g.restore();
+
+  g.restore();
+}
 const dustPointCache = new Map();
 
 function getTitleDustPoints(text, cx, cy, W, H, size, track, maxPoints = 3200) {
@@ -2101,14 +2571,16 @@ export function drawTitleCard(g, lt, {
     return;
   }
 
-  // Gilded / Fable Golden Title Card
+  // Gilded / Fable Title Card
   const cy = isPortrait ? H * 0.42 : H * (465 / 1080);
-  const rayReveal = Number.isFinite(Number(progress)) ? smooth01(Number(progress)) : smoothstep(t, 0.1, 1.2);
-  drawGoldenRays(g, cx, cy + 28 * s, t, rayReveal * a * 0.55, 56, '#E7C477', s);
+  if (!isLight) {
+    const rayReveal = Number.isFinite(Number(progress)) ? smooth01(Number(progress)) : smoothstep(t, 0.1, 1.2);
+    drawGoldenRays(g, cx, cy + 28 * s, t, rayReveal * a * 0.55, 56, '#E7C477', s);
+  }
 
   // Twinkling gold dust specks
   const speckK = (Number.isFinite(Number(progress)) ? smooth01(Number(progress)) : smoothstep(t, 0, 1)) * a;
-  if (speckK > 0.002) {
+  if (speckK > 0.002 && !isLight) {
     g.save();
     g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 110; i += 1) {
@@ -2144,14 +2616,14 @@ export function drawTitleCard(g, lt, {
         font: `300 ${fs}px ${FONT_LATIN_SERIF}`,
         size: fs,
         track: (isPortrait ? 10 : 16) * s,
-        baseColor: '#94908B',
+        baseColor: isLight ? pal.en : '#94908B',
         maxWidth: maxSubW,
         perChar: () => ({ alpha: laA }),
       });
     }
   }
 
-  // Gold-gradient serif title with per-char blur-to-sharp reveal
+  // Gold-gradient (dark) or warm-ink (light) serif title with per-char blur-to-sharp reveal
   if (titleStr) {
     const size = Math.round((isPortrait ? 118 : 188) * s);
     const track = Math.round((isPortrait ? 14 : 22) * s);
@@ -2160,15 +2632,17 @@ export function drawTitleCard(g, lt, {
     const lines = wrapMarkupChars(g, chars, font, size, track, maxTitleW, 2);
     const lineStep = Math.round(size * 1.2);
     const y0 = cy - ((lines.length - 1) * lineStep) * 0.5;
-    const goldGrad = [[0, '#F7E8C2'], [0.38, '#E2C07A'], [0.62, '#C39A52'], [1, '#8E6A2F']];
+    const goldGrad = isLight
+      ? [[0, '#3D2E18'], [0.5, pal.goldLo || '#8E5E1A'], [1, pal.ink || '#241D17']]
+      : [[0, '#F7E8C2'], [0.38, '#E2C07A'], [0.62, '#C39A52'], [1, '#8E6A2F']];
     lines.forEach((lineChars, li) => {
       drawTrackedChars(g, lineChars, cx, y0 + li * lineStep, {
         font,
         size,
         track,
         gradientStops: goldGrad,
-        shadowColor: 'rgba(184,135,60,0.42)',
-        shadowBlur: Math.round(26 * s),
+        shadowColor: isLight ? 'rgba(142,94,26,0.18)' : 'rgba(184,135,60,0.42)',
+        shadowBlur: Math.round((isLight ? 10 : 26) * s),
         maxWidth: maxTitleW,
         perChar: (_i, c) => {
           const gi = c.origIdx ?? _i;
@@ -2191,7 +2665,7 @@ export function drawTitleCard(g, lt, {
         font: `500 ${fs}px ${FONT_SERIF}`,
         size: fs,
         track: (isPortrait ? 10 : 18) * s,
-        baseColor: '#D4D2CC',
+        baseColor: isLight ? pal.dim : '#D4D2CC',
         maxWidth: maxSubW,
         perChar: () => ({ alpha: tagA }),
       });
@@ -3075,6 +3549,7 @@ export const CINEMA_LOOK = Object.freeze({
   worldDefaults: CINEMA_WORLD_DEFAULTS,
   getWorld,
   resolveCinemaConfig,
+  resolveSceneCinemaConfig,
   parseCinemaMarkup,
   applyHalation,
   applyFilmGrainAndVignette,
@@ -3086,6 +3561,7 @@ export const CINEMA_LOOK = Object.freeze({
   drawCinemaSubtitles,
   drawYearOdometerHud,
   drawChapterTagCinema,
+  drawCinemaMonitorHud,
   drawTitleCard,
   createRoomPlate,
   drawRoomPlate,

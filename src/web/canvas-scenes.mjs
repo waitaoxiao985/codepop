@@ -10,9 +10,11 @@ import { computeMontageSchedule, pickMontageSlice } from './rhythm.mjs';
 import {
   CINEMA_CAPTION_STYLES,
   resolveCinemaConfig,
+  resolveSceneCinemaConfig,
   drawCinemaBackdrop,
   drawCinemaSubtitles,
   drawChapterTagCinema,
+  drawCinemaMonitorHud,
 } from './cinema-look.mjs';
 
 function roundRectPath(g, x, y, w, h, r) {
@@ -60,8 +62,8 @@ function wrapTextLines(g, text, maxW) {
   return lines.length ? lines : [''];
 }
 
-export function drawCanvasBg(g, { timeSec, beat, theme, styleConfig: sc, width: W, height: H, u, cinema }) {
-  const cinemaCfg = resolveCinemaConfig(cinema);
+export function drawCanvasBg(g, { timeSec, beat, theme, styleConfig: sc, width: W, height: H, u, cinema, scene, meta }) {
+  const cinemaCfg = scene ? resolveSceneCinemaConfig(meta || { cinema }, scene) : resolveCinemaConfig(cinema);
   if (cinemaCfg) {
     drawCinemaBackdrop(g, W, H, timeSec, cinemaCfg);
     return;
@@ -434,15 +436,22 @@ export function drawCanvasHookBurst(g, ctx) {
 }
 
 export function drawCanvasCaptionsAndHud(g, {
-  plan, scene, index, timeSec, lt, duration, beat, theme, styleConfig: sc, safe, width: W, height: H, totalDuration,
+  plan, scene, index, timeSec, lt, duration, beat, beatEnergy, beatGrid,
+  theme, styleConfig: sc, safe, width: W, height: H, totalDuration, hudStyle, seriesTag,
 }) {
   const u = safe.u;
   const meta = plan?.meta || {};
-  const cinemaCfg = resolveCinemaConfig(meta.cinema);
-  const rawCapStyle = typeof meta.captionStyle === 'string' ? meta.captionStyle.trim().toLowerCase() : '';
+  const cinemaCfg = resolveSceneCinemaConfig(meta, scene);
+  const rawCapStyle = String(scene?.captionStyle || meta.captionStyle || cinemaCfg?.captionStyle || '').trim().toLowerCase();
   const cinemaCapStyle = CINEMA_CAPTION_STYLES.includes(rawCapStyle)
     ? rawCapStyle
     : (cinemaCfg && !rawCapStyle ? cinemaCfg.world.defaultCaptionStyle : null);
+  const effectiveHudStyle = String(hudStyle || meta.hudStyle || sc?.hudStyle || '').trim().toLowerCase();
+  const useMonitorHud = Boolean(
+    effectiveHudStyle === 'cinema-monitor'
+    || meta.cinema?.monitorHud === true
+    || cinemaCfg?.monitorHud === true,
+  );
 
   // Bottom beat waveform bars (hidden by default in cinema mode unless explicitly enabled)
   if (meta.showWaveform !== false && !(cinemaCfg && meta.showWaveform === undefined)) {
@@ -467,7 +476,7 @@ export function drawCanvasCaptionsAndHud(g, {
     width: W,
     height: H,
     world: cinemaCfg?.world || null,
-    isLight: cinemaCfg?.isLight,
+    isLight: cinemaCfg ? cinemaCfg.isLight : (theme ? Boolean(theme.isLight) : undefined),
   };
   if (meta.showCaptions !== false && hasTimedSubtitles) {
     drawCinemaSubtitles(
@@ -516,8 +525,8 @@ export function drawCanvasCaptionsAndHud(g, {
     g.restore();
   }
 
-  // Top progress bar & brand chip (hidden by default in cinema mode unless explicitly enabled)
-  if (meta.showProgress !== false && !(cinemaCfg && meta.showProgress === undefined)) {
+  // Top progress bar & brand chip (hidden by default in cinema mode / monitor HUD unless explicitly enabled)
+  if (!useMonitorHud && meta.showProgress !== false && !(cinemaCfg && meta.showProgress === undefined)) {
     const barTop = Math.round((safe.isPortrait ? 20 : 18) * u);
     const sidePad = Math.round((safe.isPortrait ? 40 : 48) * u);
     const barW = W - sidePad * 2;
@@ -562,8 +571,8 @@ export function drawCanvasCaptionsAndHud(g, {
     g.restore();
   }
 
-  // Optional chapter tag
-  if (meta.chapterTag) {
+  // Optional chapter tag (skipped when cinema-monitor HUD already renders top-left chapter telemetry)
+  if (meta.chapterTag && !useMonitorHud) {
     if (cinemaCfg) {
       drawChapterTagCinema(g, {
         num: String(index + 1).padStart(2, '0'),
@@ -590,6 +599,46 @@ export function drawCanvasCaptionsAndHud(g, {
       g.fillText(`STYLE ${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`, W - safe.captionRight, tagY);
       g.restore();
     }
+  }
+
+  // High-precision #Vibe知识大赏 Cinema Monitor HUD shell
+  if (useMonitorHud) {
+    const rawChapter = String(
+      scene?.props?.chapterLabel
+      || scene?.props?.chapterZh
+      || scene?.props?.kicker
+      || scene?.label
+      || scene?.id
+      || scene?.type
+      || '',
+    ).trim();
+    const numPrefix = String((Number.isFinite(Number(index)) ? Number(index) : 0) + 1).padStart(2, '0');
+    const chapterLabel = rawChapter
+      ? (/^(?:\d{1,2}\b|ACT\b|CH\b)/i.test(rawChapter) ? rawChapter : `${numPrefix} ${rawChapter}`)
+      : `ACT ${numPrefix}`;
+    const effectiveBeatEnergy = beatEnergy !== undefined ? beatEnergy : (beat || 0);
+    const effectiveBeatGrid = beatGrid || (
+      Number.isFinite(Number(meta.bpm)) && Number(meta.bpm) > 0
+        ? { bpm: Number(meta.bpm), beatSec: 60 / Number(meta.bpm), offset: Number(meta.beatOffset) || 0 }
+        : null
+    );
+    const effectiveSeriesTag = (typeof seriesTag === 'string' && seriesTag.trim())
+      ? seriesTag.trim()
+      : (meta.cinema?.seriesTag || cinemaCfg?.seriesTag || 'VIBE 知识大赏');
+
+    drawCinemaMonitorHud(g, {
+      width: W,
+      height: H,
+      timeSec,
+      totalDuration,
+      world: cinemaCfg?.world || meta.cinema?.world || 'vibe-nocturne',
+      isLight: cinemaCfg ? cinemaCfg.isLight : Boolean(theme?.isLight),
+      seriesTag: effectiveSeriesTag,
+      chapterLabel,
+      beatEnergy: effectiveBeatEnergy,
+      beatGrid: effectiveBeatGrid,
+      alpha: 1,
+    });
   }
 }
 

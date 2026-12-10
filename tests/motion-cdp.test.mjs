@@ -149,11 +149,13 @@ test('styles.mjs resolves style configs cleanly across all 5 styles x 5 themes',
   assert.deepEqual([...STYLE_NAMES], [...VALID_STYLES]);
   assert.equal(STYLE_NAMES.length, 5);
   assert.equal(BG_PATTERNS.length, 6);
-  assert.equal(CAPTION_STYLES.length, 8);
+  assert.equal(CAPTION_STYLES.length, 9);
   assert.ok(CAPTION_STYLES.includes('cinema-serif'));
   assert.ok(CAPTION_STYLES.includes('cinema-gilded'));
   assert.ok(CAPTION_STYLES.includes('cinema-bilingual'));
-  assert.equal(HUD_STYLES.length, 4);
+  assert.ok(CAPTION_STYLES.includes('cinema-glass'));
+  assert.equal(HUD_STYLES.length, 5);
+  assert.ok(HUD_STYLES.includes('cinema-monitor'));
 
   const requiredPaletteKeys = [
     'surface', 'surfaceStrong', 'surfaceAlt', 'border', 'borderStrong',
