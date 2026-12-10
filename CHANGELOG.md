@@ -5,6 +5,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Locked the portrait (`9:16`) preset across schema, renderer, Studio, Player, and scene fallbacks to **`1080×2060`** (with proportional Douyin safe-zone scaling; `16:9` `1920×1080` and `1:1` `1080×1080` remain unchanged).
+
 ## [1.4.0] - 2026-12-10
 
 ### Added
