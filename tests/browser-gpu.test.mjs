@@ -50,8 +50,8 @@ test('ANGLE backend follows the platform', () => {
 });
 
 test('window size and user-data-dir are passed through', () => {
-  const args = buildBrowserArgs({ browserGpu: 'auto', width: 1080, height: 1920, userDataDir: 'C:\\tmp\\codepop-cdp-1', platform: 'win32', ci: false });
-  assert.ok(args.includes('--window-size=1080,1920'));
+  const args = buildBrowserArgs({ browserGpu: 'auto', width: 1080, height: 2060, userDataDir: 'C:\\tmp\\codepop-cdp-1', platform: 'win32', ci: false });
+  assert.ok(args.includes('--window-size=1080,2060'));
   assert.ok(args.includes('--user-data-dir=C:\\tmp\\codepop-cdp-1'));
 });
 

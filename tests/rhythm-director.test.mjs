@@ -275,10 +275,10 @@ test('computeMontageSchedule and renderScene montage honor cards[].beats, cards[
 
   // 4. renderScene produces deterministic card selection matching weighted slices
   const scene = { id: 'm1', type: 'montage', duration: 3.2, props: { cards: weightedCards } };
-  const htmlA = renderScene({ scene, lt: 0.3, duration: 3.2, width: 1080, height: 1920, theme: 'cyber-neon' });
-  const htmlB = renderScene({ scene, lt: 1.0, duration: 3.2, width: 1080, height: 1920, theme: 'cyber-neon' });
-  const htmlC = renderScene({ scene, lt: 2.2, duration: 3.2, width: 1080, height: 1920, theme: 'cyber-neon' });
-  const htmlC2 = renderScene({ scene, lt: 2.2, duration: 3.2, width: 1080, height: 1920, theme: 'cyber-neon' });
+  const htmlA = renderScene({ scene, lt: 0.3, duration: 3.2, width: 1080, height: 2060, theme: 'cyber-neon' });
+  const htmlB = renderScene({ scene, lt: 1.0, duration: 3.2, width: 1080, height: 2060, theme: 'cyber-neon' });
+  const htmlC = renderScene({ scene, lt: 2.2, duration: 3.2, width: 1080, height: 2060, theme: 'cyber-neon' });
+  const htmlC2 = renderScene({ scene, lt: 2.2, duration: 3.2, width: 1080, height: 2060, theme: 'cyber-neon' });
   assert.ok(htmlA.includes('QUICK-HIT') && !htmlA.includes('BIG-HOLD'));
   assert.ok(htmlB.includes('BUILD-UP') && !htmlB.includes('QUICK-HIT'));
   assert.ok(htmlC.includes('BIG-HOLD') && !htmlC.includes('BUILD-UP'));

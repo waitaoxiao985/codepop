@@ -1451,7 +1451,7 @@ const RENDERERS = {
 export function renderScene(ctx = {}) {
   const scene = ctx.scene || { type: 'hook-burst', props: {} };
   const width = Number(ctx.width) || 1080;
-  const height = Number(ctx.height) || 1920;
+  const height = Number(ctx.height) || 2060;
   const duration = Math.max(0.1, Number(ctx.duration ?? scene.duration) || 3);
   const lt = clamp(Number(ctx.lt) || 0, 0, duration);
   const progress = ctx.progress !== undefined ? clamp(Number(ctx.progress), 0, 1) : clamp(lt / duration, 0, 1);

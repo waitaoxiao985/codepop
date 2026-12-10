@@ -230,7 +230,7 @@ function buildHighlightSegments(plan) {
 }
 
 export async function generateGif({
-  ffmpegBin = 'ffmpeg', mp4Path, gifPath, width = 1080, height = 1920,
+  ffmpegBin = 'ffmpeg', mp4Path, gifPath, width = 1080, height = 2060,
   tempDir, plan = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
 }) {
   const absGifPath = path.resolve(gifPath);

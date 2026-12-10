@@ -6,6 +6,7 @@
 - [ ] 新增多流派示例分镜并同步文档
 
 ## done
+- [x] 竖屏画幅（`9:16`）统一定死为 `1080×2060`（引擎预设、Studio/Player、安全区等比适配、单测、规则与文档同步，并实渲验证 1.25× 超采样输出）
 - [x] DIY 代码画布逃生舱 `type: "custom"`（DOM + Canvas 2D + WebGL GLSL 三模态、`ctx.kit`、`fullBleed`/`hideBg`/`hideFx`、Studio 模块热重载）与旗舰演示 `examples/custom-lab.json` 实渲验收
 - [x] `props.textMotion` 词级 stagger 与行级遮罩揭示（`word-cascade` / `line-mask` / 自定义对象，覆盖 `hook-burst`、`kinetic-quote`、`chapter-cover`、`montage` 及全部页眉场景）
 - [x] 节奏导演器：`meta.bpm`（同步 BGM 合成速度）/ `meta.pace` / `meta.cutOnBeat` / `meta.beatOffset` / `scene.beats` / montage `cards[].beats|weight` 与 `examples/rhythm-lab.json` 实渲验收

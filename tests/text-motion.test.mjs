@@ -141,8 +141,8 @@ test('props.textMotion integrates deterministically across hook-burst, bento-car
   ];
 
   for (const tc of cases) {
-    const html1 = renderScene({ scene: tc.scene, lt: tc.lt, duration: tc.scene.duration, width: 1080, height: 1920, theme: 'studio-light', styleConfig: { style: 'keynote-aurora' } });
-    const html2 = renderScene({ scene: tc.scene, lt: tc.lt, duration: tc.scene.duration, width: 1080, height: 1920, theme: 'studio-light', styleConfig: { style: 'keynote-aurora' } });
+    const html1 = renderScene({ scene: tc.scene, lt: tc.lt, duration: tc.scene.duration, width: 1080, height: 2060, theme: 'studio-light', styleConfig: { style: 'keynote-aurora' } });
+    const html2 = renderScene({ scene: tc.scene, lt: tc.lt, duration: tc.scene.duration, width: 1080, height: 2060, theme: 'studio-light', styleConfig: { style: 'keynote-aurora' } });
     assert.equal(html1, html2, `${tc.name} must be deterministic`);
     assert.match(html1, tc.expectRe, `${tc.name} missing expected markup`);
     assert.ok(!html1.includes('NaN') && !html1.includes('undefined'), `${tc.name} produced NaN/undefined`);
@@ -150,8 +150,8 @@ test('props.textMotion integrates deterministically across hook-burst, bento-car
 
   // Verify montage card 2 restarts its mask reveal at card start (lt=1.05 -> partial inset > 0 and < 100)
   const montageScene = cases[4].scene;
-  const earlyCard2 = renderScene({ scene: montageScene, lt: 1.05, duration: 3.0, width: 1080, height: 1920, theme: 'cyber-neon' });
-  const lateCard2 = renderScene({ scene: montageScene, lt: 1.6, duration: 3.0, width: 1080, height: 1920, theme: 'cyber-neon' });
+  const earlyCard2 = renderScene({ scene: montageScene, lt: 1.05, duration: 3.0, width: 1080, height: 2060, theme: 'cyber-neon' });
+  const lateCard2 = renderScene({ scene: montageScene, lt: 1.6, duration: 3.0, width: 1080, height: 2060, theme: 'cyber-neon' });
   const earlyInset = Number(earlyCard2.match(/clip-path:inset\(0 ([0-9.]+)% 0 0\)/)?.[1]);
   const lateInset = Number(lateCard2.match(/clip-path:inset\(0 ([0-9.]+)% 0 0\)/)?.[1]);
   assert.ok(earlyInset > 10 && earlyInset < 95, `expected mid-wipe inset at cardLt=0.05s, got ${earlyInset}`);

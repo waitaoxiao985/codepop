@@ -154,7 +154,7 @@ Follow these rules strictly when authoring or refining storyboards:
 }
 ```
 
-- **`aspect`**: `"9:16"` (`1080x1920`), `"16:9"` (`1920x1080`), `"1:1"` (`1080x1080`)
+- **`aspect`**: `"9:16"` (`1080x2060`), `"16:9"` (`1920x1080`), `"1:1"` (`1080x1080`)
 - **`bgm`**: `"pop-128"` | `"cyber-120"` | `"lofi-88"` | `"arcade-136"` | `"none"`
 - **Rhythm Director (`meta` & `scene`, all optional)**:
   - `meta.bpm` (`20..300`): overrides BGM synth tempo and beat grid (defaults to BGM's tempo, or `120` when `bgm: "none"`).

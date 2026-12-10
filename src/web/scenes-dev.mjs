@@ -27,7 +27,7 @@ function prep(ctx = {}, defAccent = null) {
   const scene = ctx?.scene && typeof ctx.scene === 'object' ? ctx.scene : {};
   const props = scene.props && typeof scene.props === 'object' ? scene.props : {};
   const width = num(ctx.width, 0) > 0 ? Number(ctx.width) : 1080;
-  const height = num(ctx.height, 0) > 0 ? Number(ctx.height) : 1920;
+  const height = num(ctx.height, 0) > 0 ? Number(ctx.height) : 2060;
   const rawDur = Number(ctx.duration ?? scene.duration);
   const duration = Number.isFinite(rawDur) && rawDur > 0 ? Math.max(0.2, rawDur) : 3;
   const lt = clamp(num(ctx.lt, 0), 0, duration);

@@ -76,7 +76,7 @@ function zeroCrossingRate(samples, startFrame, endFrame, channels = 2) {
 }
 
 test('schema constants match v1.1 presets, 19 scenes, 10 transitions, styles, layouts, templates, 5 themes, 5 BGMs, and 9 SFX types', () => {
-  assert.deepEqual(ASPECT_PRESETS['9:16'], { width: 1080, height: 1920 });
+  assert.deepEqual(ASPECT_PRESETS['9:16'], { width: 1080, height: 2060 });
   assert.deepEqual(ASPECT_PRESETS['16:9'], { width: 1920, height: 1080 });
   assert.deepEqual(ASPECT_PRESETS['1:1'], { width: 1080, height: 1080 });
   assert.deepEqual(
@@ -364,7 +364,7 @@ test('loadStoryboardFile loads all 3 bundled examples, BOM JSON, and ESM .mjs st
   const douyinPlan = await loadStoryboardFile(path.join(ROOT_DIR, 'examples', 'agent-continue-douyin.json'));
   assert.equal(douyinPlan.meta.aspect, '9:16');
   assert.equal(douyinPlan.meta.width, 1080);
-  assert.equal(douyinPlan.meta.height, 1920);
+  assert.equal(douyinPlan.meta.height, 2060);
   assert.ok(douyinPlan.scenes.length >= 8);
 
   const showcasePlan = await loadStoryboardFile(path.join(ROOT_DIR, 'examples', 'codepop-showcase.json'));

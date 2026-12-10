@@ -7,7 +7,7 @@ Thanks for helping make **CodePop** faster, livelier, and easier for developers 
 1. **Zero npm dependencies**: `"dependencies"` in `package.json` must remain `{}`. Use Node.js built-ins and system tools (`Chrome/Edge`, `ffmpeg`, optional `edge-tts`).
 2. **100% deterministic rendering**: every visual animation in `src/web/*` must be a pure function of `timeSec` (never `Date.now()`, `Math.random()`, or CSS `@keyframes`).
 3. **Offline-first**: never add external font/CDN URLs in `player.html` or `studio.html`.
-4. **Cross-aspect & Douyin-safe**: all scenes must look crisp in `9:16` (`1080x1920`), `16:9` (`1920x1080`), and `1:1` (`1080x1080`) without overlapping the beat visualizer or captions.
+4. **Cross-aspect & Douyin-safe**: all scenes must look crisp in `9:16` (`1080x2060`), `16:9` (`1920x1080`), and `1:1` (`1080x1080`) without overlapping the beat visualizer or captions.
 
 ---
 

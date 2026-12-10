@@ -26,7 +26,7 @@
 - **坚持零 npm 依赖**：不引入 Remotion/React/Webpack/Puppeteer 等第三方包，保持 `"dependencies": {}`。
 - **确定性纯函数渲染**：`src/web/*` 仅由 `timeSec` 与确定性种子驱动，不用 `Date.now()` / `Math.random()` / CSS `@keyframes`，从而避免并发 CDP 截图产生时序抖动。
 - **离线可用**：`player.html` 与 `studio.html` 禁止依赖外网字体或 CDN。
-- **跨画幅与抖音安全区优先**：同一分镜需同时兼容 `9:16`、`16:9`、`1:1` 布局，规避顶部/底部/右侧安全遮挡区。
+- **跨画幅与抖音安全区优先**：同一分镜需同时兼容 `9:16`、`16:9`、`1:1` 布局，规避顶部/底部/右侧安全遮挡区；其中竖屏预设 `9:16` 统一定死为 **`1080×2060`**（等比缩放安全区）。
 - **v1.1 旗舰质感升级架构（已拍板）**：
   - **正交双轴视觉体系**：保留兼容现有 5 套 `theme`，新增 `meta.style`（`kinetic-neon` / `swiss-editorial` / `neo-brutal` / `retro-crt` / `keynote-aurora`）与可单配 `bgPattern` / `captionStyle` / `hudStyle`。
   - **18 种场景 + 版式与转场扩充**：在原有 12 种场景基础上新增 `comparison-table`、`file-tree-tour`、`device-mockup`、`code-spotlight`、`leaderboard-race`、`chapter-cover`（共 18 种）；支持 `scene.layout`（`center` / `split-left` / `split-right` / `editorial`）及 3 种新转场（`iris-circle` / `curtain-split` / `blur-morph`）。

@@ -14,7 +14,7 @@
     body.fit-mode { position: relative; display: flex; align-items: center; justify-content: center; background: #07090E; }
     #stage-wrap { position: relative; flex: 0 0 auto; transform-origin: center center; overflow: hidden; }
     body.fit-mode #stage-wrap { position: absolute; left: 50%; top: 50%; }
-    #stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #120C28; }
+    #stage { position: relative; width: 1080px; height: 2060px; overflow: hidden; background: #120C28; }
     #stage > * { position: absolute; inset: 0; width: 100%; height: 100%; }
     #stage > :not(#scene-layer) { pointer-events: none; }
     #bg-layer { z-index: 1; }
@@ -47,7 +47,7 @@
     import { renderScene, getSafeFrame, escapeHtml } from './scenes.mjs';
     import { preloadCustomModules, createCustomSceneHost } from './custom-runtime.mjs';
 
-    const ASPECT_PRESETS = { '9:16': { width: 1080, height: 1920 }, '16:9': { width: 1920, height: 1080 }, '1:1': { width: 1080, height: 1080 } };
+    const ASPECT_PRESETS = { '9:16': { width: 1080, height: 2060 }, '16:9': { width: 1920, height: 1080 }, '1:1': { width: 1080, height: 1080 } };
     const isFitMode = new URLSearchParams(window.location.search).get('fit') === '1';
     if (isFitMode) document.body.classList.add('fit-mode');
 
@@ -62,7 +62,7 @@
     const state = {
       plan: null, beatEnergy: [], bpm: 124, assetBaseUrl: '/assets/', assets: {}, customModules: new Map(),
       overrideTheme: null, overrideAspect: null, overrideStyle: null,
-      lastTime: 0, width: 1080, height: 1920, fps: 60, totalDuration: 0,
+      lastTime: 0, width: 1080, height: 2060, fps: 60, totalDuration: 0,
     };
 
     const px = (v, u = 1) => Math.round(v * u);
@@ -85,7 +85,7 @@
       const meta = (state.plan && state.plan.meta) || {};
       const preset = state.overrideAspect && ASPECT_PRESETS[state.overrideAspect];
       state.width = preset ? preset.width : (Number(meta.width) || 1080);
-      state.height = preset ? preset.height : (Number(meta.height) || 1920);
+      state.height = preset ? preset.height : (Number(meta.height) || 2060);
       state.fps = Number(meta.fps) || 60;
       for (const el of [stageEl, stageWrap]) {
         el.style.width = `${state.width}px`;
@@ -728,7 +728,7 @@
     }
 
     window.__CODEPOP_INIT__ = async function initCodePop(payload = {}) {
-      state.plan = payload.plan || { meta: { width: 1080, height: 1920, fps: 60, theme: 'candy-pop', aspect: '9:16' }, scenes: [], totalDuration: 3 };
+      state.plan = payload.plan || { meta: { width: 1080, height: 2060, fps: 60, theme: 'candy-pop', aspect: '9:16' }, scenes: [], totalDuration: 3 };
       state.beatEnergy = Array.isArray(payload.beatEnergy) ? payload.beatEnergy : [];
       state.bpm = Number(payload.bpm) || Number(state.plan?.meta?.bpm) || 124;
       state.assetBaseUrl = payload.assetBaseUrl || '/assets/';

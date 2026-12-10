@@ -195,15 +195,15 @@ test('all 20 scene types render deterministically across 5 styles x 3 aspects x 
   assert.deepEqual(SCENE_TYPES, [...VALID_SCENE_TYPES]);
   assert.equal(SCENE_TYPES.length, 20);
 
-  const portraitSafe = getSafeFrame(1080, 1920);
+  const portraitSafe = getSafeFrame(1080, 2060);
   assert.equal(portraitSafe.isPortrait, true);
   assert.ok(portraitSafe.top >= 150, `portrait top margin ${portraitSafe.top} < 150`);
   assert.ok(portraitSafe.right >= 95, `portrait right margin ${portraitSafe.right} < 95`);
-  assert.ok(portraitSafe.captionTop >= 1920 * 0.74 && portraitSafe.captionTop <= 1920 * 0.82);
+  assert.ok(portraitSafe.captionTop >= 2060 * 0.74 && portraitSafe.captionTop <= 2060 * 0.82);
   assert.ok(portraitSafe.bottom >= 480, 'portrait scene box leaves clean clearance above beat spectrum + captions');
 
   const aspects = [
-    { aspect: '9:16', width: 1080, height: 1920, isPortrait: true },
+    { aspect: '9:16', width: 1080, height: 2060, isPortrait: true },
     { aspect: '16:9', width: 1920, height: 1080, isPortrait: false },
     { aspect: '1:1', width: 1080, height: 1080, isPortrait: false },
   ];
@@ -691,13 +691,13 @@ test('real end-to-end CDP render captures PNG stills, MP4 video, SRT captions, a
 
     assert.equal(stillsRes.frames, 2);
     assert.equal(stillsRes.width, 1080);
-    assert.equal(stillsRes.height, 1920);
+    assert.equal(stillsRes.height, 2060);
     assert.equal(stillsRes.stills.length, 2);
 
     for (const filePath of stillsRes.stills) {
       const buf = await fs.readFile(filePath);
       const dims = parsePngDimensions(buf);
-      assert.deepEqual(dims, { width: 1080, height: 1920 });
+      assert.deepEqual(dims, { width: 1080, height: 2060 });
       assert.ok(buf.length > 20_000, `PNG still ${filePath} looks suspiciously small/blank (${buf.length} bytes)`);
     }
 
@@ -788,7 +788,7 @@ test('real end-to-end CDP render captures PNG stills, MP4 video, SRT captions, a
       assert.equal(mp4Res.gifPath, gifPath);
       assert.equal(mp4Res.srtPath, srtPath);
       assert.equal(mp4Res.width, 1080);
-      assert.equal(mp4Res.height, 1920);
+      assert.equal(mp4Res.height, 2060);
       assert.equal(mp4Res.fps, 10);
       assert.equal(mp4Res.frames, 20);
       assert.ok(mp4Res.sizeBytes > 10_000, `MP4 output too small: ${mp4Res.sizeBytes}`);
@@ -849,9 +849,9 @@ test('supersample render keeps video resolution while capturing larger device pi
     });
 
     assert.equal(mp4Res.width, 1080);
-    assert.equal(mp4Res.height, 1920);
+    assert.equal(mp4Res.height, 2060);
     assert.equal(mp4Res.captureWidth, 1620);
-    assert.equal(mp4Res.captureHeight, 2880);
+    assert.equal(mp4Res.captureHeight, 3090);
     const mp4Stat = await fs.stat(mp4Path);
     assert.ok(mp4Stat.size > 20_000, `Supersampled MP4 too small: ${mp4Stat.size}`);
     assert.ok(mp4Res.sizeBytes > 20_000, `Supersampled MP4 sizeBytes too small: ${mp4Res.sizeBytes}`);
@@ -866,7 +866,7 @@ test('supersample render keeps video resolution while capturing larger device pi
     });
     assert.equal(stillsRes.stills.length, 1);
     const pngBuf = await fs.readFile(stillsRes.stills[0]);
-    assert.deepEqual(parsePngDimensions(pngBuf), { width: 1080, height: 1920 });
+    assert.deepEqual(parsePngDimensions(pngBuf), { width: 1080, height: 2060 });
     assert.ok(pngBuf.length > 20_000, `Supersampled PNG too small: ${pngBuf.length}`);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });

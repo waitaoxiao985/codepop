@@ -87,7 +87,7 @@ No `npm install` required. More ready-to-render storyboards live in [`examples/`
 }
 ```
 
-19 scene types, 5 themes, 5 BGM options (4 procedural styles plus `none`), 9 SFX and 10 transitions are available — run `codepop --help` or browse [`examples/`](./examples).
+19 scene types, 5 themes, 5 BGM options (4 procedural styles plus `none`), 9 SFX and 10 transitions are available (`aspect`: `9:16` = `1080×2060`, `16:9` = `1920×1080`, `1:1` = `1080×1080`) — run `codepop --help` or browse [`examples/`](./examples).
 
 ## CLI
 

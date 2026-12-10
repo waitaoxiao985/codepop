@@ -26,7 +26,7 @@ function prep(rawCtx = {}) {
   const scene = rawCtx?.scene && typeof rawCtx.scene === 'object' ? rawCtx.scene : {};
   const props = scene.props && typeof scene.props === 'object' ? scene.props : {};
   const width = Math.max(120, num(rawCtx.width, 1080));
-  const height = Math.max(120, num(rawCtx.height, 1920));
+  const height = Math.max(120, num(rawCtx.height, 2060));
   const safe = rawCtx.safe && Number.isFinite(Number(rawCtx.safe.width)) ? rawCtx.safe : getSafeFrame(width, height);
   const theme = getTheme(rawCtx.theme);
   const sc = resolveStyleConfig(rawCtx.styleConfig || scene.style || 'kinetic-neon', theme);

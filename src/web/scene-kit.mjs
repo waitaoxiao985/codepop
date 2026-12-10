@@ -26,9 +26,9 @@ export function resolveAsset(rawPath, assets) {
   return base.endsWith('/assets/') && clean.startsWith('assets/') ? `${base}${clean}` : `${base.replace(/\/+$/, '')}/${clean}`;
 }
 
-export function getSafeFrame(width = 1080, height = 1920) {
+export function getSafeFrame(width = 1080, height = 2060) {
   const w = num(width, 1080) > 0 ? Number(width) : 1080;
-  const h = num(height, 1920) > 0 ? Number(height) : 1920;
+  const h = num(height, 2060) > 0 ? Number(height) : 2060;
   const isPortrait = h > w;
   const isSquare = !isPortrait && Math.abs(w - h) < 40;
   const u = Math.min(w, h) / 1080;
@@ -319,7 +319,7 @@ const STYLE_HEADER_CFG = {
 export function renderTopHeader({ badge, title, sub, lt = 0, beat = 0, theme, safe, accent, align, styleConfig, textMotion } = {}) {
   const rt = getTheme(theme);
   const sc = resolveStyleConfig(styleConfig, rt);
-  const sf = safe || getSafeFrame(1080, 1920);
+  const sf = safe || getSafeFrame(1080, 2060);
   const u = num(sf.u, 1);
   const t = num(lt, 0);
   const b = clamp(Number(beat) || 0, 0, 1);
@@ -472,7 +472,7 @@ export function renderWindowChrome({ title = '', rightHtml = '', styleConfig, th
 }
 
 export function renderSplitShell({ effectiveLayout = 'center', safe, u, headerHtml = '', mainHtml = '', sideRatio = 0.38, gapPx, className = '', editorialRightHtml = '', gridTemplate = '1.35fr 0.85fr', alignItems = 'center', centerMainAlign = 'stretch' } = {}) {
-  const sf = safe || getSafeFrame(1080, 1920);
+  const sf = safe || getSafeFrame(1080, 2060);
   const scale = num(u, sf.u || 1);
   const gap = Math.round(num(gapPx, 28 * scale));
   let shell = '';

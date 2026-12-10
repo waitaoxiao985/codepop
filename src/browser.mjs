@@ -174,7 +174,7 @@ export class CdpBrowser {
     }
   }
 
-  static async launch({ executablePath, width = 1080, height = 1920, launchTimeoutMs = 20000, browserGpu = 'auto' } = {}) {
+  static async launch({ executablePath, width = 1080, height = 2060, launchTimeoutMs = 20000, browserGpu = 'auto' } = {}) {
     if (typeof globalThis.WebSocket !== 'function') throw new Error('Node.js built-in globalThis.WebSocket is required (Node v22+/v24+)');
     const execPath = executablePath || findBrowserExecutable();
     if (!execPath) throw new Error('Could not locate Chrome or Edge executable. Install Microsoft Edge or Google Chrome, or set CODEPOP_BROWSER.');
@@ -254,7 +254,7 @@ export class CdpBrowser {
     };
   }
 
-  async createPage({ width = 1080, height = 1920, deviceScaleFactor = 1 } = {}) {
+  async createPage({ width = 1080, height = 2060, deviceScaleFactor = 1 } = {}) {
     const { targetId } = await this.send('Target.createTarget', { url: 'about:blank', newWindow: true, width, height })
       .catch(() => this.send('Target.createTarget', { url: 'about:blank' }));
     const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });

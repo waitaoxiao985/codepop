@@ -9,7 +9,7 @@ import {
 export { VALID_PACES, BGM_DEFAULT_BPM, PACE_PROFILES };
 
 export const ASPECT_PRESETS = Object.freeze({
-  '9:16': Object.freeze({ width: 1080, height: 1920 }),
+  '9:16': Object.freeze({ width: 1080, height: 2060 }),
   '16:9': Object.freeze({ width: 1920, height: 1080 }),
   '1:1': Object.freeze({ width: 1080, height: 1080 }),
 });

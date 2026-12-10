@@ -90,10 +90,10 @@ test('custom-runtime helpers expose complete ctx.kit, parse colors, normalize mo
 
   const nodeFallback = renderScene({
     scene: { id: 'c1', type: 'custom', duration: 2, props: { html: '<p>Hello DIY</p>', fullBleed: true } },
-    lt: 0.5, duration: 2, width: 1080, height: 1920,
+    lt: 0.5, duration: 2, width: 1080, height: 2060,
   });
   assert.match(nodeFallback, /Hello DIY/);
-  assert.match(nodeFallback, /left:0;top:0;width:1080px;height:1920px;/);
+  assert.match(nodeFallback, /left:0;top:0;width:1080px;height:2060px;/);
 });
 
 test('real CDP capture renders custom WebGL shader + Canvas 2D + DOM module deterministically', async (t) => {
