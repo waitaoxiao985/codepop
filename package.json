@@ -1,6 +1,6 @@
 {
   "name": "codepop",
-  "version": "1.6.0",
+  "version": "2.0.0",
   "description": "Zero-dependency Code-First video engine: write a deterministic film.mjs with native DOM/SVG/Canvas/WebGL, gate it with codepop check, preview in Studio v2, and render H.264+AAC offline.",
   "type": "module",
   "license": "MIT",
