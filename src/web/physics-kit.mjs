@@ -2951,6 +2951,1448 @@ export function drawCosmosTimeline(g, xRaw, yRaw, wRaw, tRaw = 0, opts = {}) {
 }
 
 // ============================================================================
+// 8. GLOBE ARC — Offline 3D Orthographic Earth & Great-Circle Flight Arc
+// ============================================================================
+
+const DEG2RAD = Math.PI / 180;
+const RAD2DEG = 180 / Math.PI;
+const EARTH_RADIUS_KM = 6371.0088;
+const LIGHT_SPEED_KMS = 299792.458;
+
+const CONTINENT_POLYGONS_RAW = Object.freeze([
+  // Eurasia (clockwise outer coast)
+  [
+    [-9, 37], [-9, 43], [-2, 48], [5, 53], [9, 57], [5, 61], [15, 68], [28, 71],
+    [40, 67], [58, 69], [72, 72], [102, 76], [128, 72], [158, 70], [177, 66],
+    [168, 60], [162, 56], [156, 51], [155, 58], [142, 59], [139, 53], [135, 44],
+    [131, 42], [129, 35], [126, 37], [122, 40], [118, 39], [122, 37], [121.8, 31.2],
+    [120, 26], [114, 22], [108, 16], [109, 11], [102, 13], [103.8, 1.3], [100, 6],
+    [97, 16], [90, 22], [85, 19], [80, 13], [77.5, 8], [73, 19], [67, 25], [57, 26],
+    [49, 30], [59, 22], [45, 13], [35, 28], [35, 36], [27, 38], [23, 37], [14, 45],
+    [16, 40], [10, 44], [3, 42], [-5, 36],
+  ],
+  // Japan
+  [[130, 31], [134, 33], [139.8, 35.5], [141.5, 39], [145, 43.5], [141.5, 45], [139.5, 40], [136, 37], [131, 34]],
+  // Taiwan
+  [[120.2, 22], [121.6, 22.8], [122, 25.1], [120.9, 25], [120.1, 23.3]],
+  // Philippines
+  [[120, 14.5], [121.5, 18.4], [123, 14], [126, 8], [122, 6.8], [121, 11]],
+  // Sumatra & Java
+  [[95.3, 5.5], [100, 1], [105.5, -5.8], [114.2, -8.5], [114, -7], [105, -5.5], [101, -2.5], [96.5, 3]],
+  // Borneo
+  [[109, 1], [116.5, 6.5], [118.8, 1.5], [116, -3.5], [111, -3]],
+  // New Guinea
+  [[131, -1.2], [141, -2.6], [150.5, -10.2], [143, -9], [136, -5]],
+  // Australia
+  [
+    [114, -22], [122, -18], [131, -12], [136.5, -12], [136.5, -15.5], [142.5, -10.8],
+    [146, -18], [153.5, -27], [150, -37.5], [141, -38.2], [135, -34], [127, -32],
+    [115, -34.5], [113.5, -26],
+  ],
+  // New Zealand
+  [[166.5, -46], [172.5, -43.5], [178, -37.5], [174, -35], [172.5, -41], [168, -44.5]],
+  // Great Britain
+  [[-5.5, 50], [1.5, 51.2], [-2, 58.2], [-6, 57], [-4.8, 52]],
+  // Africa
+  [
+    [-6, 35.8], [10, 37], [12, 32.8], [24, 32], [32.5, 31.2], [39, 21], [43.5, 11.8],
+    [51.2, 11.5], [42, -1.5], [40.5, -15], [33, -26], [26, -34], [18.4, -34.3],
+    [15, -26], [12, -15], [9, -4], [9, 4], [2, 6], [-8, 4.8], [-16.5, 11.5],
+    [-17.4, 14.8], [-16, 21], [-9.5, 30.5],
+  ],
+  // Madagascar
+  [[44, -25.2], [47.2, -25], [50.2, -14.5], [49.2, -12], [44.2, -18.5]],
+  // North America
+  [
+    [-166, 60], [-166, 66], [-156, 71.2], [-136, 69.5], [-114, 68.5], [-94, 68],
+    [-82, 63], [-89, 56], [-79, 52], [-78, 62], [-64, 60], [-55.5, 52], [-62, 45],
+    [-70, 42], [-75.5, 35.2], [-80.2, 25.2], [-83, 29], [-90, 29.2], [-97.2, 26],
+    [-90.5, 21], [-86.8, 21.2], [-83, 10], [-78, 8.2], [-83, 8.8], [-92, 14.8],
+    [-105.5, 20.5], [-110, 23], [-115, 30], [-118.2, 34], [-122.4, 37.8],
+    [-124.5, 43], [-124.5, 48.4], [-131, 54.5], [-141, 60], [-152, 59], [-162, 55],
+  ],
+  // Greenland
+  [[-44, 60], [-52, 66], [-62, 76], [-36, 83], [-17, 81], [-21, 70], [-37, 65]],
+  // Cuba
+  [[-84.8, 22], [-80, 23.2], [-74.2, 20.2], [-77.5, 20], [-82.5, 22.3]],
+  // South America
+  [
+    [-78, 9], [-71, 12], [-61.5, 10.5], [-50, 1.5], [-35, -5.8], [-38.5, -14],
+    [-43, -23], [-53.5, -34], [-65, -42], [-68.5, -54.5], [-74.5, -52.5],
+    [-73.5, -40], [-71.5, -30], [-70.5, -18.5], [-81.2, -4.8], [-80, 1],
+  ],
+]);
+
+// Major global hubs [lon, lat, weight] for subtle deterministic city lights
+const GLOBE_CITY_LIGHTS_RAW = Object.freeze([
+  [121.47, 31.23, 1.0], [116.40, 39.90, 0.9], [114.06, 22.54, 0.9], [104.06, 30.67, 0.7],
+  [139.69, 35.68, 1.0], [126.98, 37.56, 0.85], [121.56, 25.03, 0.7], [103.82, 1.35, 0.85],
+  [100.50, 13.75, 0.7], [106.85, -6.20, 0.75], [151.21, -33.87, 0.85], [144.96, -37.81, 0.7],
+  [174.76, -36.85, 0.6], [-157.86, 21.31, 0.75], [-122.42, 37.77, 1.0], [-118.24, 34.05, 0.95],
+  [-122.33, 47.61, 0.8], [-123.12, 49.28, 0.7], [-99.13, 19.43, 0.8], [-87.63, 41.88, 0.8],
+  [-74.01, 40.71, 1.0], [-79.38, 43.65, 0.75], [-0.13, 51.51, 0.95], [2.35, 48.86, 0.9],
+  [13.40, 52.52, 0.8], [37.62, 55.75, 0.85], [28.98, 41.01, 0.8], [31.24, 30.04, 0.8],
+  [55.27, 25.20, 0.85], [77.21, 28.61, 0.85], [72.88, 19.08, 0.85], [-46.63, -23.55, 0.85],
+  [-58.38, -34.60, 0.75], [18.42, -33.92, 0.7], [3.38, 6.52, 0.7],
+]);
+
+function latLonToVec3(latDeg, lonDeg) {
+  const phi = latDeg * DEG2RAD;
+  const lam = lonDeg * DEG2RAD;
+  const cPhi = Math.cos(phi);
+  return [cPhi * Math.sin(lam), Math.sin(phi), cPhi * Math.cos(lam)];
+}
+
+function vec3ToLatLon(v) {
+  const len = Math.hypot(v[0], v[1], v[2]) || 1;
+  const x = v[0] / len;
+  const y = clamp(v[1] / len, -1, 1);
+  const z = v[2] / len;
+  return {
+    lat: Math.asin(y) * RAD2DEG,
+    lon: Math.atan2(x, z) * RAD2DEG,
+  };
+}
+
+function slerpVec3(a, b, s) {
+  const dot = clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1);
+  const omega = Math.acos(dot);
+  if (omega < 1e-4) {
+    const x = lerp(a[0], b[0], s);
+    const y = lerp(a[1], b[1], s);
+    const z = lerp(a[2], b[2], s);
+    const len = Math.hypot(x, y, z) || 1;
+    return [x / len, y / len, z / len];
+  }
+  const sinO = Math.sin(omega);
+  if (Math.abs(sinO) < 1e-4) {
+    // Antipodal fallback: deterministic orthogonal great-circle rotation
+    const ref = Math.abs(a[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    const ox = a[1] * ref[2] - a[2] * ref[1];
+    const oy = a[2] * ref[0] - a[0] * ref[2];
+    const oz = a[0] * ref[1] - a[1] * ref[0];
+    const oLen = Math.hypot(ox, oy, oz) || 1;
+    const ang = s * Math.PI;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    return [
+      a[0] * ca + (ox / oLen) * sa,
+      a[1] * ca + (oy / oLen) * sa,
+      a[2] * ca + (oz / oLen) * sa,
+    ];
+  }
+  const w0 = Math.sin((1 - s) * omega) / sinO;
+  const w1 = Math.sin(s * omega) / sinO;
+  return [
+    a[0] * w0 + b[0] * w1,
+    a[1] * w0 + b[1] * w1,
+    a[2] * w0 + b[2] * w1,
+  ];
+}
+
+function wrapAnglePi(a) {
+  let r = a;
+  while (r > Math.PI) r -= TAU;
+  while (r < -Math.PI) r += TAU;
+  return r;
+}
+
+// Precompute subdivided 3D unit vectors for all continents once at module load (read-only)
+const CONTINENT_POLYGONS_3D = Object.freeze(
+  CONTINENT_POLYGONS_RAW.map((poly) => {
+    const pts = [];
+    const n = poly.length;
+    for (let i = 0; i < n; i += 1) {
+      const a = latLonToVec3(poly[i][1], poly[i][0]);
+      const b = latLonToVec3(poly[(i + 1) % n][1], poly[(i + 1) % n][0]);
+      const dot = clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1);
+      const ang = Math.acos(dot);
+      const steps = Math.max(1, Math.ceil(ang / (5.5 * DEG2RAD)));
+      for (let k = 0; k < steps; k += 1) {
+        pts.push(Object.freeze(slerpVec3(a, b, k / steps)));
+      }
+    }
+    return Object.freeze(pts);
+  }),
+);
+
+const GLOBE_CITY_LIGHTS_3D = Object.freeze(
+  GLOBE_CITY_LIGHTS_RAW.map(([lon, lat, weight], idx) => {
+    const v = latLonToVec3(lat, lon);
+    return Object.freeze({ x: v[0], y: v[1], z: v[2], weight, phase: seededRandom(idx * 29.3 + 7) * TAU });
+  }),
+);
+
+function createGlobeProjector(centerLatDeg, centerLonDeg, rollRad = 0) {
+  const cLon = Math.cos(centerLonDeg * DEG2RAD);
+  const sLon = Math.sin(centerLonDeg * DEG2RAD);
+  const cLat = Math.cos(centerLatDeg * DEG2RAD);
+  const sLat = Math.sin(centerLatDeg * DEG2RAD);
+  const cRoll = Math.cos(rollRad);
+  const sRoll = Math.sin(rollRad);
+
+  return (vx, vy, vz) => {
+    // Rotate by -centerLon around Y
+    const x1 = vx * cLon - vz * sLon;
+    const z1 = vx * sLon + vz * cLon;
+    // Rotate by +centerLat around X so (centerLat, centerLon) faces +Z
+    const y2 = vy * cLat - z1 * sLat;
+    const z2 = vy * sLat + z1 * cLat;
+    if (!rollRad) return { x: x1, y: y2, z: z2 };
+    return {
+      x: x1 * cRoll - y2 * sRoll,
+      y: x1 * sRoll + y2 * cRoll,
+      z: z2,
+    };
+  };
+}
+
+// Sutherland-Hodgman clip of a 3D spherical polygon against front hemisphere z >= 0,
+// connecting horizon exits and re-entries cleanly along the spherical limb arc.
+function clipGlobePolygonFront(verts3d, project) {
+  const n = verts3d.length;
+  if (n < 3) return null;
+
+  const proj = new Array(n);
+  let visibleCount = 0;
+  for (let i = 0; i < n; i += 1) {
+    const v = verts3d[i];
+    const p = project(v[0], v[1], v[2]);
+    proj[i] = p;
+    if (p.z >= 0) visibleCount += 1;
+  }
+  if (visibleCount === 0) return null;
+
+  // Fully on front hemisphere: direct output
+  if (visibleCount === n) {
+    return proj.map((p) => [p.x, p.y]);
+  }
+
+  // Rotate start index to a visible vertex so exit->re-entry chains are contiguous
+  let startIdx = 0;
+  for (let i = 0; i < n; i += 1) {
+    if (proj[i].z >= 0) { startIdx = i; break; }
+  }
+
+  const out = [];
+  let inBack = false;
+  let exitPt = null;
+  let backSumX = 0;
+  let backSumY = 0;
+
+  const intersectLimb = (a, b) => {
+    const denom = a.z - b.z;
+    const frac = Math.abs(denom) > 1e-6 ? clamp(a.z / denom, 0, 1) : 0.5;
+    const ix = lerp(a.x, b.x, frac);
+    const iy = lerp(a.y, b.y, frac);
+    const len = Math.hypot(ix, iy) || 1;
+    return [ix / len, iy / len];
+  };
+
+  for (let step = 0; step <= n; step += 1) {
+    const cur = proj[(startIdx + step) % n];
+    const prev = proj[(startIdx + step + n - 1) % n];
+    if (step === 0) {
+      out.push([cur.x, cur.y]);
+      continue;
+    }
+
+    const curIn = cur.z >= 0;
+    const prevIn = prev.z >= 0;
+
+    if (curIn && prevIn) {
+      if (step < n) out.push([cur.x, cur.y]);
+    } else if (!curIn && prevIn) {
+      exitPt = intersectLimb(prev, cur);
+      out.push(exitPt);
+      inBack = true;
+      backSumX = cur.x;
+      backSumY = cur.y;
+    } else if (!curIn && !prevIn) {
+      backSumX += cur.x;
+      backSumY += cur.y;
+    } else if (curIn && !prevIn) {
+      const enterPt = intersectLimb(prev, cur);
+      if (inBack && exitPt) {
+        const a0 = Math.atan2(exitPt[1], exitPt[0]);
+        const a1 = Math.atan2(enterPt[1], enterPt[0]);
+        let da = wrapAnglePi(a1 - a0);
+        const bLen = Math.hypot(backSumX, backSumY);
+        if (bLen > 0.05) {
+          const midA = a0 + da * 0.5;
+          const dotMid = Math.cos(midA) * backSumX + Math.sin(midA) * backSumY;
+          if (dotMid < 0) da = da >= 0 ? da - TAU : da + TAU;
+        }
+        const arcSteps = Math.max(2, Math.ceil(Math.abs(da) / 0.14));
+        for (let k = 1; k < arcSteps; k += 1) {
+          const ang = a0 + da * (k / arcSteps);
+          out.push([Math.cos(ang), Math.sin(ang)]);
+        }
+      }
+      out.push(enterPt);
+      if (step < n) out.push([cur.x, cur.y]);
+      inBack = false;
+      exitPt = null;
+      backSumX = 0;
+      backSumY = 0;
+    }
+  }
+  return out.length >= 3 ? out : null;
+}
+
+export function drawGlobeArc(g, cxRaw, cyRaw, rRaw, tRaw = 0, opts = {}) {
+  if (!g) return null;
+  const pal = resolvePalette(opts);
+  const { width, height, isPortrait, u } = getCanvasMetrics(g, opts);
+
+  const cx = num(cxRaw, width * 0.5);
+  const cy = num(cyRaw, isPortrait ? height * 0.46 : height * 0.49);
+  const r = Math.max(40, num(rRaw, (isPortrait ? 315 : 320) * u));
+  const t = Math.max(0, num(tRaw, 0));
+  const alpha = clamp(num(opts.alpha, 1), 0, 1);
+  if (alpha <= 0.002) return null;
+
+  const fromOpt = opts.from && typeof opts.from === 'object' ? opts.from : {};
+  const toOpt = opts.to && typeof opts.to === 'object' ? opts.to : {};
+  const from = {
+    lat: clamp(num(fromOpt.lat, 31.23), -89, 89),
+    lon: num(fromOpt.lon, 121.47),
+    label: fromOpt.label ?? '上海 SHANGHAI',
+  };
+  const to = {
+    lat: clamp(num(toOpt.lat, 37.77), -89, 89),
+    lon: num(toOpt.lon, -122.42),
+    label: toOpt.label ?? '旧金山 SAN FRANCISCO',
+  };
+
+  const startAt = num(opts.startAt, 0);
+  const duration = Math.max(0.25, num(opts.duration, 4.0));
+  const progress = opts.progress !== undefined
+    ? clamp(num(opts.progress, 0), 0, 1)
+    : easeInOutCubic(clamp((t - startAt) / duration, 0, 1));
+  const arcHeight = clamp(num(opts.arcHeight, 0.28), 0.04, 0.85);
+  const rollRad = num(opts.roll, 0);
+
+  // Great-circle geometry & exact Haversine distance
+  const vFrom = latLonToVec3(from.lat, from.lon);
+  const vTo = latLonToVec3(to.lat, to.lon);
+  const dotFT = clamp(vFrom[0] * vTo[0] + vFrom[1] * vTo[1] + vFrom[2] * vTo[2], -1, 1);
+  const omega = Math.acos(dotFT);
+  const distanceKm = Math.round(EARTH_RADIUS_KM * omega);
+  const speedKmS = Math.max(1, num(opts.speedKmPerSec, LIGHT_SPEED_KMS));
+  const totalDurationSec = opts.durationSec !== undefined
+    ? Math.max(0, num(opts.durationSec, 0.07))
+    : distanceKm / speedKmS;
+
+  // Camera tracking center along the great-circle route
+  const trackS = lerp(0.14, 0.86, progress);
+  const vCam = slerpVec3(vFrom, vTo, trackS);
+  const camGeo = vec3ToLatLon(vCam);
+  const idleSpinDeg = num(opts.idleSpin, 0) * t;
+  const centerLat = opts.centerLat !== undefined
+    ? clamp(num(opts.centerLat, camGeo.lat), -82, 82)
+    : clamp(camGeo.lat + num(opts.latOffset, -4), -72, 72);
+  const centerLon = opts.centerLon !== undefined
+    ? num(opts.centerLon, camGeo.lon) + idleSpinDeg
+    : camGeo.lon + idleSpinDeg;
+
+  const project = createGlobeProjector(centerLat, centerLon, rollRad);
+
+  const isWarmGlobe = Boolean(
+    opts.warmGlobe
+    || opts.globeTone === 'warm'
+    || opts.globeTone === 'amber'
+    || opts.cinema?.world === 'vibe-gilded'
+    || opts.cinema?.world === 'vibe-fable',
+  );
+  const arcColor = opts.arcColor || (pal.isLight ? pal.coral : (isWarmGlobe ? pal.goldHi : pal.gold));
+  const arcHiColor = opts.arcHiColor || (pal.isLight ? pal.goldHi : '#FFF6D6');
+  const oceanGlow = opts.atmosphereColor || (pal.isLight || isWarmGlobe ? pal.gold : pal.ice);
+
+  g.save();
+  g.globalAlpha *= alpha;
+
+  // 1. Outer Atmospheric Fresnel Halo / Contact Shadow
+  if (pal.isLight) {
+    traceEllipse(g, cx, cy + r * 0.96, r * 0.72, r * 0.14);
+    const shGrad = g.createRadialGradient(cx, cy + r * 0.96, 0, cx, cy + r * 0.96, r * 0.74);
+    shGrad.addColorStop(0, 'rgba(46, 36, 24, 0.22)');
+    shGrad.addColorStop(0.65, 'rgba(46, 36, 24, 0.08)');
+    shGrad.addColorStop(1, 'rgba(46, 36, 24, 0)');
+    g.fillStyle = shGrad;
+    safeFill(g);
+  } else {
+    const atmoR = r * 1.34;
+    const atmoGrad = g.createRadialGradient(cx, cy, r * 0.84, cx, cy, atmoR);
+    atmoGrad.addColorStop(0, alphaColor(oceanGlow, 0.34));
+    atmoGrad.addColorStop(0.36, alphaColor(oceanGlow, 0.14));
+    atmoGrad.addColorStop(0.75, alphaColor(pal.iceLo, 0.04));
+    atmoGrad.addColorStop(1, alphaColor(oceanGlow, 0));
+    g.fillStyle = atmoGrad;
+    g.beginPath();
+    g.arc(cx, cy, atmoR, 0, TAU);
+    safeFill(g);
+  }
+
+  // Optional outer precision cartographic compass ring
+  if (opts.showCompassRing !== false) {
+    const ringR = r * 1.075;
+    g.strokeStyle = alphaColor(pal.isLight ? pal.goldLo : oceanGlow, pal.isLight ? 0.24 : 0.22);
+    g.lineWidth = Math.max(1, 1.2 * u);
+    g.beginPath();
+    g.arc(cx, cy, ringR, 0, TAU);
+    safeStroke(g);
+
+    const tickCount = 36;
+    for (let i = 0; i < tickCount; i += 1) {
+      const ang = (i / tickCount) * TAU - Math.PI * 0.5;
+      const major = i % 3 === 0;
+      const innerR = ringR - (major ? 7 : 3.5) * u;
+      const outerR = ringR + (major ? 4 : 2) * u;
+      g.strokeStyle = alphaColor(pal.isLight ? pal.gold : oceanGlow, major ? 0.42 : 0.18);
+      g.lineWidth = Math.max(1, (major ? 1.5 : 1.0) * u);
+      g.beginPath();
+      g.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
+      g.lineTo(cx + Math.cos(ang) * outerR, cy + Math.sin(ang) * outerR);
+      safeStroke(g);
+    }
+  }
+
+  // 2. Clipped Sphere Body (Ocean Lighting + Graticule + Continents + City Lights + Fresnel Rim)
+  g.save();
+  g.beginPath();
+  g.arc(cx, cy, r, 0, TAU);
+  if (typeof g.clip === 'function') g.clip();
+
+  // 2A. 3D Illuminated Sphere Base
+  const lx = cx - r * 0.34;
+  const ly = cy - r * 0.32;
+  const sphereGrad = g.createRadialGradient(lx, ly, r * 0.08, cx, cy, r * 1.08);
+  if (pal.isLight) {
+    sphereGrad.addColorStop(0, '#F3F6F4');
+    sphereGrad.addColorStop(0.38, '#D7E3E8');
+    sphereGrad.addColorStop(0.76, '#A8BDC8');
+    sphereGrad.addColorStop(1, '#7790A0');
+  } else if (isWarmGlobe) {
+    sphereGrad.addColorStop(0, '#4E3620');
+    sphereGrad.addColorStop(0.38, '#2C1D11');
+    sphereGrad.addColorStop(0.74, '#160E08');
+    sphereGrad.addColorStop(1, '#090503');
+  } else {
+    sphereGrad.addColorStop(0, '#1B436B');
+    sphereGrad.addColorStop(0.36, '#0F2747');
+    sphereGrad.addColorStop(0.74, '#081429');
+    sphereGrad.addColorStop(1, '#030814');
+  }
+  g.fillStyle = sphereGrad;
+  g.beginPath();
+  g.arc(cx, cy, r + 1, 0, TAU);
+  safeFill(g);
+
+  // 2B. Deterministic Latitude & Longitude Graticule
+  if (opts.showGraticule !== false) {
+    const stepDeg = clamp(Math.round(num(opts.graticuleStep, 20)), 10, 45);
+    const baseGridCol = pal.isLight ? '#485A68' : oceanGlow;
+
+    // Parallels (Latitude lines)
+    for (let lat = -80; lat <= 80; lat += stepDeg) {
+      const isEquator = lat === 0;
+      g.strokeStyle = alphaColor(baseGridCol, isEquator ? (pal.isLight ? 0.34 : 0.30) : (pal.isLight ? 0.14 : 0.12));
+      g.lineWidth = Math.max(0.8, (isEquator ? 1.5 : 0.95) * u);
+      let drawing = false;
+      g.beginPath();
+      for (let lon = -180; lon <= 180; lon += 6) {
+        const v = latLonToVec3(lat, lon);
+        const p = project(v[0], v[1], v[2]);
+        if (p.z > 0.01) {
+          const sx = cx + p.x * r;
+          const sy = cy - p.y * r;
+          if (!drawing) { g.moveTo(sx, sy); drawing = true; }
+          else g.lineTo(sx, sy);
+        } else {
+          drawing = false;
+        }
+      }
+      safeStroke(g);
+    }
+
+    // Meridians (Longitude lines)
+    for (let lon = -180; lon < 180; lon += stepDeg) {
+      const isPrime = lon === 0 || lon === -180;
+      g.strokeStyle = alphaColor(baseGridCol, isPrime ? (pal.isLight ? 0.28 : 0.24) : (pal.isLight ? 0.13 : 0.11));
+      g.lineWidth = Math.max(0.8, (isPrime ? 1.4 : 0.95) * u);
+      let drawing = false;
+      g.beginPath();
+      for (let lat = -86; lat <= 86; lat += 6) {
+        const v = latLonToVec3(lat, lon);
+        const p = project(v[0], v[1], v[2]);
+        if (p.z > 0.01) {
+          const sx = cx + p.x * r;
+          const sy = cy - p.y * r;
+          if (!drawing) { g.moveTo(sx, sy); drawing = true; }
+          else g.lineTo(sx, sy);
+        } else {
+          drawing = false;
+        }
+      }
+      safeStroke(g);
+    }
+  }
+
+  // 2C. Offline Vector Continents (Clipped to Front Hemisphere)
+  const landFill = opts.landColor
+    || (pal.isLight ? 'rgba(176, 138, 90, 0.56)' : (isWarmGlobe ? 'rgba(138, 98, 52, 0.64)' : 'rgba(38, 86, 118, 0.72)'));
+  const landStroke = opts.coastColor
+    || (pal.isLight ? 'rgba(92, 68, 42, 0.72)' : alphaColor(isWarmGlobe ? pal.gold : pal.ice, 0.62));
+  g.lineWidth = Math.max(1.0, 1.45 * u);
+
+  for (let ci = 0; ci < CONTINENT_POLYGONS_3D.length; ci += 1) {
+    const poly2d = clipGlobePolygonFront(CONTINENT_POLYGONS_3D[ci], project);
+    if (!poly2d) continue;
+    g.beginPath();
+    for (let k = 0; k < poly2d.length; k += 1) {
+      const sx = cx + poly2d[k][0] * r;
+      const sy = cy - poly2d[k][1] * r;
+      if (k === 0) g.moveTo(sx, sy);
+      else g.lineTo(sx, sy);
+    }
+    safeClosePath(g);
+    g.fillStyle = landFill;
+    safeFill(g);
+    g.strokeStyle = landStroke;
+    safeStroke(g);
+  }
+
+  // 2D. Deterministic Urban Light Clusters (dark world) / Cartographic Nodes (light world)
+  if (opts.showCityLights !== false) {
+    for (let i = 0; i < GLOBE_CITY_LIGHTS_3D.length; i += 1) {
+      const c = GLOBE_CITY_LIGHTS_3D[i];
+      const p = project(c.x, c.y, c.z);
+      if (p.z <= 0.06) continue;
+      const sx = cx + p.x * r;
+      const sy = cy - p.y * r;
+      const fade = Math.pow(p.z, 0.55);
+      const twinkle = 0.76 + 0.24 * Math.sin(t * 2.4 + c.phase);
+      const dotR = (1.3 + c.weight * 1.4) * u;
+      g.fillStyle = alphaColor(pal.isLight ? pal.goldLo : pal.goldHi, fade * twinkle * (pal.isLight ? 0.55 : 0.72));
+      g.beginPath();
+      g.arc(sx, sy, dotR, 0, TAU);
+      safeFill(g);
+    }
+  }
+
+  // 2E. Spherical Depth Shading & Internal Fresnel Atmospheric Rim
+  const shadeGrad = g.createRadialGradient(lx, ly, r * 0.25, cx, cy, r * 1.02);
+  if (pal.isLight) {
+    shadeGrad.addColorStop(0, 'rgba(255, 252, 244, 0.22)');
+    shadeGrad.addColorStop(0.55, 'rgba(255, 252, 244, 0)');
+    shadeGrad.addColorStop(0.84, 'rgba(64, 52, 38, 0.12)');
+    shadeGrad.addColorStop(1, 'rgba(42, 32, 22, 0.34)');
+  } else {
+    shadeGrad.addColorStop(0, 'rgba(184, 246, 255, 0.06)');
+    shadeGrad.addColorStop(0.52, 'rgba(4, 10, 22, 0)');
+    shadeGrad.addColorStop(0.82, 'rgba(3, 8, 20, 0.32)');
+    shadeGrad.addColorStop(0.94, alphaColor(oceanGlow, 0.32));
+    shadeGrad.addColorStop(1, alphaColor(pal.iceHi, 0.68));
+  }
+  g.fillStyle = shadeGrad;
+  g.beginPath();
+  g.arc(cx, cy, r + 1, 0, TAU);
+  safeFill(g);
+
+  // Restore sphere clip so the elevated 3D Great-Circle Arc can soar OUTSIDE the globe silhouette!
+  g.restore();
+
+  // Crisp outer Fresnel edge stroke
+  g.strokeStyle = alphaColor(pal.isLight ? pal.goldLo : pal.iceHi, pal.isLight ? 0.48 : 0.65);
+  g.lineWidth = Math.max(1.4, 2.2 * u);
+  g.beginPath();
+  g.arc(cx, cy, r, 0, TAU);
+  safeStroke(g);
+
+  // 3. 3D Great-Circle Ground Shadow & Elevated Arc
+  const arcSamples = 72;
+  const groundPts = new Array(arcSamples + 1);
+  const arcPts = new Array(arcSamples + 1);
+
+  for (let i = 0; i <= arcSamples; i += 1) {
+    const s = i / arcSamples;
+    const v = slerpVec3(vFrom, vTo, s);
+    const pSurf = project(v[0], v[1], v[2]);
+    const alt = 1 + arcHeight * Math.pow(Math.sin(Math.PI * s), 0.88);
+    const pArcX = pSurf.x * alt;
+    const pArcY = pSurf.y * alt;
+    const pArcZ = pSurf.z * alt;
+    const radialSq = pArcX * pArcX + pArcY * pArcY;
+    // Exact 3D sphere occlusion: visible if in front OR soaring outside the limb
+    const arcVisible = pArcZ >= 0 || radialSq >= 1.0;
+
+    groundPts[i] = {
+      sx: cx + pSurf.x * r,
+      sy: cy - pSurf.y * r,
+      z: pSurf.z,
+      visible: pSurf.z > 0.01,
+    };
+    arcPts[i] = {
+      sx: cx + pArcX * r,
+      sy: cy - pArcY * r,
+      z: pArcZ,
+      s,
+      visible: arcVisible,
+    };
+  }
+
+  // 3A. Ground-track shadow line directly beneath the arc
+  g.save();
+  safeSetLineDash(g, [5 * u, 5 * u]);
+  g.strokeStyle = alphaColor(pal.isLight ? '#2C2218' : '#02060F', pal.isLight ? 0.24 : 0.52);
+  g.lineWidth = Math.max(1.4, 2.2 * u);
+  let drawing = false;
+  g.beginPath();
+  for (let i = 0; i <= arcSamples; i += 1) {
+    const gp = groundPts[i];
+    if (gp.visible && i / arcSamples <= progress + 0.005) {
+      if (!drawing) { g.moveTo(gp.sx, gp.sy); drawing = true; }
+      else g.lineTo(gp.sx, gp.sy);
+    } else {
+      drawing = false;
+    }
+  }
+  safeStroke(g);
+  safeSetLineDash(g, []);
+  g.restore();
+
+  // 3B. Ghost full great-circle preview guide
+  g.save();
+  safeSetLineDash(g, [4 * u, 7 * u]);
+  g.strokeStyle = alphaColor(arcColor, pal.isLight ? 0.24 : 0.22);
+  g.lineWidth = Math.max(1.1, 1.5 * u);
+  drawing = false;
+  g.beginPath();
+  for (let i = 0; i <= arcSamples; i += 1) {
+    const ap = arcPts[i];
+    if (ap.visible) {
+      if (!drawing) { g.moveTo(ap.sx, ap.sy); drawing = true; }
+      else g.lineTo(ap.sx, ap.sy);
+    } else {
+      drawing = false;
+    }
+  }
+  safeStroke(g);
+  safeSetLineDash(g, []);
+  g.restore();
+
+  // 3C. Traversed Luminous Great-Circle Trail (segmented tail-to-head energy ramp)
+  const headIdxFloat = progress * arcSamples;
+  const maxSeg = Math.floor(headIdxFloat);
+  const segFrac = headIdxFloat - maxSeg;
+
+  // Exact interpolated pulse head position
+  const headV = slerpVec3(vFrom, vTo, progress);
+  const headSurf = project(headV[0], headV[1], headV[2]);
+  const headAlt = 1 + arcHeight * Math.pow(Math.sin(Math.PI * progress), 0.88);
+  const headPx = headSurf.x * headAlt;
+  const headPy = headSurf.y * headAlt;
+  const headPz = headSurf.z * headAlt;
+  const headSx = cx + headPx * r;
+  const headSy = cy - headPy * r;
+  const headVisible = headPz >= 0 || (headPx * headPx + headPy * headPy) >= 1.0;
+
+  if (progress > 0.004) {
+    const prevCap = g.lineCap;
+    g.lineCap = 'round';
+    const lastLoopIdx = segFrac > 0.002 ? Math.min(maxSeg, arcSamples - 1) : Math.min(maxSeg - 1, arcSamples - 1);
+    for (let i = 0; i <= lastLoopIdx; i += 1) {
+      const a = arcPts[i];
+      const b = i === maxSeg && segFrac > 0.002
+        ? { sx: headSx, sy: headSy, visible: headVisible, s: progress }
+        : arcPts[i + 1];
+      if (!a.visible && !b.visible) continue;
+      const trailPos = progress > 0.01 ? clamp(b.s / progress, 0, 1) : 1;
+      const hot = Math.pow(trailPos, 1.6);
+
+      // Outer bloom ribbon
+      g.strokeStyle = alphaColor(arcColor, (pal.isLight ? 0.16 : 0.22) * (0.35 + 0.65 * hot));
+      g.lineWidth = Math.max(4, (5.5 + hot * 7.5) * u);
+      g.beginPath();
+      g.moveTo(a.sx, a.sy);
+      g.lineTo(b.sx, b.sy);
+      safeStroke(g);
+
+      // Mid vivid energy core
+      g.strokeStyle = alphaColor(hot > 0.72 ? arcHiColor : arcColor, 0.55 + 0.45 * hot);
+      g.lineWidth = Math.max(1.8, (2.2 + hot * 2.4) * u);
+      g.beginPath();
+      g.moveTo(a.sx, a.sy);
+      g.lineTo(b.sx, b.sy);
+      safeStroke(g);
+
+      // Incandescent white filament near head
+      if (hot > 0.45) {
+        g.strokeStyle = alphaColor('#FFFFFF', (hot - 0.45) * 1.65);
+        g.lineWidth = Math.max(1.0, 1.5 * u);
+        g.beginPath();
+        g.moveTo(a.sx, a.sy);
+        g.lineTo(b.sx, b.sy);
+        safeStroke(g);
+      }
+    }
+    if (prevCap !== undefined) g.lineCap = prevCap;
+  }
+
+  // 3D. Pulse Head + Altitude Drop Stem
+  if (headVisible && progress > 0.003) {
+    if (headSurf.z > 0.02 && headAlt > 1.02) {
+      const gSx = cx + headSurf.x * r;
+      const gSy = cy - headSurf.y * r;
+      g.save();
+      safeSetLineDash(g, [3 * u, 3 * u]);
+      g.strokeStyle = alphaColor(arcHiColor, 0.48);
+      g.lineWidth = Math.max(1, 1.2 * u);
+      g.beginPath();
+      g.moveTo(headSx, headSy);
+      g.lineTo(gSx, gSy);
+      safeStroke(g);
+      safeSetLineDash(g, []);
+      g.restore();
+
+      g.fillStyle = alphaColor(arcColor, 0.72);
+      g.beginPath();
+      g.arc(gSx, gSy, 3.0 * u, 0, TAU);
+      safeFill(g);
+    }
+
+    const pulseBeat = 1 + 0.14 * Math.sin(t * 10);
+    drawGlowDot(g, headSx, headSy, 7.2 * u * pulseBeat, arcColor, '#FFFFFF', 1);
+  }
+
+  // 4. Origin & Destination Beacons + Bilingual Landmark Pills
+  const drawCityBeacon = (vec, labelText, color, isDest) => {
+    const p = project(vec[0], vec[1], vec[2]);
+    if (p.z <= -0.04) return null;
+    const sx = cx + p.x * r;
+    const sy = cy - p.y * r;
+    const vis = clamp((p.z + 0.04) / 0.2, 0, 1);
+
+    // Deterministic expanding radar rings
+    const ringPhase = (t * 0.85 + (isDest ? 0.5 : 0)) % 1;
+    const ringR = (8 + ringPhase * 22) * u;
+    g.strokeStyle = alphaColor(color, (1 - ringPhase) * 0.75 * vis);
+    g.lineWidth = Math.max(1.2, 1.9 * u);
+    g.beginPath();
+    g.arc(sx, sy, ringR, 0, TAU);
+    safeStroke(g);
+
+    // Arrival burst shockwave at destination when progress >= 0.94
+    if (isDest && progress >= 0.94) {
+      const arrP = easeOutCubic(clamp((progress - 0.94) / 0.06, 0, 1));
+      g.strokeStyle = alphaColor(arcHiColor, (1 - arrP * 0.5) * 0.9 * vis);
+      g.lineWidth = Math.max(1.5, 2.8 * u);
+      g.beginPath();
+      g.arc(sx, sy, (10 + arrP * 34) * u, 0, TAU);
+      safeStroke(g);
+    }
+
+    drawGlowDot(g, sx, sy, 5.2 * u, color, '#FFFFFF', vis);
+
+    if (labelText && opts.showLabels !== false) {
+      const fs = Math.round((isPortrait ? 18 : 19) * u);
+      g.save();
+      g.globalAlpha *= vis;
+      g.font = `700 ${fs}px ${FONT_SANS}`;
+      const tw = measureTextWidth(g, labelText, fs * 0.78);
+      const pw = tw + 26 * u;
+      const ph = fs * 1.85;
+      // Offset radially outward from globe center for zero overlap with arc
+      const dx = sx - cx;
+      const dy = sy - cy;
+      const dLen = Math.hypot(dx, dy) || 1;
+      const ox = (dx / dLen) * 34 * u + (isDest ? 22 : -22) * u;
+      const oy = (dy / dLen) * 28 * u + (dy >= 0 ? 18 : -22) * u;
+      const lxPill = clamp(sx + ox, pw * 0.5 + 24 * u, width - pw * 0.5 - 24 * u);
+      const lyPill = clamp(sy + oy, ph * 0.5 + 24 * u, height - ph * 0.5 - 24 * u);
+
+      // Thin leader stem
+      g.strokeStyle = alphaColor(color, 0.55);
+      g.lineWidth = Math.max(1, 1.3 * u);
+      g.beginPath();
+      g.moveTo(sx, sy);
+      g.lineTo(lxPill, lyPill);
+      safeStroke(g);
+
+      drawCapsule(g, lxPill, lyPill, pw, ph, {
+        bg: pal.panelBg,
+        border: alphaColor(color, 0.74),
+        lineWidth: Math.max(1.2, 1.6 * u),
+        radius: 9 * u,
+      });
+      g.fillStyle = pal.ink;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(String(labelText), lxPill, lyPill + 0.5 * u);
+      g.restore();
+    }
+    return { sx, sy, z: p.z };
+  };
+
+  const fromPos = drawCityBeacon(vFrom, from.label, pal.ice, false);
+  const toPos = drawCityBeacon(vTo, to.label, arcColor, true);
+
+  // 5. Precision Telemetry Readout Bar (Distance + Flight/Light Latency + Gauge)
+  if (opts.showTelemetry !== false) {
+    const telePos = opts.telemetryPosition || 'bottom';
+    const liveKm = Math.round(distanceKm * progress);
+    const liveSec = totalDurationSec * progress;
+    const distText = opts.metricLabel
+      ? String(opts.metricLabel)
+      : `${formatBigNumber(progress > 0.995 ? distanceKm : liveKm)} km`;
+    const durText = opts.durationLabel
+      ? String(opts.durationLabel)
+      : (totalDurationSec < 1
+        ? `${(progress > 0.995 ? totalDurationSec : liveSec).toFixed(3)} s`
+        : `${(progress > 0.995 ? totalDurationSec : liveSec).toFixed(2)} s`);
+
+    const isTopRight = telePos === 'top-right';
+    const barW = isTopRight
+      ? Math.min(width * 0.34, 340 * u)
+      : Math.min(width * (isPortrait ? 0.86 : 0.56), 720 * u);
+    const barH = (isTopRight ? 104 : 74) * u;
+    const barCx = isTopRight
+      ? clamp(cx + r * 0.92, barW * 0.5 + 24 * u, width - barW * 0.5 - 28 * u)
+      : clamp(cx, barW * 0.5 + 24 * u, width - barW * 0.5 - 24 * u);
+    const maxSafeBottomY = height - (isPortrait ? 300 : 88) * u;
+    const barCy = isTopRight
+      ? clamp(cy - r * 0.72, barH * 0.5 + 32 * u, height - barH * 0.5 - 32 * u)
+      : clamp(cy + r + 58 * u, barH * 0.5 + 24 * u, maxSafeBottomY);
+
+    drawCapsule(g, barCx, barCy, barW, barH, {
+      bg: pal.panelBg,
+      border: alphaColor(oceanGlow, pal.isLight ? 0.42 : 0.45),
+      lineWidth: Math.max(1.2, 1.6 * u),
+      radius: 14 * u,
+    });
+
+    const leftX = barCx - barW * 0.5 + 22 * u;
+    const rightX = barCx + barW * 0.5 - 22 * u;
+
+    if (isTopRight) {
+      const kFs = Math.round(13 * u);
+      const vFs = Math.round(23 * u);
+      g.textAlign = 'left';
+      g.textBaseline = 'top';
+      g.font = `700 ${kFs}px ${FONT_MONO}`;
+      g.fillStyle = pal.mute;
+      g.fillText('GREAT-CIRCLE DIST', leftX, barCy - barH * 0.5 + 14 * u);
+      g.font = `800 ${vFs}px ${FONT_MONO}`;
+      g.fillStyle = pal.ice;
+      g.fillText(distText, leftX, barCy - barH * 0.5 + 32 * u);
+
+      g.font = `700 ${kFs}px ${FONT_MONO}`;
+      g.fillStyle = pal.mute;
+      g.fillText('PROPAGATION', leftX, barCy + 6 * u);
+      g.font = `800 ${vFs}px ${FONT_MONO}`;
+      g.fillStyle = arcColor;
+      g.fillText(durText, leftX, barCy + 24 * u);
+    } else {
+      const kFs = Math.round((isPortrait ? 13 : 14) * u);
+      const vFs = Math.round((isPortrait ? 24 : 26) * u);
+
+      // Left column: Distance
+      g.textAlign = 'left';
+      g.textBaseline = 'top';
+      g.font = `700 ${kFs}px ${FONT_MONO}`;
+      g.fillStyle = pal.mute;
+      g.fillText('GREAT-CIRCLE', leftX, barCy - barH * 0.5 + 12 * u);
+      g.font = `800 ${vFs}px ${FONT_MONO}`;
+      g.fillStyle = pal.ice;
+      g.fillText(distText, leftX, barCy - barH * 0.5 + 30 * u);
+
+      // Right column: Propagation / Flight Duration
+      g.textAlign = 'right';
+      g.font = `700 ${kFs}px ${FONT_MONO}`;
+      g.fillStyle = pal.mute;
+      g.fillText('TRANSIT TIME', rightX, barCy - barH * 0.5 + 12 * u);
+      g.font = `800 ${vFs}px ${FONT_MONO}`;
+      g.fillStyle = arcColor;
+      g.fillText(durText, rightX, barCy - barH * 0.5 + 30 * u);
+
+      // Center micro progress bar
+      const gaugeW = Math.max(70 * u, barW * 0.28);
+      const gaugeY = barCy + 4 * u;
+      traceRoundedRect(g, barCx - gaugeW * 0.5, gaugeY - 3 * u, gaugeW, 6 * u, 3 * u);
+      g.fillStyle = alphaColor(pal.mute, 0.24);
+      safeFill(g);
+
+      const fillW = Math.max(4 * u, gaugeW * progress);
+      traceRoundedRect(g, barCx - gaugeW * 0.5, gaugeY - 3 * u, fillW, 6 * u, 3 * u);
+      const gGrad = g.createLinearGradient(barCx - gaugeW * 0.5, gaugeY, barCx + gaugeW * 0.5, gaugeY);
+      gGrad.addColorStop(0, pal.ice);
+      gGrad.addColorStop(1, arcColor);
+      g.fillStyle = gGrad;
+      safeFill(g);
+
+      g.textAlign = 'center';
+      g.textBaseline = 'bottom';
+      g.font = `700 ${Math.round(12 * u)}px ${FONT_MONO}`;
+      g.fillStyle = pal.sub;
+      g.fillText(`${Math.round(progress * 100)}%`, barCx, gaugeY - 7 * u);
+    }
+  }
+
+  g.restore();
+
+  const headGeo = vec3ToLatLon(headV);
+  return Object.freeze({
+    progress,
+    distanceKm,
+    durationSec: totalDurationSec,
+    centerLat,
+    centerLon,
+    headLat: headGeo.lat,
+    headLon: headGeo.lon,
+    fromPos,
+    toPos,
+  });
+}
+
+// ============================================================================
+// 9. SCALE WARP — Logarithmic Multi-Order-of-Magnitude Hyperspace Zoom
+// ============================================================================
+
+const SUPERSCRIPT_MAP = Object.freeze({
+  '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³',
+  '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+});
+
+function toSuperscript(n) {
+  return String(n).split('').map((ch) => SUPERSCRIPT_MAP[ch] || ch).join('');
+}
+
+function formatScaleSi(exp10) {
+  const e = num(exp10, 0);
+  const units = [
+    { base: -15, suffix: 'fm' },
+    { base: -12, suffix: 'pm' },
+    { base: -9, suffix: 'nm' },
+    { base: -6, suffix: 'μm' },
+    { base: -3, suffix: 'mm' },
+    { base: 0, suffix: 'm' },
+    { base: 3, suffix: 'km' },
+    { base: 6, suffix: 'Mm' },
+    { base: 9, suffix: 'Gm' },
+    { base: 12, suffix: 'Tm' },
+  ];
+  let chosen = units[0];
+  for (let i = 0; i < units.length; i += 1) {
+    if (e >= units[i].base - 0.5) chosen = units[i];
+  }
+  const val = Math.pow(10, e - chosen.base);
+  const txt = val >= 100 ? formatBigNumber(Math.round(val)) : (val >= 10 ? val.toFixed(1) : val.toFixed(2));
+  return `${txt} ${chosen.suffix}`;
+}
+
+const DEFAULT_SCALE_STOPS = Object.freeze([
+  { exp: -9, label: '纳米晶体管', sub: '1 nm · 芯片制程', icon: 'chip' },
+  { exp: -6, label: '人类细胞', sub: '1 μm · 微观生命', icon: 'cell' },
+  { exp: -3, label: '一粒微沙', sub: '1 mm · 毫米尺度', icon: 'grain' },
+  { exp: 0, label: '人类尺度', sub: '1 m · 日常世界', icon: 'human' },
+  { exp: 3, label: '摩天都市', sub: '1 km · 城市天际', icon: 'city' },
+  { exp: 7, label: '地球轨道', sub: '10,000 km · 蓝色星球', icon: 'earth' },
+]);
+
+function drawScaleAnchorIcon(g, iconKind, cx, cy, r, t, color, hiColor, pal, u) {
+  const kind = String(iconKind || 'reticle').toLowerCase();
+  g.save();
+  g.translate(cx, cy);
+  g.strokeStyle = color;
+  g.fillStyle = alphaColor(color, pal.isLight ? 0.16 : 0.14);
+  g.lineWidth = Math.max(1.2, 2.0 * u);
+
+  if (kind === 'atom' || kind === 'quantum') {
+    for (let i = 0; i < 3; i += 1) {
+      const rot = (i / 3) * Math.PI + t * 0.45;
+      traceEllipse(g, 0, 0, r * 0.72, r * 0.28, rot);
+      safeStroke(g);
+      const eAng = t * 2.4 + i * 2.1;
+      const ex = Math.cos(eAng) * r * 0.72;
+      const ey = Math.sin(eAng) * r * 0.28;
+      const rx = ex * Math.cos(rot) - ey * Math.sin(rot);
+      const ry = ex * Math.sin(rot) + ey * Math.cos(rot);
+      drawGlowDot(g, rx, ry, Math.max(2.2, r * 0.045), hiColor, '#FFFFFF', 0.9);
+    }
+    drawGlowDot(g, 0, 0, Math.max(3.5, r * 0.085), color, '#FFFFFF', 1);
+  } else if (kind === 'chip' || kind === 'nano') {
+    const s = r * 0.54;
+    traceRoundedRect(g, -s, -s, s * 2, s * 2, r * 0.08);
+    safeFill(g);
+    safeStroke(g);
+    // Inner lithography grid
+    const cells = 3;
+    const step = (s * 1.48) / cells;
+    const off = -s * 0.74;
+    g.strokeStyle = alphaColor(hiColor, 0.55);
+    g.lineWidth = Math.max(1, 1.3 * u);
+    for (let i = 0; i <= cells; i += 1) {
+      g.beginPath(); g.moveTo(off + i * step, off); g.lineTo(off + i * step, -off); safeStroke(g);
+      g.beginPath(); g.moveTo(off, off + i * step); g.lineTo(-off, off + i * step); safeStroke(g);
+    }
+    // Perimeter pins
+    for (let i = -2; i <= 2; i += 1) {
+      const p = i * s * 0.34;
+      g.beginPath(); g.moveTo(p, -s); g.lineTo(p, -s * 1.24); safeStroke(g);
+      g.beginPath(); g.moveTo(p, s); g.lineTo(p, s * 1.24); safeStroke(g);
+      g.beginPath(); g.moveTo(-s, p); g.lineTo(-s * 1.24, p); safeStroke(g);
+      g.beginPath(); g.moveTo(s, p); g.lineTo(s * 1.24, p); safeStroke(g);
+    }
+  } else if (kind === 'cell' || kind === 'bio') {
+    g.beginPath();
+    for (let i = 0; i <= 40; i += 1) {
+      const a = (i / 40) * TAU;
+      const wobble = 1 + 0.065 * Math.sin(a * 5 + t * 1.2) + 0.035 * Math.cos(a * 3 - t * 0.8);
+      const px = Math.cos(a) * r * 0.62 * wobble;
+      const py = Math.sin(a) * r * 0.56 * wobble;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    safeClosePath(g);
+    safeFill(g);
+    safeStroke(g);
+    g.beginPath();
+    g.arc(-r * 0.08, -r * 0.04, r * 0.22, 0, TAU);
+    g.fillStyle = alphaColor(hiColor, 0.32);
+    safeFill(g);
+    safeStroke(g);
+  } else if (kind === 'grain' || kind === 'micro') {
+    const sides = 6;
+    g.beginPath();
+    for (let i = 0; i < sides; i += 1) {
+      const a = (i / sides) * TAU + 0.35;
+      const rad = r * (i % 2 === 0 ? 0.58 : 0.48);
+      const px = Math.cos(a) * rad;
+      const py = Math.sin(a) * rad;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    safeClosePath(g);
+    safeFill(g);
+    safeStroke(g);
+    for (let i = 0; i < sides; i += 2) {
+      const a = (i / sides) * TAU + 0.35;
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * r * 0.58, Math.sin(a) * r * 0.58); safeStroke(g);
+    }
+  } else if (kind === 'human' || kind === 'meter') {
+    // Minimalist Vitruvian calibration ring + compass figure
+    g.beginPath(); g.arc(0, 0, r * 0.56, 0, TAU); safeStroke(g);
+    g.beginPath(); g.arc(0, -r * 0.30, r * 0.11, 0, TAU); safeFill(g); safeStroke(g);
+    g.beginPath();
+    g.moveTo(0, -r * 0.18); g.lineTo(0, r * 0.16);
+    g.moveTo(-r * 0.34, -r * 0.06); g.lineTo(r * 0.34, -r * 0.06);
+    g.moveTo(0, r * 0.16); g.lineTo(-r * 0.22, r * 0.48);
+    g.moveTo(0, r * 0.16); g.lineTo(r * 0.22, r * 0.48);
+    safeStroke(g);
+  } else if (kind === 'city' || kind === 'km') {
+    const baseY = r * 0.34;
+    const towers = [
+      [-0.46, 0.16, 0.34], [-0.26, 0.18, 0.62], [-0.04, 0.20, 0.84],
+      [0.20, 0.16, 0.54], [0.38, 0.14, 0.38],
+    ];
+    for (let i = 0; i < towers.length; i += 1) {
+      const [tx, tw, th] = towers[i];
+      traceRoundedRect(g, tx * r, baseY - th * r, tw * r, th * r, 2 * u);
+      safeFill(g);
+      safeStroke(g);
+    }
+    g.beginPath(); g.moveTo(-r * 0.62, baseY); g.lineTo(r * 0.62, baseY); safeStroke(g);
+  } else if (kind === 'earth' || kind === 'planet' || kind === 'orbit') {
+    g.beginPath(); g.arc(0, 0, r * 0.50, 0, TAU); safeFill(g); safeStroke(g);
+    traceEllipse(g, 0, 0, r * 0.50, r * 0.19); safeStroke(g);
+    traceEllipse(g, 0, 0, r * 0.22, r * 0.50); safeStroke(g);
+    traceEllipse(g, 0, 0, r * 0.84, r * 0.26, -0.34);
+    g.strokeStyle = alphaColor(hiColor, 0.72);
+    safeStroke(g);
+    const satA = t * 1.4;
+    const sx = Math.cos(satA) * r * 0.84;
+    const sy = Math.sin(satA) * r * 0.26;
+    const cR = Math.cos(-0.34); const sR = Math.sin(-0.34);
+    drawGlowDot(g, sx * cR - sy * sR, sx * sR + sy * cR, Math.max(2.6, r * 0.05), hiColor, '#FFFFFF', 1);
+  } else if (kind === 'galaxy' || kind === 'cosmos' || kind === 'star') {
+    for (let arm = 0; arm < 3; arm += 1) {
+      const baseA = (arm / 3) * TAU + t * 0.35;
+      g.beginPath();
+      for (let k = 0; k <= 24; k += 1) {
+        const f = k / 24;
+        const ang = baseA + f * 3.4;
+        const rad = f * r * 0.68;
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad * 0.68;
+        if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      safeStroke(g);
+    }
+    drawGlowDot(g, 0, 0, Math.max(4, r * 0.09), hiColor, '#FFFFFF', 1);
+  } else {
+    g.beginPath(); g.arc(0, 0, r * 0.42, 0, TAU); safeStroke(g);
+    g.beginPath();
+    g.moveTo(-r * 0.58, 0); g.lineTo(-r * 0.26, 0);
+    g.moveTo(r * 0.26, 0); g.lineTo(r * 0.58, 0);
+    g.moveTo(0, -r * 0.58); g.lineTo(0, -r * 0.26);
+    g.moveTo(0, r * 0.26); g.lineTo(0, r * 0.58);
+    safeStroke(g);
+  }
+
+  g.restore();
+}
+
+export function drawScaleWarp(g, cxRaw, cyRaw, wRaw, hRaw, tRaw = 0, opts = {}) {
+  if (!g) return null;
+  const pal = resolvePalette(opts);
+  const { width, height, isPortrait, u } = getCanvasMetrics(g, opts);
+
+  const w = Math.max(240, num(wRaw, width * (isPortrait ? 0.92 : 0.90)));
+  const h = Math.max(200, num(hRaw, height * (isPortrait ? 0.58 : 0.78)));
+  const cx = num(cxRaw, width * 0.5);
+  const cy = num(cyRaw, isPortrait ? height * 0.47 : height * 0.50);
+  const t = Math.max(0, num(tRaw, 0));
+  const alpha = clamp(num(opts.alpha, 1), 0, 1);
+  if (alpha <= 0.002) return null;
+
+  const stops = Array.isArray(opts.stops) && opts.stops.length > 0 ? opts.stops : DEFAULT_SCALE_STOPS;
+  const firstStopExp = num(stops[0]?.exp, -9);
+  const lastStopExp = num(stops[stops.length - 1]?.exp, 7);
+  const fromExp = num(opts.fromExp, firstStopExp);
+  const toExp = num(opts.toExp, lastStopExp);
+
+  const startAt = num(opts.startAt, 0);
+  const duration = Math.max(0.25, num(opts.duration, 4.5));
+  const rawU = opts.progress !== undefined
+    ? clamp(num(opts.progress, 0), 0, 1)
+    : clamp((t - startAt) / duration, 0, 1);
+  const progress = opts.progress !== undefined ? rawU : easeInOutCubic(rawU);
+
+  const currentExp = lerp(fromExp, toExp, progress);
+  const dir = toExp >= fromExp ? 1 : -1;
+  // Analytical easeInOutCubic velocity profile (peaks at mid-warp, settles smoothly at stops)
+  const warpSpeed = opts.velocity !== undefined
+    ? clamp(num(opts.velocity, 0.8), 0, 2.5)
+    : (opts.progress !== undefined
+      ? 0.25 + 1.15 * Math.sin(progress * Math.PI)
+      : clamp(6 * rawU * (1 - rawU), 0, 1.5));
+
+  // Scale-adaptive semantic accent color (quantum cyan -> human gold -> orbital coral/ice)
+  const span = Math.max(1e-3, Math.abs(toExp - fromExp));
+  const normScale = clamp((currentExp - Math.min(fromExp, toExp)) / span, 0, 1);
+  const accentColor = opts.color
+    || (normScale < 0.42 ? pal.ice : (normScale < 0.78 ? pal.gold : (pal.isLight ? pal.coral : pal.iceHi)));
+  const accentHi = normScale < 0.42 ? pal.iceHi : (normScale < 0.78 ? pal.goldHi : pal.coralHi);
+
+  const left = cx - w * 0.5;
+  const top = cy - h * 0.5;
+  const maxR = Math.hypot(w * 0.5, h * 0.5);
+  const focusR = Math.min(w, h) * (isPortrait ? 0.30 : 0.28);
+  const ringGrowthBase = clamp(num(opts.ringRatio, 2.35), 1.6, 3.5);
+
+  g.save();
+  g.globalAlpha *= alpha;
+
+  // Clip warp field cleanly to viewport rectangle
+  g.save();
+  g.beginPath();
+  g.rect(left, top, w, h);
+  if (typeof g.clip === 'function') g.clip();
+
+  // 1. Deep Radial Warp Energy Field
+  const bgR = maxR * 0.92;
+  const bgGrad = g.createRadialGradient(cx, cy, 0, cx, cy, bgR);
+  if (pal.isLight) {
+    bgGrad.addColorStop(0, alphaColor(accentColor, 0.14 + warpSpeed * 0.06));
+    bgGrad.addColorStop(0.45, alphaColor(pal.gold, 0.06));
+    bgGrad.addColorStop(1, alphaColor(pal.gold, 0));
+  } else {
+    bgGrad.addColorStop(0, alphaColor(accentColor, 0.24 + warpSpeed * 0.12));
+    bgGrad.addColorStop(0.42, alphaColor(pal.iceLo, 0.10 + warpSpeed * 0.05));
+    bgGrad.addColorStop(1, alphaColor(accentColor, 0));
+  }
+  g.fillStyle = bgGrad;
+  g.beginPath();
+  g.arc(cx, cy, bgR, 0, TAU);
+  safeFill(g);
+
+  // 2. Deterministic Hyperspace Star-Trails / Velocity Radiating Streaks
+  const rayCount = clamp(Math.round(num(opts.rayCount, 64)), 20, 120);
+  for (let i = 0; i < rayCount; i += 1) {
+    const ang = seededRandom(i * 19.7 + 3.1) * TAU;
+    const speedMul = 0.65 + seededRandom(i * 37.3 + 9.7) * 0.85;
+    const phaseRaw = seededRandom(i * 53.1 + 1.9) - currentExp * 0.34 * speedMul * dir;
+    const phase = ((phaseRaw % 1) + 1) % 1;
+    // Perspective radial distribution (dense near center, accelerating outward)
+    const r0 = Math.pow(phase, 1.85) * maxR * 1.05;
+    const streakLen = (6 * u + warpSpeed * maxR * 0.22 * (0.35 + phase * 0.85)) * speedMul;
+    const r1 = Math.max(4 * u, r0 + streakLen * (dir >= 0 ? -1 : 1));
+    const rInner = Math.min(r0, r1);
+    const rOuter = Math.max(r0, r1);
+
+    const edgeFade = clamp(phase * 3.5, 0, 1) * clamp((1.05 - phase) * 3.2, 0, 1);
+    const rayAlpha = edgeFade * (0.22 + warpSpeed * 0.48) * (pal.isLight ? 0.72 : 1.0);
+    if (rayAlpha <= 0.01) continue;
+
+    const rayCol = i % 4 === 0 ? pal.gold : (i % 7 === 0 ? pal.coral : pal.ice);
+    const x0 = cx + Math.cos(ang) * rInner;
+    const y0 = cy + Math.sin(ang) * rInner;
+    const x1 = cx + Math.cos(ang) * rOuter;
+    const y1 = cy + Math.sin(ang) * rOuter;
+
+    g.strokeStyle = alphaColor(rayCol, rayAlpha);
+    g.lineWidth = Math.max(1.0, (1.1 + phase * 1.6 + warpSpeed * 0.6) * u);
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.lineTo(x1, y1);
+    safeStroke(g);
+  }
+
+  // 3. Concentric Perspective Order-of-Magnitude Rings
+  const minE = Math.floor(currentExp) - 3;
+  const maxE = Math.ceil(currentExp) + 3;
+  const tagFs = Math.round((isPortrait ? 14 : 15) * u);
+
+  for (let e = minE; e <= maxE; e += 1) {
+    const d = e - currentExp;
+    const ringR = focusR * Math.pow(ringGrowthBase, d);
+    if (ringR < 8 * u || ringR > maxR * 1.25) continue;
+
+    const focusProximity = Math.exp(-0.55 * d * d);
+    const edgeFade = clamp((ringR - 8 * u) / (28 * u), 0, 1) * clamp((maxR * 1.22 - ringR) / (maxR * 0.35), 0, 1);
+    const rAlpha = edgeFade * (0.22 + 0.72 * focusProximity);
+    if (rAlpha <= 0.01) continue;
+
+    const isMajor = Math.abs(e % 3) === 0 || e === 0;
+    const ringCol = isMajor ? accentColor : pal.sub;
+
+    // Main concentric ring
+    g.strokeStyle = alphaColor(ringCol, rAlpha * (isMajor ? 0.78 : 0.42));
+    g.lineWidth = Math.max(1.0, (isMajor ? (1.6 + focusProximity * 1.8) : 1.1) * u);
+    g.beginPath();
+    g.arc(cx, cy, ringR, 0, TAU);
+    safeStroke(g);
+
+    // Precision outer dashed orbital accent on the active focal ring
+    if (focusProximity > 0.45) {
+      g.save();
+      safeSetLineDash(g, [10 * u, 8 * u]);
+      g.strokeStyle = alphaColor(accentHi, rAlpha * focusProximity * 0.55);
+      g.lineWidth = Math.max(1, 1.3 * u);
+      g.beginPath();
+      g.arc(cx, cy, ringR + 12 * u, 0, TAU);
+      safeStroke(g);
+      safeSetLineDash(g, []);
+      g.restore();
+
+      // 4 cardinal calibration ticks on ring
+      for (let q = 0; q < 4; q += 1) {
+        const qa = q * (Math.PI * 0.5);
+        g.strokeStyle = alphaColor(accentHi, rAlpha * focusProximity * 0.85);
+        g.lineWidth = Math.max(1.4, 2.2 * u);
+        g.beginPath();
+        g.moveTo(cx + Math.cos(qa) * (ringR - 7 * u), cy + Math.sin(qa) * (ringR - 7 * u));
+        g.lineTo(cx + Math.cos(qa) * (ringR + 7 * u), cy + Math.sin(qa) * (ringR + 7 * u));
+        safeStroke(g);
+      }
+    }
+
+    // Ring rim scientific power badge (e.g. 10⁻⁹ m)
+    if (ringR > 48 * u && ringR < Math.min(w, h) * 0.56) {
+      const angTag = -Math.PI * 0.25;
+      const tx = cx + Math.cos(angTag) * (ringR + 14 * u);
+      const ty = cy + Math.sin(angTag) * (ringR + 14 * u);
+      g.save();
+      g.globalAlpha *= clamp(rAlpha * 1.1, 0, 1);
+      g.font = `700 ${tagFs}px ${FONT_MONO}`;
+      g.fillStyle = isMajor ? accentColor : pal.mute;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillText(`10${toSuperscript(e)} m`, tx, ty);
+      g.restore();
+    }
+  }
+
+  // 4. Procedural Scale-Anchor Icons Zooming Smoothly Through Depth
+  let nearestStop = stops[0];
+  let nearestDist = Infinity;
+
+  for (let i = 0; i < stops.length; i += 1) {
+    const st = stops[i];
+    const stExp = num(st.exp, 0);
+    const d = stExp - currentExp;
+    const absD = Math.abs(d);
+    if (absD < nearestDist) {
+      nearestDist = absD;
+      nearestStop = st;
+    }
+    if (absD > 2.3) continue;
+
+    const iconR = focusR * Math.pow(ringGrowthBase, d);
+    if (iconR < 10 * u || iconR > maxR * 1.15) continue;
+    const iconAlpha = Math.exp(-1.15 * d * d);
+    if (iconAlpha <= 0.02) continue;
+
+    const stCol = st.color ? (pal[st.color] || st.color) : accentColor;
+    g.save();
+    g.globalAlpha *= iconAlpha;
+    drawScaleAnchorIcon(g, st.icon, cx, cy, iconR, t, stCol, accentHi, pal, u);
+    g.restore();
+  }
+
+  // Central focal crosshair glow
+  drawGlowDot(g, cx, cy, (3.2 + warpSpeed * 2.2) * u, accentColor, '#FFFFFF', 0.65);
+
+  g.restore(); // end viewport clip
+
+  // 5. Active Scale Anchor Callout Title
+  if (nearestStop && opts.showAnchorLabel !== false) {
+    const focusAlpha = clamp(1 - nearestDist * 0.42, 0.28, 1);
+    const titleFs = Math.round((isPortrait ? 30 : 34) * u);
+    const subFs = Math.round((isPortrait ? 17 : 18) * u);
+    const labelY = clamp(cy - focusR - 46 * u, top + 36 * u, cy - 86 * u);
+
+    g.save();
+    g.globalAlpha *= focusAlpha;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    if (!pal.isLight) {
+      g.shadowColor = alphaColor(accentColor, 0.45);
+      g.shadowBlur = 16 * u;
+    }
+    g.font = `800 ${titleFs}px ${FONT_SANS}`;
+    g.fillStyle = pal.ink;
+    g.fillText(String(nearestStop.label || ''), cx, labelY);
+    g.shadowBlur = 0;
+
+    if (nearestStop.sub) {
+      g.font = `600 ${subFs}px ${FONT_MONO}`;
+      g.fillStyle = accentColor;
+      g.fillText(String(nearestStop.sub), cx, labelY + titleFs * 0.92);
+    }
+    g.restore();
+  }
+
+  // 6. Precision Scrolling Order-of-Magnitude Ruler
+  const rulerPos = opts.rulerPosition ?? 'bottom';
+  if (rulerPos !== false && opts.showRuler !== false) {
+    const rulerW = Math.min(w * 0.90, 820 * u);
+    const rulerH = 78 * u;
+    const maxSafeBot = height - (isPortrait ? 295 : 82) * u;
+    const rulerY = rulerPos === 'top'
+      ? clamp(top + rulerH * 0.5 + 12 * u, rulerH * 0.5 + 24 * u, cy - focusR - 70 * u)
+      : clamp(top + h - rulerH * 0.5 - 8 * u, cy + focusR + 54 * u, maxSafeBot);
+
+    drawCapsule(g, cx, rulerY, rulerW, rulerH, {
+      bg: pal.panelBg,
+      border: alphaColor(accentColor, pal.isLight ? 0.42 : 0.45),
+      lineWidth: Math.max(1.2, 1.6 * u),
+      radius: 14 * u,
+    });
+
+    // Clipped scrolling tick track
+    const trackW = rulerW - 36 * u;
+    const trackLeft = cx - trackW * 0.5;
+    const tickBaseY = rulerY + 14 * u;
+    const pxPerDecade = clamp(trackW / 6.4, 58 * u, 130 * u);
+
+    g.save();
+    g.beginPath();
+    g.rect(trackLeft, rulerY - rulerH * 0.5 + 4 * u, trackW, rulerH - 8 * u);
+    if (typeof g.clip === 'function') g.clip();
+
+    // Baseline
+    g.strokeStyle = alphaColor(pal.mute, 0.35);
+    g.lineWidth = Math.max(1, 1.2 * u);
+    g.beginPath();
+    g.moveTo(trackLeft, tickBaseY);
+    g.lineTo(trackLeft + trackW, tickBaseY);
+    safeStroke(g);
+
+    const startDec = Math.floor(currentExp - 4);
+    const endDec = Math.ceil(currentExp + 4);
+    const tickFs = Math.round(13 * u);
+    g.font = `700 ${tickFs}px ${FONT_MONO}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+
+    for (let dec = startDec; dec <= endDec; dec += 1) {
+      const dx = (dec - currentExp) * pxPerDecade;
+      const tx = cx + dx;
+      const edgeA = clamp(1 - Math.abs(dx) / (trackW * 0.52), 0, 1);
+      if (edgeA <= 0.02) continue;
+
+      const isStop = stops.some((st) => Math.abs(num(st.exp, 999) - dec) < 0.01);
+      g.strokeStyle = alphaColor(isStop ? accentColor : pal.sub, edgeA * (isStop ? 0.92 : 0.55));
+      g.lineWidth = Math.max(1.1, (isStop ? 2.2 : 1.3) * u);
+      g.beginPath();
+      g.moveTo(tx, tickBaseY - (isStop ? 13 : 8) * u);
+      g.lineTo(tx, tickBaseY + 3 * u);
+      safeStroke(g);
+
+      g.fillStyle = alphaColor(isStop ? pal.ink : pal.mute, edgeA);
+      g.fillText(`10${toSuperscript(dec)}`, tx, tickBaseY + 5 * u);
+
+      // Logarithmic sub-ticks (2, 4, 6, 8)
+      for (let sub = 2; sub <= 8; sub += 2) {
+        const subX = tx + Math.log10(sub) * pxPerDecade;
+        const subA = clamp(1 - Math.abs(subX - cx) / (trackW * 0.52), 0, 1);
+        if (subA <= 0.02) continue;
+        g.strokeStyle = alphaColor(pal.mute, subA * 0.30);
+        g.lineWidth = Math.max(0.8, 1.0 * u);
+        g.beginPath();
+        g.moveTo(subX, tickBaseY - 4 * u);
+        g.lineTo(subX, tickBaseY);
+        safeStroke(g);
+      }
+    }
+
+    // Center locked needle marker
+    g.fillStyle = accentColor;
+    g.beginPath();
+    g.moveTo(cx, tickBaseY - 2 * u);
+    g.lineTo(cx - 6 * u, tickBaseY - 12 * u);
+    g.lineTo(cx + 6 * u, tickBaseY - 12 * u);
+    safeClosePath(g);
+    safeFill(g);
+
+    g.restore();
+
+    // Live scientific notation & SI readout header inside ruler
+    let expInt = Math.floor(currentExp + 1e-6);
+    let mant = Math.pow(10, currentExp - expInt);
+    if (mant >= 9.95) {
+      expInt += 1;
+      mant = 1.0;
+    }
+    const sciStr = `${mant.toFixed(1)} × 10${toSuperscript(expInt)} m`;
+    const siStr = formatScaleSi(currentExp);
+
+    const headY = rulerY - rulerH * 0.5 + 16 * u;
+    const headFs = Math.round((isPortrait ? 16 : 17) * u);
+    g.font = `800 ${headFs}px ${FONT_MONO}`;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillStyle = accentColor;
+    g.fillText(sciStr, trackLeft + 4 * u, headY);
+
+    g.textAlign = 'right';
+    g.font = `700 ${Math.round(headFs * 0.92)}px ${FONT_MONO}`;
+    g.fillStyle = pal.sub;
+    g.fillText(`${siStr}${nearestStop?.label ? ` · ${nearestStop.label}` : ''}`, trackLeft + trackW - 4 * u, headY);
+  }
+
+  g.restore();
+
+  return Object.freeze({
+    progress,
+    exp10: currentExp,
+    siLabel: formatScaleSi(currentExp),
+    nearestStop,
+    warpSpeed,
+  });
+}
+
+// ============================================================================
 // Aggregate Export (mounted to custom scene `ctx.sim`)
 // ============================================================================
 
@@ -2970,4 +4412,6 @@ export const PHYSICS_KIT = Object.freeze({
   drawOdometerCounter,
   drawGaussianScan,
   drawCosmosTimeline,
+  drawGlobeArc,
+  drawScaleWarp,
 });

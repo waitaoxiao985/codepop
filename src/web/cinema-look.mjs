@@ -2,7 +2,7 @@
 // Pure browser/Node ESM, zero dependencies, 100% deterministic pure functions of time.
 // Never uses Date.now(), Math.random(), external fonts/CDN URLs, or CSS @keyframes.
 
-import { clamp, lerp, easeOutCubic, easeInOutCubic, seededRandom } from './spring.mjs';
+import { clamp, lerp, easeOutCubic, easeInOutCubic, seededRandom, stepFps, stepJitter } from './spring.mjs';
 import { alphaColor } from './scene-kit.mjs';
 
 const TAU = Math.PI * 2;
@@ -248,6 +248,127 @@ export const CINEMA_WORLDS = Object.freeze({
       mute: '#6E767E',
     }),
   }),
+  'vibe-chalk': Object.freeze({
+    name: 'vibe-chalk',
+    label: 'Vibe Chalk',
+    isLight: false,
+    defaultCaptionStyle: 'cinema-serif',
+    bg: '#121C18',
+    bgWarm: '#15201B',
+    bgCold: '#0E1714',
+    pool: '#1C2D26',
+    poolCold: '#15231E',
+    poolAlpha: 0.56,
+    floorGlow: null,
+    halation: 0.10,
+    halationFarRatio: 0.50,
+    halationThreshold: 'contrast(2.4) brightness(0.88)',
+    grain: 0.055,
+    vignette: 0.42,
+    warm: 0.10,
+    starCount: 0,
+    palette: Object.freeze({
+      ink: '#F2EFE4',
+      sub: '#F2EFE4',
+      en: '#B7C2B8',
+      label: '#9FB0A5',
+      chalk: '#F2EFE4',
+      yellow: '#F7D774',
+      gold: '#F7D774',
+      goldHi: '#FCE9A8',
+      goldLo: '#C9AA4B',
+      blue: '#7CD4FD',
+      ice: '#7CD4FD',
+      pink: '#F472B6',
+      red: '#F472B6',
+      rose: '#F472B6',
+      seal: '#F472B6',
+      board: '#121C18',
+      accent: '#F7D774',
+      dim: '#B7C2B8',
+      mute: '#768A7F',
+    }),
+  }),
+  'vibe-blueprint': Object.freeze({
+    name: 'vibe-blueprint',
+    label: 'Vibe Blueprint',
+    isLight: false,
+    defaultCaptionStyle: 'cinema-glass',
+    bg: '#0A1D37',
+    bgWarm: '#0D223F',
+    bgCold: '#07172E',
+    pool: '#12335C',
+    poolCold: '#0C2547',
+    poolAlpha: 0.60,
+    floorGlow: null,
+    halation: 0.26,
+    halationFarRatio: 0.58,
+    halationThreshold: 'contrast(2.3) brightness(0.9)',
+    grain: 0.03,
+    vignette: 0.36,
+    warm: 0.05,
+    starCount: 0,
+    palette: Object.freeze({
+      ink: '#E6F1FF',
+      sub: '#E6F1FF',
+      en: '#93B4D8',
+      label: '#7FA6CF',
+      cyan: '#38BDF8',
+      ice: '#38BDF8',
+      gold: '#38BDF8',
+      goldHi: '#7DD3FC',
+      goldLo: '#0284C7',
+      orange: '#FB923C',
+      red: '#FB923C',
+      rose: '#FB923C',
+      seal: '#FB923C',
+      grid: '#255285',
+      accent: '#38BDF8',
+      dim: '#93B4D8',
+      mute: '#5D80A8',
+    }),
+  }),
+  'vibe-botanical': Object.freeze({
+    name: 'vibe-botanical',
+    label: 'Vibe Botanical',
+    isLight: true,
+    defaultCaptionStyle: 'cinema-glass',
+    bg: '#EFE4CE',
+    bgWarm: '#F2E7D1',
+    bgCold: '#E7DAC1',
+    pool: '#FAF2E1',
+    poolCold: '#E4D6BA',
+    poolAlpha: 0.44,
+    floorGlow: null,
+    halation: 0.08,
+    halationFarRatio: 0.48,
+    halationThreshold: 'contrast(2.5) brightness(0.84)',
+    grain: 0.032,
+    vignette: 0.24,
+    warm: 0.28,
+    starCount: 0,
+    paperFiberAlpha: 0.095,
+    palette: Object.freeze({
+      ink: '#241B12',
+      sub: '#241B12',
+      en: '#6A5844',
+      label: '#75624C',
+      green: '#2D5A43',
+      botanical: '#2D5A43',
+      gold: '#2D5A43',
+      goldHi: '#3F7A5B',
+      goldLo: '#1F4130',
+      ochre: '#B3472A',
+      red: '#B3472A',
+      rose: '#B3472A',
+      seal: '#B3472A',
+      paper: '#EFE4CE',
+      rule: '#C9B99B',
+      accent: '#2D5A43',
+      dim: '#6A5844',
+      mute: '#97846C',
+    }),
+  }),
 });
 
 export const CINEMA_WORLD_NAMES = Object.freeze(Object.keys(CINEMA_WORLDS));
@@ -277,6 +398,9 @@ const WORLD_SHORT_LABELS = Object.freeze({
   'vibe-nocturne': 'WORLD C · NOCTURNE',
   'vibe-editorial': 'WORLD D · EDITORIAL',
   'vibe-ink': 'WORLD E · INK',
+  'vibe-chalk': 'WORLD F · CHALK',
+  'vibe-blueprint': 'WORLD G · BLUEPRINT',
+  'vibe-botanical': 'WORLD H · BOTANICAL',
 });
 
 const WORLD_ALIASES = Object.freeze({
@@ -288,12 +412,21 @@ const WORLD_ALIASES = Object.freeze({
   flat: 'vibe-fable',
   editorial: 'vibe-editorial',
   paper: 'vibe-editorial',
-  blueprint: 'vibe-editorial',
   magazine: 'vibe-editorial',
   ink: 'vibe-ink',
   shuimo: 'vibe-ink',
   xuan: 'vibe-ink',
   wash: 'vibe-ink',
+  chalk: 'vibe-chalk',
+  blackboard: 'vibe-chalk',
+  slate: 'vibe-chalk',
+  blueprint: 'vibe-blueprint',
+  cad: 'vibe-blueprint',
+  thermal: 'vibe-blueprint',
+  botanical: 'vibe-botanical',
+  herbarium: 'vibe-botanical',
+  parchment: 'vibe-botanical',
+  plate: 'vibe-botanical',
 });
 
 export function getWorld(name) {
@@ -818,7 +951,7 @@ export function drawStarfield(g, width, height, lt = 0, opts = {}) {
 
 /**
  * Cinema world backdrop (used automatically when `meta.cinema` is enabled).
- * Supports all 5 worlds (nocturne, gilded, fable, editorial, ink [paper & dark]) across 16:9 and 9:16.
+ * Supports all 8 worlds (nocturne, gilded, fable, editorial, ink [paper & dark], chalk, blueprint, botanical) across 16:9 and 9:16.
  */
 export function drawCinemaBackdrop(g, width, height, lt = 0, cinemaCfg = null) {
   if (!g) return;
@@ -943,6 +1076,219 @@ export function drawCinemaBackdrop(g, width, height, lt = 0, cinemaCfg = null) {
         g.fill();
       }
     }
+  } else if (world.name === 'vibe-chalk') {
+    // Deep slate chalkboard overhead lamp pool
+    const poolCol = mixHex(world.poolCold || '#15231E', world.pool || '#1C2D26', cfg.warm);
+    const pg = g.createRadialGradient(W * 0.5, H * (isPortrait ? 0.36 : 0.4), 0, W * 0.5, H * 0.44, Math.max(W, H) * 0.6);
+    pg.addColorStop(0, rgbStr(poolCol, world.poolAlpha));
+    pg.addColorStop(0.6, rgbStr(poolCol, world.poolAlpha * 0.34));
+    pg.addColorStop(1, rgbStr(poolCol, 0));
+    g.fillStyle = pg;
+    g.fillRect(0, 0, W, H);
+
+    // Subtle deterministic chalk-eraser smudge clouds & horizontal slate grain
+    for (let i = 0; i < 9; i += 1) {
+      const h1 = seededRandom(503 + i * 29.1);
+      const h2 = seededRandom(541 + i * 43.7);
+      const h3 = seededRandom(577 + i * 61.3);
+      const h4 = seededRandom(619 + i * 79.9);
+      const cx = (0.12 + h1 * 0.76) * W;
+      const cy = (0.14 + h2 * 0.72) * H;
+      const rx = (120 + h3 * 220) * s;
+      const ry = (34 + h4 * 62) * s;
+      const ang = (h4 - 0.5) * 0.55;
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(ang);
+      const sg = g.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+      const aSmudge = 0.02 + h3 * 0.026;
+      sg.addColorStop(0, `rgba(242,239,228,${aSmudge.toFixed(4)})`);
+      sg.addColorStop(0.55, `rgba(242,239,228,${(aSmudge * 0.42).toFixed(4)})`);
+      sg.addColorStop(1, 'rgba(242,239,228,0)');
+      g.fillStyle = sg;
+      g.scale(1, ry / rx);
+      g.beginPath();
+      g.arc(0, 0, rx, 0, TAU);
+      g.fill();
+      g.restore();
+    }
+
+    // Fine chalk-dust streaks across the slate surface
+    g.save();
+    g.strokeStyle = 'rgba(242,239,228,0.032)';
+    g.lineCap = 'round';
+    for (let i = 0; i < 18; i += 1) {
+      const h1 = seededRandom(907 + i * 19.3);
+      const h2 = seededRandom(941 + i * 37.1);
+      const h3 = seededRandom(977 + i * 53.9);
+      const x0 = h1 * W * 0.85;
+      const y0 = (0.1 + h2 * 0.8) * H;
+      const len = (90 + h3 * 240) * s;
+      const slope = (h1 - 0.5) * 18 * s;
+      g.lineWidth = (1.2 + h3 * 2.4) * s;
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.quadraticCurveTo(x0 + len * 0.5, y0 + slope * 0.6, x0 + len, y0 + slope);
+      g.stroke();
+    }
+    g.restore();
+  } else if (world.name === 'vibe-blueprint') {
+    // Deep cobalt blueprint radial lighting pool
+    const poolCol = mixHex(world.poolCold || '#0C2547', world.pool || '#12335C', cfg.warm);
+    const pg = g.createRadialGradient(W * 0.5, H * (isPortrait ? 0.4 : 0.45), 0, W * 0.5, H * 0.45, Math.max(W, H) * 0.62);
+    pg.addColorStop(0, rgbStr(poolCol, world.poolAlpha));
+    pg.addColorStop(0.6, rgbStr(poolCol, world.poolAlpha * 0.32));
+    pg.addColorStop(1, rgbStr(poolCol, 0));
+    g.fillStyle = pg;
+    g.fillRect(0, 0, W, H);
+
+    // Millimeter minor & major engineering grid centered strictly on (W * 0.5, H * 0.5)
+    const minorStep = Math.max(18, Math.round(24 * s));
+    const majorStep = minorStep * 4;
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+    const startXMinor = cx - Math.ceil(cx / minorStep) * minorStep;
+    const startYMinor = cy - Math.ceil(cy / minorStep) * minorStep;
+
+    g.save();
+    g.strokeStyle = 'rgba(56,189,248,0.065)';
+    g.lineWidth = Math.max(0.8, 0.9 * s);
+    g.beginPath();
+    for (let x = startXMinor; x <= W; x += minorStep) {
+      g.moveTo(x, 0);
+      g.lineTo(x, H);
+    }
+    for (let y = startYMinor; y <= H; y += minorStep) {
+      g.moveTo(0, y);
+      g.lineTo(W, y);
+    }
+    g.stroke();
+
+    const startXMajor = cx - Math.ceil(cx / majorStep) * majorStep;
+    const startYMajor = cy - Math.ceil(cy / majorStep) * majorStep;
+    g.strokeStyle = 'rgba(56,189,248,0.14)';
+    g.lineWidth = Math.max(1, 1.15 * s);
+    g.beginPath();
+    for (let x = startXMajor; x <= W; x += majorStep) {
+      g.moveTo(x, 0);
+      g.lineTo(x, H);
+    }
+    for (let y = startYMajor; y <= H; y += majorStep) {
+      g.moveTo(0, y);
+      g.lineTo(W, y);
+    }
+    g.stroke();
+
+    // Subtle slow deterministic thermal/CAD scanline sweep
+    const scanY = (((t * 38 * s) % (H + 160 * s)) + (H + 160 * s)) % (H + 160 * s) - 80 * s;
+    const scanGrad = g.createLinearGradient(0, scanY - 60 * s, 0, scanY + 60 * s);
+    scanGrad.addColorStop(0, 'rgba(56,189,248,0)');
+    scanGrad.addColorStop(0.5, 'rgba(56,189,248,0.065)');
+    scanGrad.addColorStop(1, 'rgba(56,189,248,0)');
+    g.fillStyle = scanGrad;
+    g.fillRect(0, scanY - 60 * s, W, 120 * s);
+
+    // Safe-zone symmetric coordinate frame & ruler ticks (preserves cx = W * 0.50 in 9:16)
+    const padL = isPortrait ? safeLeft * 0.72 : Math.round(40 * s);
+    const padR = isPortrait ? safeRight * 0.72 : Math.round(40 * s);
+    const padT = isPortrait ? safeTop * 0.76 : Math.round(32 * s);
+    const padB = isPortrait ? safeBottom * 0.62 : Math.round(32 * s);
+    const frameW = Math.max(10, W - padL - padR);
+    const frameH = Math.max(10, H - padT - padB);
+    g.strokeStyle = 'rgba(56,189,248,0.22)';
+    g.lineWidth = Math.max(1, 1.1 * s);
+    g.strokeRect(padL, padT, frameW, frameH);
+
+    // Coordinate scale ticks & numeric markers along top & left rails
+    const tickCountX = isPortrait ? 6 : 12;
+    const tickCountY = isPortrait ? 10 : 6;
+    const tickLen = Math.round(7 * s);
+    g.font = `500 ${Math.round(10 * s)}px ${FONT_MONO}`;
+    g.fillStyle = 'rgba(147,180,216,0.42)';
+    g.textAlign = 'center';
+    g.textBaseline = 'bottom';
+    g.beginPath();
+    for (let i = 1; i < tickCountX; i += 1) {
+      const tx = padL + (frameW * i) / tickCountX;
+      g.moveTo(tx, padT);
+      g.lineTo(tx, padT + tickLen);
+      g.moveTo(tx, padT + frameH - tickLen);
+      g.lineTo(tx, padT + frameH);
+      if (i % 2 === 0) g.fillText(String(i * 10).padStart(2, '0'), tx, padT - 3 * s);
+    }
+    g.textAlign = 'right';
+    g.textBaseline = 'middle';
+    for (let j = 1; j < tickCountY; j += 1) {
+      const ty = padT + (frameH * j) / tickCountY;
+      g.moveTo(padL, ty);
+      g.lineTo(padL + tickLen, ty);
+      g.moveTo(padL + frameW - tickLen, ty);
+      g.lineTo(padL + frameW, ty);
+      if (j % 2 === 0) g.fillText(`Y${j}`, padL - 5 * s, ty);
+    }
+    g.stroke();
+
+    // Orange registration accent ticks at mid-edges
+    g.strokeStyle = 'rgba(251,146,60,0.48)';
+    g.lineWidth = Math.max(1.2, 1.5 * s);
+    g.beginPath();
+    g.moveTo(cx - 10 * s, padT);
+    g.lineTo(cx + 10 * s, padT);
+    g.moveTo(cx - 10 * s, padT + frameH);
+    g.lineTo(cx + 10 * s, padT + frameH);
+    g.stroke();
+    g.restore();
+  } else if (world.name === 'vibe-botanical') {
+    // Warm archival parchment fibers
+    drawPaperTexture(g, W, H, {
+      tone: baseBg,
+      fiberAlpha: world.paperFiberAlpha ?? 0.095,
+      deckle: false,
+      seed: 109,
+    });
+    const poolCol = mixHex(world.poolCold || '#E4D6BA', world.pool || '#FAF2E1', cfg.warm);
+    const pg = g.createRadialGradient(W * 0.5, H * (isPortrait ? 0.38 : 0.42), 0, W * 0.5, H * 0.42, Math.max(W, H) * 0.6);
+    pg.addColorStop(0, rgbStr(poolCol, world.poolAlpha * 0.78));
+    pg.addColorStop(1, rgbStr(poolCol, 0));
+    g.fillStyle = pg;
+    g.fillRect(0, 0, W, H);
+
+    // Classic double-line copperplate engraved border (symmetric in 9:16 so cx = W * 0.50)
+    const padL = isPortrait ? safeLeft * 0.72 : Math.round(44 * s);
+    const padR = isPortrait ? safeRight * 0.72 : Math.round(44 * s);
+    const padT = isPortrait ? safeTop * 0.76 : Math.round(36 * s);
+    const padB = isPortrait ? safeBottom * 0.62 : Math.round(36 * s);
+    const frameW = Math.max(12, W - padL - padR);
+    const frameH = Math.max(12, H - padT - padB);
+    const inset = Math.round(7 * s);
+
+    g.save();
+    g.strokeStyle = 'rgba(45,90,67,0.26)';
+    g.lineWidth = Math.max(1.2, 1.6 * s);
+    g.strokeRect(padL, padT, frameW, frameH);
+
+    g.strokeStyle = 'rgba(36,27,18,0.18)';
+    g.lineWidth = Math.max(0.8, 1.0 * s);
+    g.strokeRect(padL + inset, padT + inset, Math.max(4, frameW - inset * 2), Math.max(4, frameH - inset * 2));
+
+    // Delicate copperplate corner diamond ornaments
+    const d = Math.round(5.5 * s);
+    g.fillStyle = 'rgba(179,71,42,0.42)';
+    for (const [ox, oy] of [
+      [padL + inset, padT + inset],
+      [padL + frameW - inset, padT + inset],
+      [padL + inset, padT + frameH - inset],
+      [padL + frameW - inset, padT + frameH - inset],
+    ]) {
+      g.beginPath();
+      g.moveTo(ox, oy - d);
+      g.lineTo(ox + d, oy);
+      g.lineTo(ox, oy + d);
+      g.lineTo(ox - d, oy);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
   } else {
     const activePool = isDarkVariant && world.darkPool ? world.darkPool : world.pool;
     const poolCol = mixHex(world.poolCold || activePool, activePool, cfg.warm);
@@ -2252,10 +2598,13 @@ function drawGoldenRays(g, cx, cy, lt, alpha, count = 56, color = '#E7C477', sca
 }
 
 /**
- * Cinema Title Card (dual-aspect 16:9 & 9:16 Douyin safe-zone aware across all 5 worlds):
+ * Cinema Title Card (dual-aspect 16:9 & 9:16 Douyin safe-zone aware across all 8 worlds):
  * - Nocturne ('vibe-nocturne'): signal line + orbiting comets + particle-gathering serif title
  * - Editorial ('vibe-editorial'): blueprint registration ticks + editorial rule + deep-ink serif rise
  * - Ink ('vibe-ink'): horizontal ink-wash brush sweep + calligraphy serif + vermilion cinnabar stamp
+ * - Chalk ('vibe-chalk'): 12fps hand-drawn chalk underline + micro-boil chalkboard typography
+ * - Blueprint ('vibe-blueprint'): precision CAD drafting brackets + cyan/orange coordinate rule
+ * - Botanical ('vibe-botanical'): copperplate double rules + diamond botanical emblem + sepia serif
  * - Gilded / Fable ('vibe-gilded' | 'vibe-fable'): golden radial rays + gold dust + gold-gradient serif title
  */
 export function drawTitleCard(g, lt, {
@@ -2566,6 +2915,286 @@ export function drawTitleCard(g, lt, {
         g.textBaseline = 'middle';
         g.fillText(enStr, cx, cy + (isPortrait ? 186 : 234) * s, maxSubW);
         g.restore();
+      }
+    }
+    return;
+  }
+
+  if (wSpec.name === 'vibe-chalk') {
+    const cy = isPortrait ? H * 0.42 : H * 0.46;
+    const qt = stepFps(t, 12);
+    const boil = stepJitter(t, 12, 31, 1.4 * s);
+    const strokeP = Number.isFinite(Number(progress)) ? smooth01(Number(progress)) : smoothstep(qt, 0.08, 0.95);
+
+    if (enStr) {
+      const enA = (Number.isFinite(Number(progress)) ? smoothstep(Number(progress), 0.05, 0.45) : smoothstep(t, 0.1, 0.6)) * a;
+      if (enA > 0.002) {
+        g.save();
+        g.globalAlpha *= enA;
+        g.font = `600 ${Math.round((isPortrait ? 17 : 20) * s)}px ${FONT_MONO}`;
+        g.fillStyle = pal.blue || '#7CD4FD';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(enStr.toUpperCase(), cx + boil.dx * 0.4, cy - (isPortrait ? 124 : 152) * s + boil.dy * 0.4, maxSubW);
+        g.restore();
+      }
+    }
+
+    let titleRenderedW = Math.min(maxTitleW * 0.72, 620 * s);
+    if (titleStr) {
+      const size = Math.round((isPortrait ? 104 : 156) * s);
+      const track = Math.round((isPortrait ? 14 : 22) * s);
+      const font = `700 ${size}px ${FONT_SERIF}`;
+      const chars = Array.from(titleStr).map((ch) => ({ ch, tone: null }));
+      const lines = wrapMarkupChars(g, chars, font, size, track, maxTitleW, 2);
+      const lineStep = Math.round(size * 1.22);
+      const y0 = cy - ((lines.length - 1) * lineStep) * 0.5;
+      titleRenderedW = 0;
+      lines.forEach((lineChars, li) => {
+        const wDrawn = drawTrackedChars(g, lineChars, cx + boil.dx * 0.65, y0 + li * lineStep + boil.dy * 0.65, {
+          font,
+          size,
+          track,
+          baseColor: pal.ink || '#F2EFE4',
+          shadowColor: 'rgba(242,239,228,0.22)',
+          shadowBlur: Math.round(6 * s),
+          maxWidth: maxTitleW,
+          perChar: (_i, c) => {
+            const gi = c.origIdx ?? _i;
+            const chBoil = stepJitter(t, 12, 71 + gi * 13, 0.9 * s);
+            const k = Number.isFinite(Number(progress))
+              ? seg(Number(progress), gi * 0.07, gi * 0.07 + 0.36)
+              : seg(qt, 0.08 + gi * 0.07, 0.08 + gi * 0.07 + 0.3);
+            return { alpha: smooth01(k) * a, dy: lerp(14 * s, 0, easeOutCubic(k)) + chBoil.dy };
+          },
+        });
+        titleRenderedW = Math.max(titleRenderedW, wDrawn);
+      });
+    }
+
+    // 12fps hand-drawn chalk underline flourish
+    const ruleHalf = clamp(titleRenderedW * 0.46, 120 * s, maxTitleW * 0.48);
+    const ruleY = cy + (isPortrait ? 96 : 122) * s;
+    drawChalkStroke(
+      g,
+      [
+        { x: cx - ruleHalf, y: ruleY + 3 * s },
+        { x: cx - ruleHalf * 0.35, y: ruleY - 4 * s },
+        { x: cx + ruleHalf * 0.35, y: ruleY + 4 * s },
+        { x: cx + ruleHalf, y: ruleY - 2 * s },
+      ],
+      { progress: strokeP, color: pal.gold || '#F7D774', width: Math.max(3, 5 * s), t, fps: 12, seed: 17, alpha: a * 0.92 },
+    );
+
+    if (subStr) {
+      const subA = (Number.isFinite(Number(progress)) ? smoothstep(Number(progress), 0.5, 0.92) : smoothstep(t, 0.8, 1.4)) * a;
+      if (subA > 0.002) {
+        const fs = Math.round((isPortrait ? 28 : 34) * s);
+        const chars = Array.from(subStr).map((ch) => ({ ch, tone: null }));
+        drawTrackedChars(g, chars, cx, ruleY + (isPortrait ? 52 : 64) * s, {
+          font: `500 ${fs}px ${FONT_SERIF}`,
+          size: fs,
+          track: (isPortrait ? 8 : 14) * s,
+          baseColor: pal.dim || '#B7C2B8',
+          maxWidth: maxSubW,
+          perChar: () => ({ alpha: subA }),
+        });
+      }
+    }
+    return;
+  }
+
+  if (wSpec.name === 'vibe-blueprint') {
+    const cy = isPortrait ? H * 0.42 : H * 0.46;
+    const ruleReveal = Number.isFinite(Number(progress)) ? smoothstep(Number(progress), 0, 0.55) : smoothstep(t, 0.04, 0.72);
+    const boxHalfW = Math.min(maxTitleW * 0.48, 460 * s) * ruleReveal;
+    const boxHalfH = (isPortrait ? 112 : 138) * s;
+    const arm = Math.round(18 * s);
+
+    // CAD technical targeting brackets + orange calibration hairline
+    g.save();
+    g.strokeStyle = rgbStr(pal.cyan || '#38BDF8', 0.55 * a);
+    g.lineWidth = Math.max(1.2, 1.8 * s);
+    g.beginPath();
+    // Top-left & bottom-left brackets
+    g.moveTo(cx - boxHalfW, cy - boxHalfH + arm);
+    g.lineTo(cx - boxHalfW, cy - boxHalfH);
+    g.lineTo(cx - boxHalfW + arm, cy - boxHalfH);
+    g.moveTo(cx - boxHalfW, cy + boxHalfH - arm);
+    g.lineTo(cx - boxHalfW, cy + boxHalfH);
+    g.lineTo(cx - boxHalfW + arm, cy + boxHalfH);
+    // Top-right & bottom-right brackets
+    g.moveTo(cx + boxHalfW - arm, cy - boxHalfH);
+    g.lineTo(cx + boxHalfW, cy - boxHalfH);
+    g.lineTo(cx + boxHalfW, cy - boxHalfH + arm);
+    g.moveTo(cx + boxHalfW - arm, cy + boxHalfH);
+    g.lineTo(cx + boxHalfW, cy + boxHalfH);
+    g.lineTo(cx + boxHalfW, cy + boxHalfH - arm);
+    g.stroke();
+
+    if (ruleReveal > 0.05) {
+      g.fillStyle = rgbStr(pal.orange || '#FB923C', ruleReveal * a);
+      g.fillRect(cx - 32 * s, cy + boxHalfH - 2 * s, 64 * s * ruleReveal, Math.max(2, 3 * s));
+    }
+    g.restore();
+
+    if (enStr) {
+      const enA = (Number.isFinite(Number(progress)) ? smoothstep(Number(progress), 0.1, 0.5) : smoothstep(t, 0.12, 0.68)) * a;
+      if (enA > 0.002) {
+        g.save();
+        g.globalAlpha *= enA;
+        g.font = `600 ${Math.round((isPortrait ? 15 : 17) * s)}px ${FONT_MONO}`;
+        g.fillStyle = pal.cyan || '#38BDF8';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(`SPEC // ${enStr.toUpperCase()}`, cx, cy - boxHalfH - 24 * s, maxSubW);
+        g.restore();
+      }
+    }
+
+    if (titleStr) {
+      const size = Math.round((isPortrait ? 98 : 148) * s);
+      const track = Math.round((isPortrait ? 12 : 20) * s);
+      const font = `700 ${size}px ${FONT_SANS}`;
+      const chars = Array.from(titleStr).map((ch) => ({ ch, tone: null }));
+      const lines = wrapMarkupChars(g, chars, font, size, track, maxTitleW, 2);
+      const lineStep = Math.round(size * 1.2);
+      const y0 = cy - ((lines.length - 1) * lineStep) * 0.5;
+      lines.forEach((lineChars, li) => {
+        drawTrackedChars(g, lineChars, cx, y0 + li * lineStep, {
+          font,
+          size,
+          track,
+          baseColor: pal.ink || '#E6F1FF',
+          shadowColor: 'rgba(56,189,248,0.34)',
+          shadowBlur: Math.round(14 * s),
+          maxWidth: maxTitleW,
+          perChar: (_i, c) => {
+            const gi = c.origIdx ?? _i;
+            const k = Number.isFinite(Number(progress))
+              ? seg(Number(progress), gi * 0.05, gi * 0.05 + 0.32)
+              : seg(t, 0.1 + gi * 0.05, 0.1 + gi * 0.05 + 0.25);
+            return { alpha: smooth01(k) * a, dy: lerp(12 * s, 0, easeOutCubic(k)) };
+          },
+        });
+      });
+    }
+
+    if (subStr) {
+      const subA = (Number.isFinite(Number(progress)) ? smoothstep(Number(progress), 0.48, 0.9) : smoothstep(t, 0.78, 1.38)) * a;
+      if (subA > 0.002) {
+        const fs = Math.round((isPortrait ? 26 : 32) * s);
+        const chars = Array.from(subStr).map((ch) => ({ ch, tone: null }));
+        drawTrackedChars(g, chars, cx, cy + boxHalfH + 42 * s, {
+          font: `500 ${fs}px ${FONT_MONO}`,
+          size: fs,
+          track: (isPortrait ? 6 : 10) * s,
+          baseColor: pal.dim || '#93B4D8',
+          maxWidth: maxSubW,
+          perChar: () => ({ alpha: subA }),
+        });
+      }
+    }
+    return;
+  }
+
+  if (wSpec.name === 'vibe-botanical') {
+    const cy = isPortrait ? H * 0.42 : H * 0.46;
+    const ruleReveal = Number.isFinite(Number(progress)) ? smoothstep(Number(progress), 0, 0.55) : smoothstep(t, 0.06, 0.8);
+    const ruleHalf = Math.min(maxTitleW * 0.42, 340 * s) * ruleReveal;
+    const topRuleY = cy - (isPortrait ? 112 : 142) * s;
+    const botRuleY = cy + (isPortrait ? 104 : 132) * s;
+
+    // Engraved copperplate double horizontal rules + center ochre diamond emblem
+    g.save();
+    g.strokeStyle = rgbStr(pal.green || '#2D5A43', 0.46 * a);
+    g.lineWidth = Math.max(1.2, 1.6 * s);
+    g.beginPath();
+    g.moveTo(cx - ruleHalf, topRuleY);
+    g.lineTo(cx + ruleHalf, topRuleY);
+    g.moveTo(cx - ruleHalf, botRuleY);
+    g.lineTo(cx + ruleHalf, botRuleY);
+    g.stroke();
+
+    g.strokeStyle = rgbStr(pal.ink || '#241B12', 0.22 * a);
+    g.lineWidth = Math.max(0.8, 1.0 * s);
+    g.beginPath();
+    g.moveTo(cx - ruleHalf * 0.88, topRuleY + 5 * s);
+    g.lineTo(cx + ruleHalf * 0.88, topRuleY + 5 * s);
+    g.moveTo(cx - ruleHalf * 0.88, botRuleY - 5 * s);
+    g.lineTo(cx + ruleHalf * 0.88, botRuleY - 5 * s);
+    g.stroke();
+
+    if (ruleReveal > 0.15) {
+      const dm = 6 * s * ruleReveal;
+      g.fillStyle = rgbStr(pal.ochre || '#B3472A', 0.85 * a);
+      for (const dy of [topRuleY, botRuleY]) {
+        g.beginPath();
+        g.moveTo(cx, dy - dm);
+        g.lineTo(cx + dm * 1.4, dy);
+        g.lineTo(cx, dy + dm);
+        g.lineTo(cx - dm * 1.4, dy);
+        g.closePath();
+        g.fill();
+      }
+    }
+    g.restore();
+
+    if (enStr) {
+      const enA = (Number.isFinite(Number(progress)) ? smoothstep(Number(progress), 0.1, 0.5) : smoothstep(t, 0.15, 0.78)) * a;
+      if (enA > 0.002) {
+        g.save();
+        g.globalAlpha *= enA;
+        g.font = `italic 500 ${Math.round((isPortrait ? 22 : 26) * s)}px ${FONT_LATIN_ITALIC}`;
+        g.fillStyle = pal.green || '#2D5A43';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(enStr, cx, topRuleY - 28 * s, maxSubW);
+        g.restore();
+      }
+    }
+
+    if (titleStr) {
+      const size = Math.round((isPortrait ? 104 : 156) * s);
+      const track = Math.round((isPortrait ? 14 : 22) * s);
+      const font = `700 ${size}px ${FONT_SERIF}`;
+      const chars = Array.from(titleStr).map((ch) => ({ ch, tone: null }));
+      const lines = wrapMarkupChars(g, chars, font, size, track, maxTitleW, 2);
+      const lineStep = Math.round(size * 1.22);
+      const y0 = cy - ((lines.length - 1) * lineStep) * 0.5;
+      lines.forEach((lineChars, li) => {
+        drawTrackedChars(g, lineChars, cx, y0 + li * lineStep, {
+          font,
+          size,
+          track,
+          baseColor: pal.ink || '#241B12',
+          shadowColor: 'rgba(179,71,42,0.12)',
+          shadowBlur: Math.round(8 * s),
+          maxWidth: maxTitleW,
+          perChar: (_i, c) => {
+            const gi = c.origIdx ?? _i;
+            const k = Number.isFinite(Number(progress))
+              ? seg(Number(progress), gi * 0.06, gi * 0.06 + 0.38)
+              : seg(t, 0.12 + gi * 0.07, 0.12 + gi * 0.07 + 0.3);
+            return { alpha: smooth01(k) * a, dy: lerp(14 * s, 0, easeOutCubic(k)) };
+          },
+        });
+      });
+    }
+
+    if (subStr) {
+      const subA = (Number.isFinite(Number(progress)) ? smoothstep(Number(progress), 0.5, 0.92) : smoothstep(t, 0.88, 1.5)) * a;
+      if (subA > 0.002) {
+        const fs = Math.round((isPortrait ? 28 : 34) * s);
+        const chars = Array.from(subStr).map((ch) => ({ ch, tone: null }));
+        drawTrackedChars(g, chars, cx, botRuleY + (isPortrait ? 44 : 52) * s, {
+          font: `500 ${fs}px ${FONT_SERIF}`,
+          size: fs,
+          track: (isPortrait ? 8 : 14) * s,
+          baseColor: pal.dim || '#6A5844',
+          maxWidth: maxSubW,
+          perChar: () => ({ alpha: subA }),
+        });
       }
     }
     return;
@@ -3543,6 +4172,170 @@ export function createLogCamera({
   });
 }
 
+/**
+ * Deterministic 12fps hand-drawn chalk stroke with dry-media bristle layers,
+ * chalk dust grain noise, and stepped boil jitter via `stepFps` / `stepJitter`.
+ */
+export function drawChalkStroke(g, pts, {
+  progress = 1,
+  color = '#F2EFE4',
+  width = 4,
+  t = 0,
+  fps = 12,
+  seed = 1,
+  alpha = 1,
+  amp = 1,
+  grain = 0.75,
+  closed = false,
+} = {}) {
+  if (!g || !Array.isArray(pts) || pts.length < 2) return;
+  const prog = clamp(Number.isFinite(Number(progress)) ? Number(progress) : 1, 0, 1);
+  const a = clamp(Number.isFinite(Number(alpha)) ? Number(alpha) : 1, 0, 1);
+  if (prog <= 0.001 || a <= 0.001) return;
+
+  const normPts = [];
+  for (const pt of pts) {
+    if (Array.isArray(pt) && pt.length >= 2) {
+      const x = Number(pt[0]);
+      const y = Number(pt[1]);
+      if (Number.isFinite(x) && Number.isFinite(y)) normPts.push({ x, y });
+    } else if (pt && typeof pt === 'object') {
+      const x = Number(pt.x);
+      const y = Number(pt.y);
+      if (Number.isFinite(x) && Number.isFinite(y)) normPts.push({ x, y });
+    }
+  }
+  if (normPts.length < 2) return;
+  if (closed && normPts.length >= 3) {
+    normPts.push({ x: normPts[0].x, y: normPts[0].y });
+  }
+
+  const rate = Number.isFinite(Number(fps)) && Number(fps) > 0 ? Number(fps) : 12;
+  const qt = stepFps(t, rate);
+  const frameIdx = Math.round(qt * rate);
+  const baseSeed = typeof seed === 'string'
+    ? Math.floor(seededRandom(seed) * 1e6)
+    : (Number.isFinite(Number(seed)) ? Number(seed) : 1);
+  const lw = Math.max(0.8, Number.isFinite(Number(width)) ? Number(width) : 4);
+  const jitterScale = Math.max(0, Number.isFinite(Number(amp)) ? Number(amp) : 1) * Math.max(0.55, lw * 0.28);
+  const grainAmt = clamp(Number.isFinite(Number(grain)) ? Number(grain) : 0.75, 0, 2);
+
+  // Compute cumulative arc length & clip polyline precisely to `progress`
+  const cumLen = [0];
+  let totalLen = 0;
+  for (let i = 1; i < normPts.length; i += 1) {
+    totalLen += Math.hypot(normPts[i].x - normPts[i - 1].x, normPts[i].y - normPts[i - 1].y);
+    cumLen.push(totalLen);
+  }
+  if (totalLen <= 1e-4) return;
+
+  const targetLen = totalLen * prog;
+  const activePts = [normPts[0]];
+  for (let i = 1; i < normPts.length; i += 1) {
+    if (cumLen[i] <= targetLen) {
+      activePts.push(normPts[i]);
+    } else {
+      const segLen = cumLen[i] - cumLen[i - 1];
+      const frac = segLen > 1e-6 ? clamp((targetLen - cumLen[i - 1]) / segLen, 0, 1) : 0;
+      if (frac > 1e-4) {
+        activePts.push({
+          x: lerp(normPts[i - 1].x, normPts[i].x, frac),
+          y: lerp(normPts[i - 1].y, normPts[i].y, frac),
+        });
+      }
+      break;
+    }
+  }
+  if (activePts.length < 2) return;
+
+  const traceSmooth = (ctx, list) => {
+    ctx.beginPath();
+    ctx.moveTo(list[0].x, list[0].y);
+    if (list.length === 2) {
+      ctx.lineTo(list[1].x, list[1].y);
+      return;
+    }
+    for (let i = 1; i < list.length - 1; i += 1) {
+      const mx = (list[i].x + list[i + 1].x) * 0.5;
+      const my = (list[i].y + list[i + 1].y) * 0.5;
+      ctx.quadraticCurveTo(list[i].x, list[i].y, mx, my);
+    }
+    const last = list[list.length - 1];
+    ctx.lineTo(last.x, last.y);
+  };
+
+  const jitteredPrimary = activePts.map((pt, idx) => {
+    const j = stepJitter(t, rate, baseSeed + idx * 19 + 3, jitterScale);
+    return { x: pt.x + j.dx, y: pt.y + j.dy };
+  });
+  const jitteredBristle = activePts.map((pt, idx) => {
+    const j = stepJitter(t, rate, baseSeed + idx * 31 + 97, jitterScale * 1.35);
+    return { x: pt.x + j.dx, y: pt.y + j.dy };
+  });
+
+  g.save();
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+
+  // Pass 1: Soft chalk dust under-glow
+  g.strokeStyle = rgbStr(color, 0.22 * a);
+  g.lineWidth = lw * 1.38;
+  traceSmooth(g, jitteredPrimary);
+  g.stroke();
+
+  // Pass 2: Main chalk body stroke
+  g.strokeStyle = rgbStr(color, 0.84 * a);
+  g.lineWidth = lw * 0.92;
+  traceSmooth(g, jitteredPrimary);
+  g.stroke();
+
+  // Pass 3: Offset dry-bristle texture highlight
+  g.strokeStyle = rgbStr(color, 0.48 * a);
+  g.lineWidth = Math.max(0.7, lw * 0.44);
+  traceSmooth(g, jitteredBristle);
+  g.stroke();
+
+  // Pass 4: Deterministic 12fps chalk grain specks along active arc length
+  if (grainAmt > 0.01) {
+    const speckCount = Math.min(140, Math.max(8, Math.round((targetLen / Math.max(5, lw * 1.6)) * grainAmt)));
+    for (let k = 0; k < speckCount; k += 1) {
+      const hPos = seededRandom(baseSeed * 997 + frameIdx * 131 + k * 29 + 1);
+      const hOff = seededRandom(baseSeed * 997 + frameIdx * 131 + k * 29 + 7) * 2 - 1;
+      const hRad = seededRandom(baseSeed * 997 + frameIdx * 131 + k * 29 + 13);
+      const hAlp = seededRandom(baseSeed * 997 + frameIdx * 131 + k * 29 + 19);
+      const dist = hPos * targetLen;
+      // Locate segment containing `dist`
+      let segIdx = 0;
+      for (let i = 1; i < cumLen.length; i += 1) {
+        if (cumLen[i] >= dist) {
+          segIdx = i - 1;
+          break;
+        }
+      }
+      const p0 = normPts[segIdx];
+      const p1 = normPts[Math.min(normPts.length - 1, segIdx + 1)];
+      const segLen = Math.max(1e-6, cumLen[segIdx + 1] - cumLen[segIdx]);
+      const frac = clamp((dist - cumLen[segIdx]) / segLen, 0, 1);
+      const sx = lerp(p0.x, p1.x, frac);
+      const sy = lerp(p0.y, p1.y, frac);
+      const tx = (p1.x - p0.x) / segLen;
+      const ty = (p1.y - p0.y) / segLen;
+      const nx = -ty;
+      const ny = tx;
+      const spread = hOff * lw * 0.72;
+      const px = sx + nx * spread;
+      const py = sy + ny * spread;
+      const r = Math.max(0.55, (0.28 + hRad * 0.55) * Math.min(lw * 0.45, 3.2));
+      g.fillStyle = rgbStr(color, (0.16 + hAlp * 0.46) * a);
+      g.beginPath();
+      g.arc(px, py, r, 0, TAU);
+      g.fill();
+    }
+  }
+
+  g.restore();
+}
+
 export const CINEMA_LOOK = Object.freeze({
   worlds: CINEMA_WORLDS,
   worldNames: CINEMA_WORLD_NAMES,
@@ -3572,4 +4365,5 @@ export const CINEMA_LOOK = Object.freeze({
   drawSilhouetteFigure,
   drawPaperTexture,
   createLogCamera,
+  drawChalkStroke,
 });

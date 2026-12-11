@@ -15,6 +15,7 @@ import { QUALITY_PRESETS, RENDER_ENGINES } from '../src/renderer.mjs';
 import { benchCapture, parseConcurrencyList } from '../src/bench.mjs';
 import { checkAudioTools } from '../src/audio/voiceover.mjs';
 import { auditVideo, runSubtitleLint } from '../src/audit.mjs';
+import { checkSeamGate } from '../src/seam-gate.mjs';
 import { generateStoryboardFromRepo } from '../src/from-repo.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -22,7 +23,7 @@ const PKG_PATH = path.resolve(__dirname, '../package.json');
 const BUNDLED_SKILL_DIR = path.resolve(__dirname, '../skills/codepop');
 const VALID_ASPECTS = Object.freeze(['9:16', '16:9', '1:1']);
 const VALID_LANGS = Object.freeze(['en', 'zh', 'auto']);
-const BOOL_FLAGS = new Set(['help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full', 'dry-run', 'gpu', 'json', 'det']);
+const BOOL_FLAGS = new Set(['help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full', 'dry-run', 'gpu', 'json', 'det', 'motion-blur']);
 const AGENT_SKILL_ROOTS = [['.agents'], ['.claude'], ['.codex'], ['.cursor'], ['.gemini', 'antigravity']];
 
 const useColor = Boolean(process.stdout.isTTY && !process.env.NO_COLOR);
@@ -53,14 +54,14 @@ ${c.bold}COMMANDS${c.reset}
     --theme <${VALID_THEMES.join('|')}>
     --style <${VALID_STYLES.join('|')}>
     --bgm <${VALID_BGMS.join('|')}>  --no-bgm
-    --srt <path.srt>  --stills <t1,t2,...>  --sheet <N|t1,t2,...>  --motion <t0,t1>  --sfx-only [path.mp4]  --det
+    --srt <path.srt>  --stills <t1,t2,...>  --sheet <N|t1,t2,...>  --motion <t0,t1>  --sfx-only [path.mp4]  --det  --motion-blur
     --gif <path.gif>  --gif-fps <n>  --gif-width <n>  --gif-full
-  ${c.cyan}audit${c.reset} <mp4> [--script <storyboard>] [--json] [--strict]  Run visual QA & Anti-Slop audit (dark, freeze, pops, FLOOD, HOOK)
+  ${c.cyan}audit${c.reset} <mp4> [--script <storyboard>] [--json] [--strict]  Run visual QA & Anti-Slop audit (dark, freeze, >3s static, pops, FLOOD, HOOK, Seam)
   ${c.cyan}bench${c.reset} <storyboard> [--frames 24] [--concurrency 1,2,4,6]   Measure capture speed per worker count
   ${c.cyan}from-repo${c.reset} [dir] [options]                        Inspect repo & generate storyboard JSON
     --out <json>  --aspect <ratio>  --theme <name>  --style <name>  --bgm <style>  --lang <en|zh|auto>
     --template <${VALID_TEMPLATES.join('|')}> (default: auto)  --render <out.mp4>  --force
-  ${c.cyan}validate${c.reset} <storyboard> [--strict]                 Validate storyboard, timeline & subtitle lint
+  ${c.cyan}validate${c.reset} <storyboard> [--strict]                 Validate storyboard, timeline, subtitle lint & seam gate
   ${c.cyan}init${c.reset} [target.json] [--theme] [--style] [--aspect] [--force]
   ${c.cyan}install-skill${c.reset} [--target <dir,...>] [--dry-run] [--force]
   ${c.cyan}doctor${c.reset} [--strict]                                Check Node, Chrome/Edge, ffmpeg & edge-tts
@@ -252,7 +253,9 @@ async function cmdValidate(positionals, flags = {}) {
   }
 
   const lint = runSubtitleLint(plan);
+  let printedLint = false;
   if (lint.warnings.length > 0) {
+    printedLint = true;
     console.log('');
     for (const w of lint.warnings) {
       console.log(`  ${c.yellow}[lint]${c.reset} ${w}`);
@@ -266,7 +269,17 @@ async function cmdValidate(positionals, flags = {}) {
       return 1;
     }
   } else if (lint.stats.count > 0) {
+    printedLint = true;
     console.log(`\n  ${c.green}[lint]${c.reset} Subtitles OK (${lint.stats.count} cues | avg=${lint.stats.avgCharsPerSec} chars/s | max=${lint.stats.maxCharsPerSec} chars/s | em-dash=${lint.stats.emDashCount})`);
+  }
+
+  const seam = checkSeamGate(plan);
+  if (!printedLint) console.log('');
+  const seamColor = seam.issues.length === 0 ? c.green : seam.passed ? c.yellow : c.red;
+  console.log(`  ${seamColor}[seam]${c.reset} score=${seam.score}/100 (cuts=${seam.ledger.length}, issues=${seam.issues.length})`);
+  for (const issue of seam.issues) {
+    const sevColor = issue.severity === 'error' ? c.red : c.yellow;
+    console.log(`    ${sevColor}[${issue.code}]${c.reset} ${issue.message}`);
   }
   return 0;
 }
@@ -471,6 +484,13 @@ async function cmdRender(positionals, flags) {
       ? path.join(path.dirname(outPath), `${path.basename(outPath, path.extname(outPath))}-sfx-only.mp4`)
       : null;
   const verifyDet = Boolean(flags.det);
+  const motionBlur = flags['motion-blur'] === undefined
+    ? undefined
+    : flags['motion-blur'] === true || String(flags['motion-blur']).toLowerCase() === 'true'
+      ? true
+      : String(flags['motion-blur']).toLowerCase() === 'false'
+        ? false
+        : true;
 
   console.log(`${c.bold}${c.magenta}CodePop Render${c.reset}  ${resolved} -> ${outPath}`);
   const startMs = Date.now();
@@ -501,6 +521,7 @@ async function cmdRender(positionals, flags) {
     gifPath: pathFlag('gif'), gifFull: Boolean(flags['gif-full']), srtPath: pathFlag('srt'),
     stills, sheet, motion, sfxOnlyOut, supersample, verifyDet, onProgress,
     qualityPreset: qualityName, gpuEncoder: Boolean(flags.gpu), browserGpu, engine,
+    ...(motionBlur !== undefined ? { motionBlur } : {}),
     ...choices, ...optInts,
   });
   if (inline) process.stdout.write('\n');
@@ -596,6 +617,11 @@ async function cmdAudit(positionals, flags) {
   if (report.scriptLint) {
     const ls = report.scriptLint.stats || {};
     console.log(`  Script: ${report.scriptLint.script} | cues=${ls.count ?? 0} | max=${ls.maxCharsPerSec ?? 0} chars/s | em-dash=${ls.emDashCount ?? 0} | warnings=${report.scriptLint.warnings?.length ?? 0}`);
+  }
+  if (report.seamGate) {
+    const sg = report.seamGate;
+    const sgColor = sg.issues.length === 0 ? c.green : sg.passed ? c.yellow : c.red;
+    console.log(`  Seam:   ${sgColor}score=${sg.score}/100${c.reset} | cuts=${sg.ledger?.length ?? 0} | issues=${sg.issues?.length ?? 0} | ${sg.passed ? 'PASS' : 'WARN'}`);
   }
   console.log(`  Score:  ${scoreColor}${c.bold}${report.score}/100${c.reset}`);
   if (report.issues.length === 0) {

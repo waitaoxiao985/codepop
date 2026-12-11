@@ -642,6 +642,79 @@ export function drawCanvasCaptionsAndHud(g, {
   }
 }
 
+/**
+ * Safe deterministic renderer for background image plates or pre-extracted video frame sequences.
+ * Designed to be called before scene `drawUnder`/`draw` in both WebCodecs and CDP players.
+ */
+export function drawVideoPlate(g, img, w, h, opts = {}) {
+  if (!g || !img) return;
+  if (typeof img.complete === 'boolean' && !img.complete) return;
+  const srcW = Number(img.naturalWidth || img.videoWidth || img.width || 0);
+  const srcH = Number(img.naturalHeight || img.videoHeight || img.height || 0);
+  if (!(srcW > 0) || !(srcH > 0)) return;
+
+  const W = Math.max(1, Number(w) || 1920);
+  const H = Math.max(1, Number(h) || 1080);
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const fit = String(o.fit || 'cover').trim().toLowerCase() === 'contain' ? 'contain' : 'cover';
+  const opacity = o.opacity !== undefined && Number.isFinite(Number(o.opacity))
+    ? clamp(Number(o.opacity), 0, 1)
+    : 1;
+  if (opacity <= 0.001) return;
+
+  const blurPx = o.blurPx !== undefined && Number.isFinite(Number(o.blurPx))
+    ? Math.max(0, Number(o.blurPx))
+    : 0;
+  const brightness = o.brightness !== undefined && Number.isFinite(Number(o.brightness))
+    ? clamp(Number(o.brightness), 0, 4)
+    : 1;
+  const contrast = o.contrast !== undefined && Number.isFinite(Number(o.contrast))
+    ? clamp(Number(o.contrast), 0, 4)
+    : 1;
+  const vignette = o.vignette !== undefined && Number.isFinite(Number(o.vignette))
+    ? clamp(Number(o.vignette), 0, 1)
+    : 0;
+
+  const baseScale = fit === 'contain' ? Math.min(W / srcW, H / srcH) : Math.max(W / srcW, H / srcH);
+  // Subtle edge over-bleed on blurred cover plates so blur does not pull transparent borders inward
+  const blurPadScale = fit === 'cover' && blurPx > 0.05 ? 1 + (blurPx * 4) / Math.min(W, H) : 1;
+  const scale = baseScale * blurPadScale;
+  const dw = srcW * scale;
+  const dh = srcH * scale;
+  const dx = (W - dw) * 0.5;
+  const dy = (H - dh) * 0.5;
+
+  const filters = [];
+  if (blurPx > 0.05) filters.push(`blur(${blurPx.toFixed(2)}px)`);
+  if (Math.abs(brightness - 1) > 0.005) filters.push(`brightness(${brightness.toFixed(3)})`);
+  if (Math.abs(contrast - 1) > 0.005) filters.push(`contrast(${contrast.toFixed(3)})`);
+
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, W, H);
+  g.clip();
+  g.globalAlpha *= opacity;
+  if (filters.length) g.filter = filters.join(' ');
+  g.drawImage(img, dx, dy, dw, dh);
+  if (filters.length) g.filter = 'none';
+
+  if (vignette > 0.001) {
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+    const r0 = Math.min(W, H) * 0.28;
+    const r1 = Math.hypot(cx, cy) * 1.04;
+    const edgeA = clamp(vignette * 0.92, 0, 0.95);
+    const vig = g.createRadialGradient(cx, cy, r0, cx, cy, r1);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(0.62, `rgba(0,0,0,${(edgeA * 0.34).toFixed(4)})`);
+    vig.addColorStop(1, `rgba(0,0,0,${edgeA.toFixed(4)})`);
+    g.globalAlpha = 1;
+    g.fillStyle = vig;
+    g.fillRect(0, 0, W, H);
+  }
+  g.restore();
+}
+
 function drawScaledCanvas(g, canvas, w, h, { scale = 1, dx = 0, dy = 0, alpha = 1, blurPx = 0 } = {}) {
   if (!canvas || alpha <= 0.001) return;
   g.save();
@@ -659,8 +732,10 @@ function drawScaledCanvas(g, canvas, w, h, { scale = 1, dx = 0, dy = 0, alpha = 
 
 /**
  * True cross-scene compositor supporting cinematic `'dissolve'` (crossfade + subtle breathing scale),
- * `'zoom-through'` (outgoing zooms & fades while incoming emerges from center), plus all legacy
- * transitions. Guarantees `overlayFn` and built-in flash/edge overlays execute strictly once per frame.
+ * `'zoom-through'` (outgoing zooms & fades while incoming emerges from center),
+ * `'vector-whip'` (Vector Law + Cut Mid-Motion: power4.in whip-out -> peak-velocity cut at p=0.5 -> same-direction power4.out landing),
+ * `'zoom-match'` (same-sign Z-axis momentum inheritance for 'in' or 'out'), plus all legacy transitions.
+ * Guarantees `overlayFn` and built-in flash/edge overlays execute strictly once per frame.
  */
 export function compositeCrossTransition(
   g,
@@ -680,13 +755,13 @@ export function compositeCrossTransition(
   const u = clamp(Number.isFinite(Number(progress)) ? Number(progress) : 1, 0, 1);
   const opts = options && typeof options === 'object' ? options : {};
   const theme = opts.theme || { accent: '#FF4F8B', accent2: '#38F2FF' };
-  const dir = String(opts.direction || 'left').trim().toLowerCase();
+  const dir = String(opts.direction || (tr === 'zoom-match' ? 'in' : 'left')).trim().toLowerCase();
   const blurOpt = Number.isFinite(Number(opts.blurPx)) ? Math.max(0, Number(opts.blurPx)) : null;
   const scaleOpt = Number.isFinite(Number(opts.scale)) ? Number(opts.scale) : null;
   const index = Number.isFinite(Number(opts.index)) ? Number(opts.index) : 1;
   const durationSec = Number.isFinite(Number(opts.durationSec)) && Number(opts.durationSec) > 0
     ? Number(opts.durationSec)
-    : ((tr === 'dissolve' || tr === 'zoom-through') ? 0.55 : 0.35);
+    : ((tr === 'dissolve' || tr === 'zoom-through') ? 0.55 : (tr === 'zoom-match' ? 0.48 : (tr === 'vector-whip' ? 0.32 : 0.35)));
   const lt = Number.isFinite(Number(opts.lt)) ? Number(opts.lt) : u * durationSec;
 
   const dirVec = dir === 'right' ? [-1, 0] : dir === 'up' ? [0, 1] : dir === 'down' ? [0, -1] : [1, 0];
@@ -729,6 +804,133 @@ export function compositeCrossTransition(
       alpha: prevCanvas ? currAlpha : Math.max(0.15, currAlpha),
       blurPx: blurOpt !== null ? blurOpt * (1 - eOut) * 0.5 : 0,
     });
+  } else if (tr === 'vector-whip') {
+    // Vector Law + Cut Mid-Motion: same direction vector before & after the peak-velocity cut at u = 0.5
+    const moveVec = dir === 'right' ? [1, 0] : dir === 'up' ? [0, -1] : dir === 'down' ? [0, 1] : [-1, 0];
+    const velMul = Number.isFinite(Number(opts.velocity)) && Number(opts.velocity) > 0
+      ? clamp(Number(opts.velocity), 0.25, 2.5)
+      : 1;
+    const travelRatio = clamp(0.58 * velMul, 0.28, 1);
+    const spanX = moveVec[0] * W * travelRatio;
+    const spanY = moveVec[1] * H * travelRatio;
+    const maxBlur = blurOpt !== null ? blurOpt : 18;
+
+    if (prevCanvas && u < 0.5) {
+      const k = clamp(u / 0.5, 0, 1);
+      const e = Math.pow(k, 4); // power4.in acceleration toward cut
+      const velNorm = Math.pow(k, 3);
+      const blurPx = maxBlur * velNorm;
+      const dx = spanX * e;
+      const dy = spanY * e;
+      // Soft ambient edge anchor to prevent bare void while whipping out
+      drawScaledCanvas(g, prevCanvas, W, H, {
+        scale: 1 + 0.08 * velNorm,
+        dx: dx * 0.22,
+        dy: dy * 0.22,
+        alpha: 0.42 + 0.58 * (1 - e),
+        blurPx: blurPx * 1.15,
+      });
+      // Trailing directional motion smears
+      if (velNorm > 0.04) {
+        drawScaledCanvas(g, prevCanvas, W, H, {
+          dx: dx - moveVec[0] * W * 0.085 * velNorm,
+          dy: dy - moveVec[1] * H * 0.085 * velNorm,
+          alpha: 0.22 * velNorm,
+          blurPx: blurPx * 0.95,
+        });
+        drawScaledCanvas(g, prevCanvas, W, H, {
+          dx: dx - moveVec[0] * W * 0.042 * velNorm,
+          dy: dy - moveVec[1] * H * 0.042 * velNorm,
+          alpha: 0.36 * velNorm,
+          blurPx: blurPx * 0.65,
+        });
+      }
+      drawScaledCanvas(g, prevCanvas, W, H, {
+        dx,
+        dy,
+        alpha: 1,
+        blurPx: blurPx * 0.45,
+      });
+    } else {
+      const k = prevCanvas ? clamp((u - 0.5) / 0.5, 0, 1) : u;
+      const e = 1 - Math.pow(1 - k, 4); // power4.out deceleration from cut
+      const velNorm = Math.pow(1 - k, 3);
+      const blurPx = maxBlur * velNorm;
+      // Enters from opposite side (-span) moving in exact same direction `moveVec` to (0, 0)
+      const dx = -spanX * (1 - e);
+      const dy = -spanY * (1 - e);
+      drawScaledCanvas(g, currCanvas, W, H, {
+        scale: 1 + 0.08 * velNorm,
+        dx: dx * 0.22,
+        dy: dy * 0.22,
+        alpha: 0.42 + 0.58 * e,
+        blurPx: blurPx * 1.15,
+      });
+      if (velNorm > 0.04) {
+        drawScaledCanvas(g, currCanvas, W, H, {
+          dx: dx - moveVec[0] * W * 0.085 * velNorm,
+          dy: dy - moveVec[1] * H * 0.085 * velNorm,
+          alpha: 0.22 * velNorm,
+          blurPx: blurPx * 0.95,
+        });
+        drawScaledCanvas(g, currCanvas, W, H, {
+          dx: dx - moveVec[0] * W * 0.042 * velNorm,
+          dy: dy - moveVec[1] * H * 0.042 * velNorm,
+          alpha: 0.36 * velNorm,
+          blurPx: blurPx * 0.65,
+        });
+      }
+      drawScaledCanvas(g, currCanvas, W, H, {
+        dx,
+        dy,
+        alpha: 1,
+        blurPx: blurPx * 0.45,
+      });
+    }
+  } else if (tr === 'zoom-match') {
+    // Same-sign Z-axis momentum inheritance: strictly monotonic zoom direction across the cut
+    const isZoomOut = dir === 'out';
+    const eIn = Math.pow(u, 2.2);
+    const eOut = easeOutCubic(u);
+    const peakBlur = (blurOpt !== null ? blurOpt : 10) * Math.sin(Math.PI * u);
+    const prevAlpha = 1 - smoothstep01(clamp((u - 0.14) / 0.54, 0, 1));
+    const currAlpha = prevCanvas
+      ? smoothstep01(clamp((u - 0.16) / 0.54, 0, 1))
+      : clamp(0.2 + eOut * 0.8, 0, 1);
+
+    if (isZoomOut) {
+      // Both canvases shrink (ds/du < 0): incoming pulls back 1.78 -> 1.0 behind outgoing shrinking 1.0 -> 0.54
+      const inStart = scaleOpt !== null && scaleOpt > 1 ? scaleOpt : 1.78;
+      const outEnd = scaleOpt !== null && scaleOpt > 0 && scaleOpt < 1 ? scaleOpt : 0.54;
+      drawScaledCanvas(g, currCanvas, W, H, {
+        scale: lerp(inStart, 1, eOut),
+        alpha: prevCanvas ? Math.max(0.25, currAlpha) : currAlpha,
+        blurPx: peakBlur * 0.55 * (1 - eOut),
+      });
+      if (prevCanvas && prevAlpha > 0.002) {
+        drawScaledCanvas(g, prevCanvas, W, H, {
+          scale: lerp(1, outEnd, eIn),
+          alpha: prevAlpha,
+          blurPx: peakBlur * 0.75,
+        });
+      }
+    } else {
+      // Default 'in': both canvases push forward (ds/du > 0): outgoing 1.0 -> 1.85, incoming 0.58 -> 1.0
+      const outEnd = scaleOpt !== null && scaleOpt > 1 ? scaleOpt : 1.85;
+      const inStart = scaleOpt !== null && scaleOpt > 0 && scaleOpt < 1 ? scaleOpt : 0.58;
+      if (prevCanvas && prevAlpha > 0.002) {
+        drawScaledCanvas(g, prevCanvas, W, H, {
+          scale: lerp(1, outEnd, eIn),
+          alpha: prevAlpha,
+          blurPx: peakBlur * 0.85,
+        });
+      }
+      drawScaledCanvas(g, currCanvas, W, H, {
+        scale: lerp(inStart, 1, eOut),
+        alpha: currAlpha,
+        blurPx: peakBlur * 0.45 * (1 - eOut),
+      });
+    }
   } else if (tr === 'whip-pan') {
     const e = easeOutCubic(u);
     const blurPx = blurOpt !== null ? blurOpt * Math.sin(Math.PI * u) : 18 * Math.sin(Math.PI * u);
@@ -906,7 +1108,11 @@ export function compositeSceneWithTransition(mainCtx, sceneCanvas, { scene, inde
     ? 0
     : (tr === 'dissolve' || tr === 'zoom-through')
       ? 0.55
-      : (['iris-circle', 'curtain-split', 'blur-morph', 'mask-wipe'].includes(tr) ? 0.34 : (tr === 'flash' || tr === 'flash-burst' ? 0.22 : (tr === 'whip-pan' ? 0.2 : 0.28)));
+      : tr === 'zoom-match'
+        ? 0.48
+        : tr === 'vector-whip'
+          ? 0.32
+          : (['iris-circle', 'curtain-split', 'blur-morph', 'mask-wipe'].includes(tr) ? 0.34 : (tr === 'flash' || tr === 'flash-burst' ? 0.22 : (tr === 'whip-pan' ? 0.2 : 0.28)));
   const enterDur = tr === 'none' ? 0 : (Number.isFinite(customDur) && customDur > 0 ? customDur : defaultDur);
   const u = enterDur > 0 ? clamp(lt / enterDur, 0, 1) : 1;
 

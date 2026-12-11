@@ -120,13 +120,14 @@ test('schema constants match v1.1 presets, 19 scenes, 10 transitions, styles, la
   assert.deepEqual([...VALID_BGM_STYLES], [...VALID_BGMS]);
   assert.deepEqual([...VALID_BGMS], [...BGM_STYLES]);
   assert.deepEqual([...VALID_SFX_TYPES], [...SFX_TYPES]);
-  assert.equal(VALID_TRANSITIONS.length, 15);
+  assert.equal(VALID_TRANSITIONS.length, 17);
   assert.deepEqual(
     [...VALID_TRANSITIONS].sort(),
     [
       'pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle',
       'curtain-split', 'blur-morph', 'flash', 'flash-burst',
       'whip-pan', 'zoom-blur', 'mask-wipe', 'dissolve', 'zoom-through',
+      'vector-whip', 'zoom-match',
     ].sort(),
   );
 });
@@ -163,8 +164,8 @@ test('validateStoryboard accepts montage with two cards and rejects missing or e
   }
 });
 
-test('validateStoryboard accepts flash, flash-burst and the editorial transitions while rejecting unknown names', () => {
-  for (const transition of ['flash', 'flash-burst', 'whip-pan', 'zoom-blur', 'mask-wipe']) {
+test('validateStoryboard accepts flash, flash-burst, editorial & vector-law transitions while rejecting unknown names', () => {
+  for (const transition of ['flash', 'flash-burst', 'whip-pan', 'zoom-blur', 'mask-wipe', 'vector-whip', 'zoom-match']) {
     const res = validateStoryboard({
       meta: { theme: 'candy-pop' },
       scenes: [{ type: 'hook-burst', duration: 2, transition }],

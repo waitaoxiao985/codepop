@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 import {
   VALID_CINEMA_WORLDS,
@@ -14,6 +18,10 @@ import {
   lintScriptSubtitles,
 } from '../src/schema.mjs';
 import {
+  stepFps,
+  stepJitter,
+} from '../src/web/spring.mjs';
+import {
   CINEMA_WORLDS,
   CINEMA_WORLD_NAMES,
   CINEMA_WORLD_DEFAULTS as LOOK_CINEMA_DEFAULTS,
@@ -21,6 +29,7 @@ import {
   resolveCinemaConfig,
   resolveSceneCinemaConfig,
   createLogCamera,
+  drawChalkStroke,
   drawCinemaSubtitles,
   drawCinemaMonitorHud,
 } from '../src/web/cinema-look.mjs';
@@ -40,6 +49,8 @@ import {
   drawOdometerCounter,
   drawGaussianScan,
   drawCosmosTimeline,
+  drawGlobeArc,
+  drawScaleWarp,
 } from '../src/web/physics-kit.mjs';
 import { createBeatGrid, BGM_DEFAULT_BPM } from '../src/web/rhythm.mjs';
 import {
@@ -50,19 +61,26 @@ import {
   synthesizeTrack,
 } from '../src/audio/synth.mjs';
 import {
+  checkAudioTools,
   collectSfxEvents,
   collectHushWindows,
   mixVoiceoversWithDucking,
 } from '../src/audio/voiceover.mjs';
-import { compositeCrossTransition, drawCanvasCaptionsAndHud } from '../src/web/canvas-scenes.mjs';
+import { compositeCrossTransition, drawCanvasCaptionsAndHud, drawVideoPlate } from '../src/web/canvas-scenes.mjs';
+import { CUSTOM_KIT, buildCustomSceneContext } from '../src/web/custom-runtime.mjs';
+import { checkSeamGate } from '../src/seam-gate.mjs';
 import {
   analyzeFloodFrames,
   analyzeHookQuality,
+  analyzeStaticHold,
+  auditVideo,
+  checkSeamGate as auditCheckSeamGate,
   runSubtitleLint,
 } from '../src/audit.mjs';
 import { computeAudioSignature } from '../src/studio.mjs';
 import {
   computeDeterminismTimestamps,
+  prepareVideoPlates,
   seededShuffle,
   verifyDeterminism,
 } from '../src/renderer.mjs';
@@ -167,8 +185,11 @@ function makeRgbFrames(width, height, frameSpecs) {
   return buf;
 }
 
-test('5 cinema worlds keep single-source defaults consistent between schema.mjs and cinema-look.mjs with warm passthrough', () => {
-  const expectedWorlds = ['vibe-nocturne', 'vibe-gilded', 'vibe-fable', 'vibe-editorial', 'vibe-ink'];
+test('8 cinema worlds keep single-source defaults consistent between schema.mjs and cinema-look.mjs with warm passthrough', () => {
+  const expectedWorlds = [
+    'vibe-nocturne', 'vibe-gilded', 'vibe-fable', 'vibe-editorial', 'vibe-ink',
+    'vibe-chalk', 'vibe-blueprint', 'vibe-botanical',
+  ];
   assert.deepEqual([...VALID_CINEMA_WORLDS], expectedWorlds);
   assert.deepEqual([...CINEMA_WORLD_NAMES], expectedWorlds);
 
@@ -192,6 +213,9 @@ test('5 cinema worlds keep single-source defaults consistent between schema.mjs 
 
   assert.equal(CINEMA_WORLDS['vibe-editorial'].isLight, true);
   assert.equal(CINEMA_WORLDS['vibe-ink'].isLight, true);
+  assert.equal(CINEMA_WORLDS['vibe-chalk'].isLight, false);
+  assert.equal(CINEMA_WORLDS['vibe-blueprint'].isLight, false);
+  assert.equal(CINEMA_WORLDS['vibe-botanical'].isLight, true);
   assert.equal(resolveCinemaConfig({ world: 'vibe-ink', mode: 'dark' }).isLight, false);
   assert.equal(resolveCinemaConfig({ world: 'vibe-nocturne', enabled: false }), null);
 
@@ -530,10 +554,12 @@ test('SFX rotate determinism, in-key instruments, tactile foley, exact 0.0 hush,
   assert.ok(speechDuckDb <= -9.5 && speechDuckDb >= -10.5, `speech ducking should be ~-10 dB (got ${speechDuckDb.toFixed(2)} dB)`);
 });
 
-test('compositeCrossTransition executes overlayFn strictly once across all 15 transitions and composites dissolve/zoom-through', () => {
-  assert.equal(VALID_TRANSITIONS.length, 15);
+test('compositeCrossTransition executes overlayFn strictly once across all 17 transitions and composites dissolve/zoom-through', () => {
+  assert.equal(VALID_TRANSITIONS.length, 17);
   assert.ok(VALID_TRANSITIONS.includes('dissolve'));
   assert.ok(VALID_TRANSITIONS.includes('zoom-through'));
+  assert.ok(VALID_TRANSITIONS.includes('vector-whip'));
+  assert.ok(VALID_TRANSITIONS.includes('zoom-match'));
 
   const prevCanvas = { id: 'prev', width: 1920, height: 1080 };
   const currCanvas = { id: 'curr', width: 1920, height: 1080 };
@@ -1187,4 +1213,383 @@ test('SFX-only default (bgm: none), --no-bgm strip, 4 physical foley SFX, auto-c
   assert.ok(rmsRange(pure.samples, Math.floor(3.2 * sr), Math.floor(3.6 * sr)) > 0.015, 'spark foley silent');
   // Silent visual beat clock keeps beatEnergy alive even in silent audio window [0..0.35s]
   assert.ok(Math.max(...pure.beatEnergy.slice(0, 10)) > 0.5, 'silent visual beat clock should pulse at t=0');
+});
+
+test('1) 8 cinema worlds (vibe-chalk/vibe-blueprint/vibe-botanical) + stepFps/stepJitter/drawChalkStroke 12fps determinism', () => {
+  // Exact single-source defaults for the 3 newly added worlds
+  const expectedNew = {
+    'vibe-chalk': { captionStyle: 'cinema-serif', halation: 0.10, grain: 0.055, vignette: 0.42, warm: 0.10, isLight: false, bg: '#121C18', hudLabel: 'WORLD F · CHALK' },
+    'vibe-blueprint': { captionStyle: 'cinema-glass', halation: 0.26, grain: 0.03, vignette: 0.36, warm: 0.05, isLight: false, bg: '#0A1D37', hudLabel: 'WORLD G · BLUEPRINT' },
+    'vibe-botanical': { captionStyle: 'cinema-glass', halation: 0.08, grain: 0.032, vignette: 0.24, warm: 0.28, isLight: true, bg: '#EFE4CE', hudLabel: 'WORLD H · BOTANICAL' },
+  };
+  const grid = createBeatGrid(112.5, 0);
+  for (const [world, spec] of Object.entries(expectedNew)) {
+    assert.ok(VALID_CINEMA_WORLDS.includes(world));
+    assert.ok(CINEMA_WORLD_NAMES.includes(world));
+    assert.equal(CINEMA_WORLDS[world].isLight, spec.isLight);
+    assert.equal(CINEMA_WORLDS[world].bg, spec.bg);
+    for (const k of ['captionStyle', 'halation', 'grain', 'vignette', 'warm']) {
+      assert.equal(SCHEMA_CINEMA_DEFAULTS[world][k], spec[k], `schema ${world}.${k}`);
+      assert.equal(LOOK_CINEMA_DEFAULTS[world][k], spec[k], `look ${world}.${k}`);
+    }
+    const gHud = createRecordingCanvasContext(1080, 2060);
+    drawCinemaMonitorHud(gHud, {
+      width: 1080, height: 2060, timeSec: 4.0, totalDuration: 30,
+      world, seriesTag: 'VIBE', chapterLabel: '01', beatEnergy: 0.5, beatGrid: grid, alpha: 1,
+    });
+    const texts = gHud.ops.filter((o) => o.op === 'fillText').map((o) => o.text);
+    assert.ok(texts.some((t) => t.includes(spec.hudLabel)), `${world} HUD missing ${spec.hudLabel} (got: ${texts.join(' | ')})`);
+  }
+
+  // On-Twos 12fps stepFps + stepJitter determinism & ctx.kit passthrough
+  assert.equal(CUSTOM_KIT.stepFps, stepFps);
+  assert.equal(CUSTOM_KIT.stepJitter, stepJitter);
+  assert.equal(CINEMA_LOOK.drawChalkStroke, drawChalkStroke);
+
+  // Within same 1/12s bucket [0.00..0.0833s), stepFps and stepJitter remain strictly identical
+  assert.equal(stepFps(0.01, 12), stepFps(0.07, 12));
+  assert.equal(stepFps(-0.5, 12), 0);
+  assert.notEqual(stepFps(0.01, 12), stepFps(0.10, 12));
+  assert.deepEqual(stepJitter(0.01, 12, 7, 2.5), stepJitter(0.07, 12, 7, 2.5));
+  const jA = stepJitter(0.02, 12, 7, 2.5);
+  const jB = stepJitter(0.12, 12, 7, 2.5);
+  assert.notDeepEqual(jA, jB, 'adjacent 12fps frames should boil deterministically');
+  for (const j of [jA, jB]) {
+    assert.ok(Math.abs(j.dx) <= 2.5 && Math.abs(j.dy) <= 2.5 && Math.abs(j.rot) <= 2.5);
+  }
+
+  // drawChalkStroke produces identical ops inside the same 12fps bucket and distinct boiled strokes on next step
+  const pts = [[120, 420], [360, 380], [640, 460], [920, 360]];
+  const renderChalkAt = (t) => {
+    const g = createRecordingCanvasContext(1080, 2060);
+    drawChalkStroke(g, pts, { progress: 0.85, color: '#F2EFE4', width: 4, t, fps: 12, seed: 13 });
+    return JSON.stringify(g.ops);
+  };
+  const chalk1 = renderChalkAt(0.02);
+  const chalk1SameBucket = renderChalkAt(0.06);
+  const chalk2NextBucket = renderChalkAt(0.11);
+  assert.ok(chalk1.length > 100 && !chalk1.includes('NaN'));
+  assert.equal(chalk1, chalk1SameBucket, 'drawChalkStroke must hold steady within the same 12fps step');
+  assert.notEqual(chalk1, chalk2NextBucket, 'drawChalkStroke must step-boil on the next 12fps frame');
+  assert.equal(renderChalkAt(0.11), chalk2NextBucket, 'drawChalkStroke must be 100% deterministic');
+});
+
+test('2) vector-whip & zoom-match transitions (overlayFn once + momentum) and Seam Gate checkSeamGate rules + ledger', () => {
+  const prevCanvas = { id: 'prev', width: 1920, height: 1080 };
+  const currCanvas = { id: 'curr', width: 1920, height: 1080 };
+
+  // Verify overlayFn called strictly once across p=0.25 (outgoing whip), p=0.5 (mid-motion peak cut), p=0.75 (incoming brake)
+  for (const tr of ['vector-whip', 'zoom-match']) {
+    for (const dir of (tr === 'vector-whip' ? ['left', 'right', 'up', 'down'] : ['in', 'out'])) {
+      for (const p of [0.25, 0.5, 0.75]) {
+        const g = createMock2dContext();
+        let calls = 0;
+        compositeCrossTransition(g, prevCanvas, currCanvas, 1920, 1080, tr, p, { direction: dir, durationSec: 0.48 }, () => {
+          calls += 1;
+        });
+        assert.equal(calls, 1, `${tr}(${dir}) at p=${p} called overlayFn ${calls} times`);
+        assert.ok(g.ops.some((o) => o.op === 'drawImage'), `${tr}(${dir}) at p=${p} drew no canvas`);
+      }
+    }
+  }
+
+  // vector-whip: p < 0.5 draws prev whipping out; p >= 0.5 draws curr whipping in
+  const gWhipOut = createMock2dContext();
+  compositeCrossTransition(gWhipOut, prevCanvas, currCanvas, 1920, 1080, 'vector-whip', 0.25, { direction: 'left' });
+  assert.ok(gWhipOut.ops.filter((o) => o.op === 'drawImage').every((o) => o.img.id === 'prev'));
+  const gWhipIn = createMock2dContext();
+  compositeCrossTransition(gWhipIn, prevCanvas, currCanvas, 1920, 1080, 'vector-whip', 0.75, { direction: 'left' });
+  assert.ok(gWhipIn.ops.filter((o) => o.op === 'drawImage').every((o) => o.img.id === 'curr'));
+
+  // zoom-match: direction 'in' scales prev > 1 and curr < 1; direction 'out' scales prev < 1 and curr > 1
+  const gZoomIn = createMock2dContext();
+  compositeCrossTransition(gZoomIn, prevCanvas, currCanvas, 1920, 1080, 'zoom-match', 0.5, { direction: 'in' });
+  const zoomInPrev = gZoomIn.ops.find((o) => o.op === 'drawImage' && o.img.id === 'prev');
+  const zoomInCurr = gZoomIn.ops.find((o) => o.op === 'drawImage' && o.img.id === 'curr');
+  assert.ok(zoomInPrev && zoomInPrev.scaleX > 1.0, 'zoom-match(in) prev must zoom in (>1)');
+  assert.ok(zoomInCurr && zoomInCurr.scaleX < 1.0, 'zoom-match(in) curr must emerge from <1');
+
+  const gZoomOut = createMock2dContext();
+  compositeCrossTransition(gZoomOut, prevCanvas, currCanvas, 1920, 1080, 'zoom-match', 0.5, { direction: 'out' });
+  const zoomOutPrev = gZoomOut.ops.find((o) => o.op === 'drawImage' && o.img.id === 'prev');
+  const zoomOutCurr = gZoomOut.ops.find((o) => o.op === 'drawImage' && o.img.id === 'curr');
+  assert.ok(zoomOutPrev && zoomOutPrev.scaleX < 1.0, 'zoom-match(out) prev must zoom out (<1)');
+  assert.ok(zoomOutCurr && zoomOutCurr.scaleX > 1.0, 'zoom-match(out) curr must arrive from >1');
+
+  // Seam Gate: clean cinema plan passes with 100/100 and accurate vector ledger
+  const cleanPlan = normalizeStoryboard({
+    meta: { cinema: { world: 'vibe-nocturne' } },
+    scenes: [
+      { id: 'act1', type: 'custom', duration: 5, props: { module: './a.mjs' } },
+      { id: 'act2', type: 'custom', world: 'vibe-fable', duration: 5, transition: 'vector-whip', transitionOptions: { axis: 'x', direction: 'left' }, props: { module: './b.mjs' } },
+      { id: 'act3', type: 'custom', world: 'vibe-fable', duration: 5, transition: 'zoom-match', transitionOptions: { axis: 'z', direction: 'in' }, props: { module: './c.mjs' } },
+    ],
+  });
+  const cleanSeam = checkSeamGate(cleanPlan);
+  assert.equal(cleanSeam.passed, true);
+  assert.equal(cleanSeam.score, 100);
+  assert.deepEqual(cleanSeam.issues, []);
+  assert.equal(cleanSeam.ledger.length, 2);
+  assert.deepEqual(cleanSeam.ledger[0], {
+    index: 0, fromId: 'act1', toId: 'act2', transition: 'vector-whip',
+    axis: 'x', direction: 'left', cutSec: 5, worldChange: true,
+  });
+  assert.deepEqual(cleanSeam.ledger[1], {
+    index: 1, fromId: 'act2', toId: 'act3', transition: 'zoom-match',
+    axis: 'z', direction: 'in', cutSec: 10, worldChange: false,
+  });
+
+  // Seam Gate: catches SEAM_Z_REVERSAL, SEAM_AXIS_FLIP, SEAM_MONOTONY, SEAM_CINEMA_ABRUPT, SEAM_STATIC_HOLD, SEAM_DENSE_HEADLINE
+  const badPlan = normalizeStoryboard({
+    meta: { cinema: { world: 'vibe-nocturne' } },
+    scenes: [
+      { id: 's1', type: 'hook-burst', duration: 5.0, props: { title: '这是一条非常非常长且超过十二个字的大标题' } },
+      { id: 's2', type: 'custom', duration: 3, transition: 'zoom-match', transitionOptions: { direction: 'in' }, props: { module: './a.mjs' } },
+      { id: 's3', type: 'custom', duration: 3, transition: 'zoom-match', transitionOptions: { direction: 'out' }, props: { module: './b.mjs' } },
+      { id: 's4', type: 'custom', duration: 3, transition: 'vector-whip', transitionOptions: { direction: 'left' }, props: { module: './c.mjs' } },
+      { id: 's5', type: 'custom', duration: 3, transition: 'vector-whip', transitionOptions: { direction: 'right' }, props: { module: './d.mjs' } },
+      { id: 's6', type: 'custom', duration: 3, transition: 'pop-zoom', props: { module: './e.mjs' } },
+      { id: 's7', type: 'custom', duration: 3, transition: 'pop-zoom', props: { module: './f.mjs' } },
+      { id: 's8', type: 'custom', duration: 3, transition: 'pop-zoom', props: { module: './g.mjs' } },
+    ],
+  });
+  const badSeam = checkSeamGate(badPlan);
+  const codes = new Set(badSeam.issues.map((i) => i.code));
+  assert.ok(codes.has('SEAM_Z_REVERSAL'), `missing SEAM_Z_REVERSAL in ${[...codes]}`);
+  assert.ok(codes.has('SEAM_AXIS_FLIP'), `missing SEAM_AXIS_FLIP in ${[...codes]}`);
+  assert.ok(codes.has('SEAM_MONOTONY'), `missing SEAM_MONOTONY in ${[...codes]}`);
+  assert.ok(codes.has('SEAM_CINEMA_ABRUPT'), `missing SEAM_CINEMA_ABRUPT in ${[...codes]}`);
+  assert.ok(codes.has('SEAM_STATIC_HOLD'), `missing SEAM_STATIC_HOLD in ${[...codes]}`);
+  assert.ok(codes.has('SEAM_DENSE_HEADLINE'), `missing SEAM_DENSE_HEADLINE in ${[...codes]}`);
+  assert.equal(badSeam.ledger.length, 7);
+  assert.ok(badSeam.score < 70 && badSeam.passed === false);
+});
+
+test('3) physics-kit.mjs drawGlobeArc (Shanghai->San Francisco Haversine + 16:9/9:16 determinism) and drawScaleWarp', () => {
+  assert.equal(PHYSICS_KIT.drawGlobeArc, drawGlobeArc);
+  assert.equal(PHYSICS_KIT.drawScaleWarp, drawScaleWarp);
+
+  // Verify real Great-Circle Haversine distance for default Shanghai -> San Francisco (~9,890 km)
+  const gInfo = createRecordingCanvasContext(1920, 1080);
+  const telemetry = drawGlobeArc(gInfo, 960, 520, 320, 2.0, {
+    duration: 4.0,
+    width: 1920,
+    height: 1080,
+    durationLabel: '0.07 s',
+  });
+  assert.ok(telemetry.distanceKm >= 9800 && telemetry.distanceKm <= 9950, `unexpected SH->SF distanceKm=${telemetry.distanceKm}`);
+  assert.ok(telemetry.durationSec > 0.025 && telemetry.durationSec < 0.04, `unexpected light latency ${telemetry.durationSec}`);
+  assert.ok(Math.abs(telemetry.progress - 0.5) < 1e-6);
+  const infoTexts = gInfo.ops.filter((o) => o.op === 'fillText').map((o) => o.text);
+  assert.ok(infoTexts.some((t) => t.includes('0.07 s')), 'drawGlobeArc should render custom durationLabel');
+
+  // Verify drawScaleWarp logarithmic exp10 telemetry from nano (-9) to Earth orbit (7)
+  const gWarpMid = createRecordingCanvasContext(1080, 2060);
+  const warpMid = drawScaleWarp(gWarpMid, 540, 960, 1080, 2060, 2.5, {
+    duration: 5.0,
+    fromExp: -9,
+    toExp: 7,
+  });
+  assert.ok(Math.abs(warpMid.exp10 - (-1)) < 0.5, `expected mid exp10 near -1, got ${warpMid.exp10}`);
+  assert.ok(typeof warpMid.siLabel === 'string' && warpMid.siLabel.length > 0);
+  assert.ok(warpMid.nearestStop && typeof warpMid.nearestStop.label === 'string');
+
+  // Out-of-order timestamp determinism across 16:9 & 9:16 and dark/light worlds
+  const renderMacroAt = (t, width, height, isLight) => {
+    const g = createRecordingCanvasContext(width, height);
+    drawGlobeArc(g, width * 0.5, height * 0.46, Math.min(width, height) * 0.28, t, {
+      width, height, isLight, duration: 5.0,
+    });
+    drawScaleWarp(g, width * 0.5, height * 0.48, width, height, t, {
+      isLight, duration: 5.0, fromExp: -9, toExp: 7,
+    });
+    return JSON.stringify(g.ops);
+  };
+
+  const forwardTs = [0.2, 1.4, 2.5, 3.8, 4.9];
+  const shuffledTs = [4.9, 1.4, 3.8, 0.2, 2.5];
+  for (const [w, h, isLight] of [[1920, 1080, false], [1080, 2060, false], [1080, 2060, true]]) {
+    const snap = new Map();
+    for (const t of forwardTs) {
+      const out = renderMacroAt(t, w, h, isLight);
+      assert.ok(out.length > 500 && !out.includes('NaN'), `invalid ops at ${w}x${h} t=${t}`);
+      snap.set(t, out);
+    }
+    for (const t of shuffledTs) {
+      assert.equal(renderMacroAt(t, w, h, isLight), snap.get(t), `macro determinism drift at ${w}x${h} isLight=${isLight} t=${t}`);
+    }
+  }
+});
+
+test('4) motionBlur & videoPlate schema validation (incl. traversal guard) and prepareVideoPlates (static PNG + ffmpeg 0.5s MP4)', async () => {
+  // Schema validation: meta.motionBlur & scene.motionBlur (boolean & object)
+  const mbValid = validateStoryboard({
+    meta: { motionBlur: true },
+    scenes: [
+      { id: 'a', type: 'hook-burst', duration: 2, motionBlur: { enabled: true, samples: 7, shutterAngle: 240, transitionsOnly: false }, props: { title: 'MB' } },
+      { id: 'b', type: 'hook-burst', duration: 2, videoPlate: { src: 'assets/plate.png', opacity: 0.35, blurPx: 3, fit: 'cover', vignette: 0.4 }, props: { title: 'VP' } },
+    ],
+  });
+  assert.equal(mbValid.valid, true, `unexpected schema errors: ${mbValid.errors.join('; ')}`);
+
+  const normMb = normalizeStoryboard({
+    meta: { motionBlur: true },
+    scenes: [
+      { id: 'a', type: 'hook-burst', duration: 2, videoPlate: 'assets/bg.png', props: { title: 'A' } },
+    ],
+  }, { baseDir: process.cwd() });
+  assert.deepEqual(normMb.meta.motionBlur, { enabled: true, samples: 5, shutterAngle: 180, transitionsOnly: true });
+  assert.equal(normMb.scenes[0].videoPlate.src, 'assets/bg.png');
+  assert.equal(normMb.scenes[0].videoPlate.fit, 'cover');
+
+  // Reject out-of-range motionBlur and path traversal videoPlate
+  const badMb = validateStoryboard({
+    meta: { motionBlur: { enabled: true, samples: 99, shutterAngle: 10 } },
+    scenes: [
+      { id: 'x', type: 'hook-burst', duration: 2, videoPlate: '../secret.mp4', props: { title: 'Bad' } },
+      { id: 'y', type: 'hook-burst', duration: 2, videoPlate: { src: '/etc/passwd', fit: 'stretch' }, props: { title: 'Bad2' } },
+    ],
+  });
+  assert.equal(badMb.valid, false);
+  assert.ok(badMb.errors.some((e) => e.includes('samples')));
+  assert.ok(badMb.errors.some((e) => e.includes('shutterAngle')));
+  assert.ok(badMb.errors.some((e) => e.includes('videoPlate')));
+
+  // Real prepareVideoPlates test with static 1x1 PNG + ffmpeg-generated 0.5s MP4
+  const tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-plate-qa-'));
+  const workTemp = path.join(tmpDir, 'work');
+  await fsPromises.mkdir(workTemp, { recursive: true });
+  try {
+    // Minimal valid 1x1 PNG
+    const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const pngPath = path.join(tmpDir, 'plate.png');
+    await fsPromises.writeFile(pngPath, Buffer.from(pngBase64, 'base64'));
+
+    const tools = checkAudioTools();
+    const mp4Path = path.join(tmpDir, 'clip.mp4');
+    let hasMp4 = false;
+    if (tools?.ffmpeg) {
+      await execFileAsync(tools.ffmpeg, [
+        '-y', '-loglevel', 'error',
+        '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=10:duration=0.5',
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', mp4Path,
+      ], { windowsHide: true });
+      hasMp4 = true;
+    }
+
+    const plan = normalizeStoryboard({
+      meta: { aspect: '16:9', fps: 10 },
+      scenes: [
+        { id: 'img-scene', type: 'hook-burst', duration: 1.0, videoPlate: { src: 'plate.png', opacity: 0.4, fit: 'cover', vignette: 0.3 }, props: { title: 'Img' } },
+        ...(hasMp4 ? [{ id: 'vid-scene', type: 'hook-burst', duration: 0.5, videoPlate: { src: 'clip.mp4', startSec: 0, opacity: 0.5, blurPx: 2, fit: 'contain' }, props: { title: 'Vid' } }] : []),
+      ],
+    }, { baseDir: tmpDir });
+
+    const prep = await prepareVideoPlates(plan, { tempDir: workTemp, baseDir: tmpDir, ffmpegBin: tools?.ffmpeg || null });
+    assert.equal(prep.count, hasMp4 ? 2 : 1);
+
+    const imgRt = plan.scenes[0]._videoPlateRuntime;
+    assert.equal(imgRt.kind, 'image');
+    assert.equal(imgRt.baseUrl, '/assets/plate.png');
+    assert.equal(imgRt.width, 1);
+    assert.equal(imgRt.height, 1);
+
+    // buildCustomSceneContext passes through _videoPlateRuntime
+    const customCtx = buildCustomSceneContext({ scene: plan.scenes[0], meta: plan.meta });
+    assert.equal(customCtx.videoPlate, imgRt);
+
+    if (hasMp4) {
+      const vidRt = plan.scenes[1]._videoPlateRuntime;
+      assert.equal(vidRt.kind, 'sequence');
+      assert.equal(vidRt.baseUrl, '/__plates__/vid-scene/');
+      assert.ok(vidRt.frameCount >= 4 && vidRt.frameCount <= 7, `expected ~5 extracted frames for 0.5s@10fps, got ${vidRt.frameCount}`);
+      assert.equal(vidRt.width, 160);
+      assert.equal(vidRt.height, 90);
+      const firstFrameStat = await fsPromises.stat(path.join(workTemp, 'video-plates', 'vid-scene', 'f_00000.jpg'));
+      assert.ok(firstFrameStat.size > 200);
+    }
+
+    // Traversal attack rejected by prepareVideoPlates
+    await assert.rejects(
+      () => prepareVideoPlates({
+        meta: { fps: 10, width: 160, height: 90 },
+        scenes: [{ id: 'evil', duration: 1, videoPlate: { src: '../outside.png' } }],
+      }, { tempDir: workTemp, baseDir: tmpDir }),
+      /outside project directory|not found/i,
+    );
+
+    // drawVideoPlate renders safely for both cover and contain modes (and skips incomplete images)
+    const gPlate = createMock2dContext();
+    drawVideoPlate(gPlate, { complete: false, naturalWidth: 160, naturalHeight: 90 }, 1920, 1080, { fit: 'cover' });
+    assert.equal(gPlate.ops.length, 0, 'incomplete image must be skipped');
+
+    drawVideoPlate(gPlate, { complete: true, naturalWidth: 160, naturalHeight: 90 }, 1920, 1080, {
+      fit: 'cover', opacity: 0.45, blurPx: 4, brightness: 0.9, contrast: 1.1, vignette: 0.3,
+    });
+    const plateDraw = gPlate.ops.find((o) => o.op === 'drawImage');
+    assert.ok(plateDraw, 'drawVideoPlate must emit drawImage');
+    assert.ok(Math.abs(plateDraw.alpha - 0.45) < 1e-6);
+    assert.ok(plateDraw.filter.includes('blur(') && plateDraw.filter.includes('brightness(') && plateDraw.filter.includes('contrast('));
+    assert.ok(gPlate.ops.some((o) => o.op === 'fillRect'), 'vignette > 0 should overlay vignette fillRect');
+
+    const gContain = createMock2dContext();
+    drawVideoPlate(gContain, { complete: true, naturalWidth: 160, naturalHeight: 90 }, 1080, 2060, { fit: 'contain', opacity: 0.6 });
+    const containDraw = gContain.ops.find((o) => o.op === 'drawImage');
+    assert.ok(containDraw && containDraw.w <= 1080 + 1e-6 && containDraw.h < 2060);
+  } finally {
+    await safeRemoveDir(tmpDir);
+  }
+});
+
+test('5) audit.mjs links seamGate and STATIC_OVER_3S static-hold alerts (unit + real ffmpeg auditVideo)', async () => {
+  assert.equal(auditCheckSeamGate, checkSeamGate);
+
+  // Unit check: analyzeStaticHold detects >3s static RGB24 run at 2fps (8 identical frames => 4.0s)
+  const w = 16;
+  const h = 16;
+  const staticBuf = makeRgbFrames(w, h, Array.from({ length: 8 }, () => () => [42, 68, 96]));
+  const holdRes = analyzeStaticHold(staticBuf, w, h, 2, { maxStaticSec: 3.0 });
+  assert.equal(holdRes.staticSegments.length, 1);
+  assert.ok(holdRes.staticSegments[0].duration >= 3.5);
+  assert.ok(holdRes.maxStaticHoldSec >= 3.5);
+
+  // Active moving frames produce zero STATIC_OVER_3S segments
+  const movingBuf = makeRgbFrames(w, h, Array.from({ length: 8 }, (_, f) => (x, y) => [
+    (x * 7 + f * 31) & 255,
+    (y * 11 + f * 19) & 255,
+    (f * 43) & 255,
+  ]));
+  const movingHold = analyzeStaticHold(movingBuf, w, h, 2, { maxStaticSec: 3.0 });
+  assert.deepEqual(movingHold.staticSegments, []);
+
+  // Integration check with real ffmpeg: 3.8s static MP4 + Seam Gate violating storyboard triggers both STATIC_OVER_3S and SEAM_GATE
+  const tools = checkAudioTools();
+  if (!tools?.ffmpeg) return;
+
+  const tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-audit-seam-'));
+  try {
+    const mp4Path = path.join(tmpDir, 'static.mp4');
+    await execFileAsync(tools.ffmpeg, [
+      '-y', '-loglevel', 'error',
+      '-f', 'lavfi', '-i', 'color=c=#223344:s=160x90:r=10:d=3.8',
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', mp4Path,
+    ], { windowsHide: true });
+
+    const scriptObj = normalizeStoryboard({
+      meta: { cinema: { world: 'vibe-nocturne' } },
+      scenes: [
+        { id: 'a', type: 'custom', duration: 1.9, props: { module: './a.mjs' } },
+        { id: 'b', type: 'custom', duration: 1.9, transition: 'zoom-match', transitionOptions: { direction: 'in' }, props: { module: './b.mjs' } },
+        { id: 'c', type: 'custom', duration: 1.9, transition: 'zoom-match', transitionOptions: { direction: 'out' }, props: { module: './c.mjs' } },
+      ],
+    });
+    const report = await auditVideo(mp4Path, { script: scriptObj, ffmpegBin: tools.ffmpeg });
+    assert.ok(report.seamGate, 'auditVideo with script must attach seamGate');
+    assert.ok(report.seamGate.issues.some((i) => i.code === 'SEAM_Z_REVERSAL'));
+    assert.ok(report.issues.some((i) => i.code === 'SEAM_GATE'), 'auditVideo must surface SEAM_GATE issue');
+    assert.ok(report.staticOver3sSegments.length >= 1, 'auditVideo must report staticOver3sSegments');
+    assert.ok(report.issues.some((i) => i.code === 'STATIC_OVER_3S'), 'auditVideo must surface STATIC_OVER_3S issue');
+  } finally {
+    await safeRemoveDir(tmpDir);
+  }
 });

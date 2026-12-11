@@ -10,7 +10,7 @@ import { loadStoryboardFile, normalizeStoryboard, reflowTimeline } from './schem
 import { CdpBrowser, findBrowserExecutable } from './browser.mjs';
 import { checkAudioTools, prepareAudioBundle } from './audio/voiceover.mjs';
 import { buildContactSheet } from './audit.mjs';
-import { resolveAssetPath, resolveSafeFile, safeRemoveDir, sendFile } from './utils.mjs';
+import { isInsideDir, resolveAssetPath, resolveSafeFile, safeRemoveDir, sendFile } from './utils.mjs';
 import {
   RENDER_ENGINES, WEBCODECS_BUILTIN_SCENES, pickAvcCodec, resolveWebCodecsBitrate,
   inspectWebCodecsEligibility, resolveRenderEngine, muxAnnexBToMp4,
@@ -19,8 +19,256 @@ import {
 export { RENDER_ENGINES, WEBCODECS_BUILTIN_SCENES, pickAvcCodec, resolveWebCodecsBitrate, inspectWebCodecsEligibility, resolveRenderEngine };
 
 const WEB_DIR = fileURLToPath(new URL('./web', import.meta.url));
+const VIDEO_PLATE_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+const VIDEO_PLATE_VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.mkv']);
 
-function startStaticServer({ webDir, baseDir, onChunk = null, onProgressPost = null }) {
+function readImageDimensions(filePath, fallbackW = 1080, fallbackH = 1920) {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(65536);
+    const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
+    fs.closeSync(fd);
+    const data = buf.subarray(0, bytesRead);
+    // PNG
+    if (data.length >= 24 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) {
+      const w = data.readUInt32BE(16);
+      const h = data.readUInt32BE(20);
+      if (w > 0 && h > 0) return { width: w, height: h };
+    }
+    // JPEG
+    if (data.length >= 4 && data[0] === 0xff && data[1] === 0xd8) {
+      let off = 2;
+      while (off + 8 < data.length) {
+        if (data[off] !== 0xff) { off += 1; continue; }
+        while (off < data.length && data[off] === 0xff) off += 1;
+        if (off >= data.length) break;
+        const marker = data[off++];
+        if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+        if (off + 2 > data.length) break;
+        const segLen = data.readUInt16BE(off);
+        if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7) || (marker >= 0xc9 && marker <= 0xcb)) {
+          if (off + 7 <= data.length) {
+            const h = data.readUInt16BE(off + 3);
+            const w = data.readUInt16BE(off + 5);
+            if (w > 0 && h > 0) return { width: w, height: h };
+          }
+          break;
+        }
+        if (segLen < 2) break;
+        off += segLen;
+      }
+    }
+    // WEBP
+    if (data.length >= 30 && data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP') {
+      const chunk = data.toString('ascii', 12, 16);
+      if (chunk === 'VP8X' && data.length >= 30) {
+        const w = 1 + (data[24] | (data[25] << 8) | (data[26] << 16));
+        const h = 1 + (data[27] | (data[28] << 8) | (data[29] << 16));
+        if (w > 0 && h > 0) return { width: w, height: h };
+      } else if (chunk === 'VP8 ' && data.length >= 30) {
+        const w = data.readUInt16LE(26) & 0x3fff;
+        const h = data.readUInt16LE(28) & 0x3fff;
+        if (w > 0 && h > 0) return { width: w, height: h };
+      } else if (chunk === 'VP8L' && data.length >= 25) {
+        const bits = data.readUInt32LE(21);
+        const w = (bits & 0x3fff) + 1;
+        const h = ((bits >> 14) & 0x3fff) + 1;
+        if (w > 0 && h > 0) return { width: w, height: h };
+      }
+    }
+  } catch {}
+  return { width: fallbackW, height: fallbackH };
+}
+
+function normalizeVideoPlateInput(rawPlate) {
+  if (!rawPlate) return null;
+  const obj = typeof rawPlate === 'string'
+    ? { src: rawPlate.trim() }
+    : (typeof rawPlate === 'object' ? rawPlate : null);
+  if (!obj) return null;
+  const src = typeof obj.src === 'string' ? obj.src.trim() : '';
+  const resolvedSrc = typeof obj.resolvedSrc === 'string' ? obj.resolvedSrc.trim() : '';
+  if (!src && !resolvedSrc) return null;
+  const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const startSec = Number.isFinite(Number(obj.startSec)) && Number(obj.startSec) >= 0 ? Number(obj.startSec) : 0;
+  const opts = {
+    startSec,
+    fit: obj.fit === 'contain' || obj.fit === 'cover' ? obj.fit : 'cover',
+  };
+  if (obj.opacity !== undefined && Number.isFinite(Number(obj.opacity))) opts.opacity = clampNum(Number(obj.opacity), 0, 1);
+  if (obj.blurPx !== undefined && Number.isFinite(Number(obj.blurPx)) && Number(obj.blurPx) >= 0) opts.blurPx = Number(obj.blurPx);
+  if (obj.brightness !== undefined && Number.isFinite(Number(obj.brightness)) && Number(obj.brightness) > 0) opts.brightness = Number(obj.brightness);
+  if (obj.contrast !== undefined && Number.isFinite(Number(obj.contrast)) && Number(obj.contrast) > 0) opts.contrast = Number(obj.contrast);
+  if (obj.vignette !== undefined && Number.isFinite(Number(obj.vignette)) && Number(obj.vignette) >= 0) opts.vignette = clampNum(Number(obj.vignette), 0, 1);
+  return { src, resolvedSrc, opts };
+}
+
+function resolvePlateSourceFile(effectiveBaseDir, src, resolvedSrc) {
+  const absBase = path.resolve(effectiveBaseDir);
+  if (src) {
+    if (path.isAbsolute(src)) {
+      const candidate = path.resolve(src);
+      try {
+        if (isInsideDir(absBase, candidate) && fs.statSync(candidate).isFile()) return candidate;
+      } catch {}
+    } else {
+      const found = resolveAssetPath(absBase, src);
+      if (found) return found;
+    }
+  }
+  if (resolvedSrc) {
+    const candidate = path.resolve(absBase, resolvedSrc);
+    try {
+      if (isInsideDir(absBase, candidate) && fs.statSync(candidate).isFile()) return candidate;
+    } catch {}
+  }
+  return null;
+}
+
+function applyMotionBlurOverride(plan, motionBlur) {
+  if (!plan || motionBlur === undefined || motionBlur === null) return plan;
+  const existing = plan.meta?.motionBlur && typeof plan.meta.motionBlur === 'object' ? plan.meta.motionBlur : {};
+  let nextMb;
+  if (typeof motionBlur === 'boolean') {
+    nextMb = {
+      samples: 5,
+      shutterAngle: 180,
+      transitionsOnly: true,
+      ...existing,
+      enabled: motionBlur,
+    };
+  } else if (typeof motionBlur === 'object') {
+    nextMb = {
+      samples: 5,
+      shutterAngle: 180,
+      transitionsOnly: true,
+      ...existing,
+      ...motionBlur,
+      enabled: motionBlur.enabled !== undefined ? Boolean(motionBlur.enabled) : true,
+    };
+  } else {
+    return plan;
+  }
+  return { ...plan, meta: { ...(plan.meta || {}), motionBlur: nextMb } };
+}
+
+/**
+ * Prepare deterministic `scene.videoPlate` runtimes before rendering:
+ * - Static images (.png/.jpg/.jpeg/.webp): registered directly via /assets/ URL.
+ * - Local videos (.mp4/.webm/.mov/.mkv): extracted upfront by ffmpeg at exact project fps
+ *   into `tempDir/video-plates/<sceneId>/f_%05d.jpg` (zero async `<video>.currentTime` seek).
+ */
+export async function prepareVideoPlates(plan, { tempDir = null, baseDir = null, ffmpegBin = null } = {}) {
+  const scenes = Array.isArray(plan?.scenes) ? plan.scenes : [];
+  const effectiveBaseDir = path.resolve(baseDir || plan?.baseDir || process.cwd());
+  const projectFps = Math.max(1, Number(plan?.meta?.fps) || 30);
+  const fallbackW = Number(plan?.meta?.width) || 1080;
+  const fallbackH = Number(plan?.meta?.height) || 1920;
+
+  const entries = [];
+  let platesDir = null;
+  let resolvedFfmpeg = ffmpegBin || null;
+  const usedFolderNames = new Set();
+
+  for (let i = 0; i < scenes.length; i += 1) {
+    const scene = scenes[i];
+    if (!scene || !scene.videoPlate) continue;
+    const spec = normalizeVideoPlateInput(scene.videoPlate);
+    if (!spec) continue;
+
+    const absFile = resolvePlateSourceFile(effectiveBaseDir, spec.src, spec.resolvedSrc);
+    if (!absFile) {
+      throw new Error(`Video plate asset not found or outside project directory: "${spec.src || spec.resolvedSrc}" (scene "${scene.id || i}")`);
+    }
+
+    const ext = path.extname(absFile).toLowerCase();
+    if (VIDEO_PLATE_IMAGE_EXTS.has(ext)) {
+      const relFromBase = path.relative(effectiveBaseDir, absFile).replace(/\\/g, '/');
+      const encodedRel = relFromBase.split('/').map(encodeURIComponent).join('/');
+      const url = `/assets/${encodedRel}`;
+      const dims = readImageDimensions(absFile, fallbackW, fallbackH);
+      const runtime = {
+        kind: 'image',
+        baseUrl: url,
+        url,
+        frameCount: 1,
+        fps: projectFps,
+        startIndex: 0,
+        width: dims.width,
+        height: dims.height,
+        ...spec.opts,
+      };
+      scene._videoPlateRuntime = runtime;
+      entries.push({ sceneId: scene.id || `scene-${i}`, kind: 'image', sourcePath: absFile, runtime });
+      continue;
+    }
+
+    if (VIDEO_PLATE_VIDEO_EXTS.has(ext)) {
+      if (!tempDir) {
+        throw new Error(`prepareVideoPlates requires tempDir when extracting video plate "${spec.src}" for scene "${scene.id || i}"`);
+      }
+      if (!resolvedFfmpeg) {
+        resolvedFfmpeg = (await checkAudioTools())?.ffmpeg || 'ffmpeg';
+      }
+      if (!platesDir) {
+        platesDir = path.join(tempDir, 'video-plates');
+        await fsPromises.mkdir(platesDir, { recursive: true });
+      }
+      const rawId = String(scene.id || `scene-${i}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || `scene-${i}`;
+      let folderName = rawId;
+      if (usedFolderNames.has(folderName)) folderName = `${rawId}_${i}`;
+      usedFolderNames.add(folderName);
+
+      const sceneDir = path.join(platesDir, folderName);
+      await fsPromises.mkdir(sceneDir, { recursive: true });
+
+      const startSec = spec.opts.startSec || 0;
+      const sceneDuration = Math.max(
+        0.05,
+        Number(scene.duration) || ((Number(scene.end) || 0) - (Number(scene.start) || 0)) || 3,
+      );
+      const ffmpegArgs = [
+        '-y', '-loglevel', 'error',
+        ...(startSec > 0 ? ['-ss', startSec.toFixed(4)] : []),
+        '-i', absFile,
+        '-t', sceneDuration.toFixed(4),
+        '-vf', `fps=${projectFps}`,
+        '-q:v', '3',
+        '-start_number', '0',
+        path.join(sceneDir, 'f_%05d.jpg'),
+      ];
+      await runCommandProcess(resolvedFfmpeg, ffmpegArgs);
+
+      const frameFiles = (await fsPromises.readdir(sceneDir))
+        .filter((f) => /^f_\d{5}\.jpg$/i.test(f))
+        .sort();
+      if (frameFiles.length === 0) {
+        throw new Error(`ffmpeg extracted 0 frames from videoPlate "${spec.src}" for scene "${scene.id || i}"`);
+      }
+      const dims = readImageDimensions(path.join(sceneDir, frameFiles[0]), fallbackW, fallbackH);
+      const baseUrl = `/__plates__/${encodeURIComponent(folderName)}/`;
+      const runtime = {
+        kind: 'sequence',
+        baseUrl,
+        frameCount: frameFiles.length,
+        fps: projectFps,
+        startIndex: 0,
+        width: dims.width,
+        height: dims.height,
+        ...spec.opts,
+      };
+      scene._videoPlateRuntime = runtime;
+      entries.push({ sceneId: scene.id || `scene-${i}`, kind: 'sequence', sourcePath: absFile, outDir: sceneDir, runtime });
+      continue;
+    }
+
+    throw new Error(`Unsupported videoPlate file extension "${ext}" for "${spec.src}" (scene "${scene.id || i}")`);
+  }
+
+  return { plan, platesDir, count: entries.length, entries };
+}
+
+function startStaticServer({ webDir, baseDir, platesDir = null, onChunk = null, onProgressPost = null }) {
   const sendText = (res, code, msg) => {
     res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end(msg);
@@ -54,7 +302,14 @@ function startStaticServer({ webDir, baseDir, onChunk = null, onProgressPost = n
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Method Not Allowed');
     let filePath = null;
-    if (pathname.startsWith('/assets/')) {
+    if (pathname.startsWith('/__plates__/')) {
+      if (!platesDir) return sendText(res, 404, 'Not Found');
+      let rel;
+      try { rel = decodeURIComponent(pathname.slice(12)).replace(/^\/+/, ''); } catch {
+        return sendText(res, 400, 'Bad Request');
+      }
+      filePath = resolveSafeFile(platesDir, rel);
+    } else if (pathname.startsWith('/assets/')) {
       filePath = resolveAssetPath(baseDir, pathname.slice(8));
     } else {
       let rel;
@@ -395,7 +650,8 @@ export async function verifyDeterminism(scriptPathOrOpts, maybeOpts = {}) {
   const {
     storyboardPath, rawStoryboard, plan: prebuiltPlan = null,
     beatEnergy: prebuiltBeatEnergy = null, bpm: prebuiltBpm = null,
-    baseDir, aspect, fps, theme, style, bgm, noBgm = false,
+    baseDir, aspect, fps, theme, style, bgm, noBgm = false, motionBlur = undefined,
+    platesDir: prebuiltPlatesDir = null,
     enableVo = false, engine = 'auto', browserGpu = 'auto',
     sampleCount = 8, seedA = 0xC0DE0001, seedB = 0xC0DE0002,
     onProgress, silent = false, throwOnMismatch = true,
@@ -418,8 +674,8 @@ export async function verifyDeterminism(scriptPathOrOpts, maybeOpts = {}) {
     if (!finalPlan) {
       const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
       const plan = rawStoryboard
-        ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm, noBgm })
-        : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm, noBgm });
+        ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm, noBgm, motionBlur })
+        : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm, noBgm, motionBlur });
       tempDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-det-'));
       const audioBundle = await prepareAudioBundle(plan, { outDir: tempDir, enableVo, reflowTimeline, exportSfxOnly: false });
       finalPlan = audioBundle?.plan || plan;
@@ -428,6 +684,18 @@ export async function verifyDeterminism(scriptPathOrOpts, maybeOpts = {}) {
     } else {
       beatEnergy = beatEnergy || [];
       bpm = bpm || finalPlan?.meta?.bpm || 128;
+    }
+
+    finalPlan = applyMotionBlurOverride(finalPlan, motionBlur);
+
+    let activePlatesDir = prebuiltPlatesDir || null;
+    const needsPlatePrep = (finalPlan?.scenes || []).some((s) => (
+      s?.videoPlate && (!s._videoPlateRuntime || (s._videoPlateRuntime.kind === 'sequence' && !activePlatesDir))
+    ));
+    if (needsPlatePrep) {
+      if (!tempDir) tempDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-det-'));
+      const plateBundle = await prepareVideoPlates(finalPlan, { tempDir, baseDir: finalPlan.baseDir });
+      activePlatesDir = plateBundle.platesDir || activePlatesDir;
     }
 
     const { width, height } = finalPlan.meta;
@@ -447,7 +715,7 @@ export async function verifyDeterminism(scriptPathOrOpts, maybeOpts = {}) {
 
     onProgress?.({ phase: 'det', message: `Verifying determinism across ${timestamps.length} timestamps (${useWcPage ? 'webcodecs' : 'cdp'})...` });
     const detBrowserGpu = browserGpu === 'hardware' ? 'hardware' : 'software';
-    staticServer = await startStaticServer({ webDir: WEB_DIR, baseDir: finalPlan.baseDir });
+    staticServer = await startStaticServer({ webDir: WEB_DIR, baseDir: finalPlan.baseDir, platesDir: activePlatesDir });
     browser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width, height, browserGpu: detBrowserGpu });
     page = await browser.createPage({ width, height, deviceScaleFactor: 1 });
 
@@ -781,6 +1049,7 @@ async function renderMp4({ createdPages, absOutPath, finalFps, totalFrames, tota
 
 export async function renderVideo({
   storyboardPath, rawStoryboard, baseDir, outPath, aspect, fps, theme, style, bgm, noBgm = false,
+  motionBlur = undefined,
   enableVo = true, concurrency = 'auto', format = 'jpeg', quality = 90,
   gifPath = null, gifFps = 10, gifWidth = null, gifMaxColors = 96, gifFull = false,
   srtPath = null, stills = [], sheet = null, motion = null, sfxOnlyOut = null,
@@ -790,8 +1059,8 @@ export async function renderVideo({
   if (!rawStoryboard && !storyboardPath) throw new Error('renderVideo requires either storyboardPath or rawStoryboard');
   const resolvedBase = baseDir || (storyboardPath ? path.dirname(path.resolve(storyboardPath)) : process.cwd());
   const plan = rawStoryboard
-    ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm, noBgm })
-    : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm, noBgm });
+    ? normalizeStoryboard(rawStoryboard, { baseDir: resolvedBase, aspect, fps, theme, style, bgm, noBgm, motionBlur })
+    : await loadStoryboardFile(storyboardPath, { baseDir, aspect, fps, theme, style, bgm, noBgm, motionBlur });
 
   const isSheetMode = sheet !== null && sheet !== undefined && sheet !== false;
   const isMotionMode = !isSheetMode && motion !== null && motion !== undefined && motion !== false;
@@ -809,12 +1078,16 @@ export async function renderVideo({
     const audioBundle = await prepareAudioBundle(plan, {
       outDir: tempDir, enableVo, reflowTimeline, exportSfxOnly: Boolean(sfxOnlyOut && !isAnyCaptureMode),
     });
-    const finalPlan = audioBundle?.plan || plan;
+    const finalPlan = applyMotionBlurOverride(audioBundle?.plan || plan, motionBlur);
     const wavPath = audioBundle?.wavPath || null;
     const sfxOnlyWavPath = audioBundle?.sfxOnlyWavPath || null;
     const beatEnergy = Array.isArray(audioBundle?.beatEnergy) ? audioBundle.beatEnergy : [];
     const bpm = audioBundle?.bpm || finalPlan?.meta?.bpm || 128;
     const voSummary = audioBundle?.voSummary ?? null;
+    const hasVideoPlates = (finalPlan?.scenes || []).some((s) => Boolean(s?.videoPlate));
+    if (hasVideoPlates) onProgress?.({ phase: 'plates', message: 'Preparing deterministic videoPlate frames...' });
+    const plateBundle = await prepareVideoPlates(finalPlan, { tempDir, baseDir: finalPlan.baseDir });
+    const platesDir = plateBundle.platesDir;
     if (gpuEncoder) {
       const ffmpegBin = checkAudioTools()?.ffmpeg;
       let available = new Set();
@@ -853,7 +1126,7 @@ export async function renderVideo({
     if (verifyDet) {
       const detOpts = typeof verifyDet === 'object' && verifyDet !== null ? verifyDet : {};
       detResult = await verifyDeterminism({
-        plan: finalPlan, beatEnergy, bpm, style, engine, browserGpu, onProgress,
+        plan: finalPlan, beatEnergy, bpm, style, engine, browserGpu, motionBlur, platesDir, onProgress,
         ...detOpts,
       });
     }
@@ -880,6 +1153,7 @@ export async function renderVideo({
         wcServer = await startStaticServer({
           webDir: WEB_DIR,
           baseDir: finalPlan.baseDir,
+          platesDir,
           onChunk: writeChunk,
           onProgressPost: ({ frame, totalFrames: tf }) => {
             if (Number.isFinite(frame) && Number.isFinite(tf) && tf > 0) {
@@ -966,7 +1240,7 @@ export async function renderVideo({
     const requestedWorkers = resolveConcurrency(concurrency);
     const workerCount = Math.min(requestedWorkers, isAnyCaptureMode ? captureTimestamps.length : totalFrames);
 
-    staticServer = await startStaticServer({ webDir: WEB_DIR, baseDir: finalPlan.baseDir });
+    staticServer = await startStaticServer({ webDir: WEB_DIR, baseDir: finalPlan.baseDir, platesDir });
     const browserCount = Math.min(workerCount, MAX_BROWSER_INSTANCES);
     onProgress?.({ phase: 'browser', message: `Launching ${browserCount} headless browser${browserCount > 1 ? 's' : ''} (${workerCount} capture page${workerCount > 1 ? 's' : ''})...` });
     const launched = await Promise.allSettled(Array.from({ length: browserCount }, () => CdpBrowser.launch({

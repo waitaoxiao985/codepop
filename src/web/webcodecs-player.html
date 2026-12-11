@@ -38,12 +38,22 @@
     const composedCtx = composedCanvas.getContext('2d');
     const prevSceneCanvas = document.createElement('canvas');
     const prevSceneCtx = prevSceneCanvas.getContext('2d');
+    const mbAccumCanvas = document.createElement('canvas');
+    const mbAccumCtx = mbAccumCanvas.getContext('2d', { alpha: false });
+    const mbSubCanvas = document.createElement('canvas');
+    const mbSubCtx = mbSubCanvas.getContext('2d', { alpha: false });
     const glCanvas = document.createElement('canvas');
     let glCtrl = null;
     let glChecked = false;
 
+    const CROSS_TRANSITIONS = new Set(['dissolve', 'zoom-through', 'vector-whip', 'zoom-match']);
+    const PLATE_CACHE_MAX = 120;
+    const plateImageCache = new Map();
+    const plateInflight = new Map();
+    let seekToken = 0;
+
     const state = {
-      plan: null, beatEnergy: [], bpm: 124, overrideStyle: null,
+      plan: null, beatEnergy: [], bpm: 124, overrideStyle: null, assetBaseUrl: '/assets/',
       width: 1080, height: 1920, fps: 30, totalDuration: 3,
       customModules: new Map(), beatGrid: null, prevCacheKey: '',
     };
@@ -81,14 +91,247 @@
       const tr = index === 0 && (!rawTr || rawTr === 'none') ? 'pop-zoom' : (rawTr || 'pop-zoom');
       const options = scene?.transitionOptions && typeof scene.transitionOptions === 'object' ? scene.transitionOptions : {};
       if (tr === 'none') return { tr, options, durationSec: 0, isCrossKind: false };
-      const isCrossKind = tr === 'dissolve' || tr === 'zoom-through';
+      const isCrossKind = CROSS_TRANSITIONS.has(tr);
       const explicitDur = Number(options.durationSec);
-      const defaultDur = isCrossKind ? 0.55 : 0.35;
+      const defaultDur = (tr === 'dissolve' || tr === 'zoom-through')
+        ? 0.55
+        : (tr === 'zoom-match' ? 0.48 : (tr === 'vector-whip' ? 0.32 : 0.35));
       const durationSec = Math.min(
         Math.max(0.05, duration),
         Number.isFinite(explicitDur) && explicitDur > 0 ? clamp(explicitDur, 0.05, 3.0) : defaultDur,
       );
       return { tr, options, durationSec, isCrossKind };
+    }
+
+    function normalizeMotionBlurObj(raw, fallback = null) {
+      const base = fallback || { enabled: false, samples: 5, shutterAngle: 180, transitionsOnly: true };
+      if (raw === undefined || raw === null) return base;
+      if (typeof raw === 'boolean') return { ...base, enabled: raw };
+      if (typeof raw === 'object') {
+        const enabled = raw.enabled !== undefined ? Boolean(raw.enabled) : (base.enabled || true);
+        const samples = clamp(Math.round(Number(raw.samples ?? base.samples) || 5), 2, 12);
+        const shutterAngle = clamp(Number(raw.shutterAngle ?? base.shutterAngle) || 180, 30, 360);
+        const transitionsOnly = raw.transitionsOnly !== undefined ? Boolean(raw.transitionsOnly) : base.transitionsOnly;
+        return { enabled, samples, shutterAngle, transitionsOnly };
+      }
+      return base;
+    }
+
+    function resolveMotionBlur(meta, scene) {
+      const metaMb = normalizeMotionBlurObj(meta?.motionBlur);
+      if (scene?.motionBlur === undefined || scene?.motionBlur === null) return metaMb;
+      return normalizeMotionBlurObj(scene.motionBlur, metaMb);
+    }
+
+    function getMotionBlurPlanForTime(timeSec) {
+      const t = clamp(Number(timeSec) || 0, 0, state.totalDuration);
+      const meta = (state.plan && state.plan.meta) || {};
+      const scenes = (state.plan && state.plan.scenes) || [];
+      const active = findActiveScene(t);
+      const { scene, index, lt, duration } = active;
+      const mb = resolveMotionBlur(meta, scene);
+      const trInfo = resolveTransitionInfo(scene, index, duration);
+      const nextRawTr = String(scenes[index + 1]?.transition || '').trim().toLowerCase();
+      const nextIsCross = CROSS_TRANSITIONS.has(nextRawTr);
+      const inEnterTransition = trInfo.tr !== 'none' && trInfo.durationSec > 0 && lt < trInfo.durationSec;
+      const inExitDip = trInfo.tr !== 'none' && !trInfo.isCrossKind && !nextIsCross && index < scenes.length - 1 && (duration - lt) < 0.1;
+      const inTransitionWindow = inEnterTransition || inExitDip;
+
+      if (!mb.enabled || (mb.transitionsOnly && !inTransitionWindow)) {
+        return { active: false, timestamps: [t], mb };
+      }
+      const N = clamp(Math.round(Number(mb.samples) || 5), 2, 12);
+      const shutter = clamp(Number(mb.shutterAngle) || 180, 30, 360);
+      const span = (1 / Math.max(1, Number(state.fps) || 30)) * (shutter / 360);
+      const timestamps = [];
+      for (let k = 0; k < N; k += 1) {
+        const offset = ((k / (N - 1)) - 0.5) * span;
+        timestamps.push(clamp(t + offset, 0, state.totalDuration));
+      }
+      return { active: true, samples: N, shutter, span, timestamps, mb };
+    }
+
+    function getVideoPlateRuntime(scene) {
+      if (!scene) return null;
+      if (scene._videoPlateRuntime && typeof scene._videoPlateRuntime === 'object') {
+        return scene._videoPlateRuntime;
+      }
+      const raw = scene.videoPlate;
+      if (!raw) return null;
+      const obj = typeof raw === 'string' ? { src: raw.trim() } : (typeof raw === 'object' ? raw : null);
+      if (!obj || typeof obj.src !== 'string' || !obj.src.trim()) return null;
+      const src = obj.src.trim();
+      if (!/\.(?:png|jpe?g|webp)(?:\?.*)?$/i.test(src)) return null;
+      const base = String(state.assetBaseUrl || '/assets/').replace(/\/+$/, '');
+      const url = /^(?:https?:|data:|blob:|\/)/i.test(src)
+        ? src
+        : `${base}/${src.replace(/^\.?\//, '').split('/').map(encodeURIComponent).join('/')}`;
+      return {
+        kind: 'image',
+        baseUrl: url,
+        url,
+        frameCount: 1,
+        fps: state.fps,
+        startIndex: 0,
+        fit: obj.fit || 'cover',
+        opacity: obj.opacity,
+        blurPx: obj.blurPx,
+        brightness: obj.brightness,
+        contrast: obj.contrast,
+        vignette: obj.vignette,
+      };
+    }
+
+    function getPlateFrameInfo(scene, lt) {
+      const rt = getVideoPlateRuntime(scene);
+      if (!rt) return null;
+      if (rt.kind === 'sequence') {
+        const plateFps = Number.isFinite(Number(rt.fps)) && Number(rt.fps) > 0 ? Number(rt.fps) : (state.fps || 30);
+        const frameCount = Math.max(1, Math.floor(Number(rt.frameCount) || 1));
+        const idx = clamp(Math.floor(Math.max(0, Number(lt) || 0) * plateFps), 0, frameCount - 1);
+        const startIndex = Number.isFinite(Number(rt.startIndex)) ? Math.floor(Number(rt.startIndex)) : 0;
+        const base = String(rt.baseUrl || '').replace(/\/+$/, '');
+        const url = `${base}/f_${String(idx + startIndex).padStart(5, '0')}.jpg`;
+        return { rt, url, frameIndex: idx };
+      }
+      const url = rt.url || rt.baseUrl || '';
+      return url ? { rt, url, frameIndex: 0 } : null;
+    }
+
+    function getCachedPlateImage(url) {
+      if (!url) return null;
+      const img = plateImageCache.get(url);
+      if (!img) return null;
+      plateImageCache.delete(url);
+      plateImageCache.set(url, img);
+      return img.complete && img.naturalWidth > 0 ? img : null;
+    }
+
+    function loadPlateImage(url) {
+      if (!url) return Promise.resolve(null);
+      const cached = getCachedPlateImage(url);
+      if (cached) return Promise.resolve(cached);
+      if (plateInflight.has(url)) return plateInflight.get(url);
+      const promise = new Promise((resolve) => {
+        const img = new Image();
+        img.decoding = 'sync';
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          plateInflight.delete(url);
+          if (ok && img.complete && img.naturalWidth > 0) {
+            plateImageCache.set(url, img);
+            while (plateImageCache.size > PLATE_CACHE_MAX) {
+              const oldest = plateImageCache.keys().next().value;
+              if (oldest === url) break;
+              plateImageCache.delete(oldest);
+            }
+            resolve(img);
+          } else {
+            resolve(null);
+          }
+        };
+        const timer = setTimeout(() => finish(false), 8000);
+        img.onload = () => {
+          if (typeof img.decode === 'function') {
+            img.decode().then(() => finish(true), () => finish(true));
+          } else {
+            finish(true);
+          }
+        };
+        img.onerror = () => finish(false);
+        img.src = url;
+      });
+      plateInflight.set(url, promise);
+      return promise;
+    }
+
+    function collectPlateUrlsForTimestamps(timestamps) {
+      const urls = new Set();
+      const scenes = (state.plan && state.plan.scenes) || [];
+      for (const ts of timestamps) {
+        const { scene, index, lt, duration } = findActiveScene(ts);
+        const curInfo = getPlateFrameInfo(scene, lt);
+        if (curInfo?.url) urls.add(curInfo.url);
+        const trInfo = resolveTransitionInfo(scene, index, duration);
+        if (index > 0 && trInfo.tr !== 'none' && trInfo.durationSec > 0 && lt < trInfo.durationSec) {
+          const prevScene = scenes[index - 1];
+          const { duration: prevDur } = getSceneTiming(prevScene);
+          const prevLt = Math.max(0, prevDur - 1e-3);
+          const prevInfo = getPlateFrameInfo(prevScene, prevLt);
+          if (prevInfo?.url) urls.add(prevInfo.url);
+        }
+      }
+      return urls;
+    }
+
+    function ensurePlatesReadyForTime(timeSec) {
+      const mbPlan = getMotionBlurPlanForTime(timeSec);
+      const urls = collectPlateUrlsForTimestamps(mbPlan.timestamps);
+      const missing = [];
+      for (const url of urls) {
+        if (!getCachedPlateImage(url)) missing.push(url);
+      }
+      if (missing.length === 0) return null;
+      return Promise.all(missing.map((u) => loadPlateImage(u)));
+    }
+
+    function drawVideoPlateFallback(g, img, w, h, opts = {}) {
+      const iw = img.naturalWidth || img.width || 0;
+      const ih = img.naturalHeight || img.height || 0;
+      if (!(iw > 0 && ih > 0)) return;
+      const fit = opts.fit === 'contain' ? 'contain' : 'cover';
+      const opacity = Number.isFinite(Number(opts.opacity)) ? clamp(Number(opts.opacity), 0, 1) : 1;
+      const blurPx = Number.isFinite(Number(opts.blurPx)) && Number(opts.blurPx) > 0 ? Number(opts.blurPx) : 0;
+      const brightness = Number.isFinite(Number(opts.brightness)) && Number(opts.brightness) > 0 ? Number(opts.brightness) : 1;
+      const contrast = Number.isFinite(Number(opts.contrast)) && Number(opts.contrast) > 0 ? Number(opts.contrast) : 1;
+      const vignette = Number.isFinite(Number(opts.vignette)) && Number(opts.vignette) > 0 ? clamp(Number(opts.vignette), 0, 1) : 0;
+      const scale = fit === 'contain' ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      const dx = (w - dw) * 0.5;
+      const dy = (h - dh) * 0.5;
+      g.save();
+      g.globalAlpha = opacity;
+      const filters = [];
+      if (blurPx > 0.01) filters.push(`blur(${blurPx.toFixed(2)}px)`);
+      if (Math.abs(brightness - 1) > 0.005) filters.push(`brightness(${brightness.toFixed(3)})`);
+      if (Math.abs(contrast - 1) > 0.005) filters.push(`contrast(${contrast.toFixed(3)})`);
+      if (filters.length) g.filter = filters.join(' ');
+      g.drawImage(img, dx, dy, dw, dh);
+      g.restore();
+      if (vignette > 0.005) {
+        g.save();
+        const vg = g.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.25, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(1, `rgba(0,0,0,${(vignette * 0.85).toFixed(3)})`);
+        g.fillStyle = vg;
+        g.fillRect(0, 0, w, h);
+        g.restore();
+      }
+    }
+
+    function drawSceneVideoPlate(g, scene, lt, W, H) {
+      const info = getPlateFrameInfo(scene, lt);
+      if (!info) return null;
+      const img = getCachedPlateImage(info.url);
+      if (!img) return info;
+      const plateOpts = {
+        fit: info.rt.fit,
+        opacity: info.rt.opacity,
+        blurPx: info.rt.blurPx,
+        brightness: info.rt.brightness,
+        contrast: info.rt.contrast,
+        vignette: info.rt.vignette,
+      };
+      if (typeof canvasScenesMod.drawVideoPlate === 'function') {
+        canvasScenesMod.drawVideoPlate(g, img, W, H, plateOpts);
+      } else {
+        drawVideoPlateFallback(g, img, W, H, plateOpts);
+      }
+      return info;
     }
 
     function resolveSceneCinema(meta, targetScene) {
@@ -124,6 +367,7 @@
           cinemaCfg, meta, hideBg: Boolean(customProps?.hideBg),
         });
       }
+      const plateInfo = drawSceneVideoPlate(targetCtx, scene, lt, W, H);
 
       sceneCtx.setTransform(1, 0, 0, 1, 0, 0);
       sceneCtx.clearRect(0, 0, W, H);
@@ -137,6 +381,7 @@
         safe, aspect: meta.aspect || (safe.isPortrait ? '9:16' : safe.isSquare ? '1:1' : '16:9'),
         isPortrait: safe.isPortrait, theme, styleConfig, assets: {},
         cinema: cinemaCfg, sim: PHYSICS_KIT,
+        videoPlate: plateInfo ? { ...plateInfo.rt, frameIndex: plateInfo.frameIndex, url: plateInfo.url } : null,
       });
 
       if (scene.type === 'montage') {
@@ -299,7 +544,7 @@
       }
     }
 
-    function renderFrameToMainCanvas(timeSec) {
+    function renderSingleFrameTo(outCtx, timeSec) {
       const t = clamp(Number(timeSec) || 0, 0, state.totalDuration);
       const W = state.width;
       const H = state.height;
@@ -324,7 +569,7 @@
       const trInfo = resolveTransitionInfo(scene, index, duration);
       const nextScene = scenes[index + 1] || null;
       const nextRawTr = String(nextScene?.transition || '').trim().toLowerCase();
-      const nextIsCross = nextRawTr === 'dissolve' || nextRawTr === 'zoom-through';
+      const nextIsCross = CROSS_TRANSITIONS.has(nextRawTr);
 
       const inCrossWindow = index > 0 && trInfo.tr !== 'none' && trInfo.durationSec > 0 && lt < trInfo.durationSec;
       const inSoloCross = index === 0 && trInfo.isCrossKind && trInfo.durationSec > 0 && lt < trInfo.durationSec;
@@ -333,10 +578,13 @@
         const prevIndex = index - 1;
         const prevScene = scenes[prevIndex];
         const prevCinemaCfg = resolveSceneCinema(meta, prevScene);
-        const cacheKey = `${prevIndex}:${W}x${H}:${state.overrideStyle || ''}:${prevCinemaCfg?.worldName || ''}`;
+        const { start: prevStart, duration: prevDur } = getSceneTiming(prevScene);
+        const prevLt = Math.max(0, prevDur - 1e-3);
+        const prevPlateInfo = getPlateFrameInfo(prevScene, prevLt);
+        const prevPlateUrl = prevPlateInfo?.url || '';
+        const prevPlateLoaded = prevPlateUrl ? (getCachedPlateImage(prevPlateUrl) ? '1' : '0') : '0';
+        const cacheKey = `${prevIndex}:${W}x${H}:${state.overrideStyle || ''}:${prevCinemaCfg?.worldName || ''}:${prevPlateUrl}:${prevPlateLoaded}`;
         if (state.prevCacheKey !== cacheKey) {
-          const { start: prevStart, duration: prevDur } = getSceneTiming(prevScene);
-          const prevLt = Math.max(0, prevDur - 1e-3);
           const prevTimeSec = clamp(prevStart + prevLt, 0, state.totalDuration);
           renderSceneToComposed(prevSceneCtx, {
             scene: prevScene, index: prevIndex, lt: prevLt, duration: prevDur,
@@ -352,48 +600,48 @@
           meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: true, applyGrain: true,
         });
 
-        mainCtx.setTransform(1, 0, 0, 1, 0, 0);
-        mainCtx.fillStyle = cinemaCfg ? (cinemaCfg.bg || cinemaCfg.world.bg) : (theme.bg || '#05060D');
-        mainCtx.fillRect(0, 0, W, H);
+        outCtx.setTransform(1, 0, 0, 1, 0, 0);
+        outCtx.fillStyle = cinemaCfg ? (cinemaCfg.bg || cinemaCfg.world.bg) : (theme.bg || '#05060D');
+        outCtx.fillRect(0, 0, W, H);
         runCrossTransition(
-          mainCtx, prevSceneCanvas, composedCanvas, W, H, trInfo.tr,
+          outCtx, prevSceneCanvas, composedCanvas, W, H, trInfo.tr,
           clamp(lt / trInfo.durationSec, 0, 1),
           { ...trInfo.options, theme, index, lt, duration, totalScenes: scenes.length },
           { scene, index, lt, duration, theme, width: W, height: H, totalScenes: scenes.length },
         );
       } else {
         // 1) Background
-        mainCtx.setTransform(1, 0, 0, 1, 0, 0);
-        drawSceneBackground(mainCtx, {
+        outCtx.setTransform(1, 0, 0, 1, 0, 0);
+        drawSceneBackground(outCtx, {
           timeSec: t, beat, theme, styleConfig, width: W, height: H, u,
           cinemaCfg, meta, hideBg: Boolean(customProps?.hideBg),
         });
 
-        // 2) Render active scene (+ optional glowCanvas & halation) into composedCanvas ONCE
+        // 2) Render active scene (+ optional videoPlate, glowCanvas & halation) into composedCanvas ONCE
         renderSceneToComposed(composedCtx, {
           scene, index, lt, duration, progress, timeSec: t, beat,
           meta, theme, styleConfig, safe, cinemaCfg, beatGrid, includeBg: false, applyGrain: false,
         });
 
-        // 3) Single transition composite pass onto mainCanvas (never double-composited)
+        // 3) Single transition composite pass onto outCtx (never double-composited)
         if (inSoloCross) {
           runCrossTransition(
-            mainCtx, null, composedCanvas, W, H, trInfo.tr,
+            outCtx, null, composedCanvas, W, H, trInfo.tr,
             clamp(lt / trInfo.durationSec, 0, 1),
             { ...trInfo.options, theme, index, lt, duration, totalScenes: scenes.length },
             { scene, index, lt, duration, theme, width: W, height: H, totalScenes: scenes.length },
           );
         } else if (lt >= trInfo.durationSec && (trInfo.tr === 'none' || trInfo.isCrossKind || nextIsCross)) {
-          mainCtx.drawImage(composedCanvas, 0, 0);
+          outCtx.drawImage(composedCanvas, 0, 0);
         } else {
-          compositeSceneWithTransition(mainCtx, composedCanvas, {
+          compositeSceneWithTransition(outCtx, composedCanvas, {
             scene, index, lt, duration, theme, width: W, height: H, totalScenes: scenes.length,
           });
         }
       }
 
       // 4) Captions, cinema subtitles, waveform & HUD
-      drawCanvasCaptionsAndHud(mainCtx, {
+      drawCanvasCaptionsAndHud(outCtx, {
         plan: state.plan, scene, index, timeSec: t, lt, duration, beat, beatEnergy: beat,
         beatGrid, seriesTag: resolvedSeriesTag, hudStyle: resolvedHudStyle, cinemaCfg,
         theme, styleConfig, safe, width: W, height: H, totalDuration: state.totalDuration,
@@ -402,13 +650,39 @@
       // 5) Cinema deterministic film grain + radial vignette post-pass before VideoFrame capture
       // (During cross-scene transitions, each world already baked its own grain/vignette pre-blend.)
       if (!inCrossWindow && cinemaCfg && (cinemaCfg.grain > 0 || cinemaCfg.vignette > 0)) {
-        applyFilmGrainAndVignette(mainCtx, W, H, t, {
+        applyFilmGrainAndVignette(outCtx, W, H, t, {
           grain: cinemaCfg.grain,
           vignette: cinemaCfg.vignette,
           warm: cinemaCfg.warm,
           isLight: cinemaCfg.isLight,
         });
       }
+    }
+
+    function renderFrameToMainCanvas(timeSec) {
+      const mbPlan = getMotionBlurPlanForTime(timeSec);
+      if (!mbPlan.active) {
+        renderSingleFrameTo(mainCtx, mbPlan.timestamps[0]);
+        return;
+      }
+      const W = state.width;
+      const H = state.height;
+      mbAccumCtx.setTransform(1, 0, 0, 1, 0, 0);
+      mbAccumCtx.globalCompositeOperation = 'source-over';
+      mbAccumCtx.globalAlpha = 1;
+      mbAccumCtx.clearRect(0, 0, W, H);
+      for (let k = 0; k < mbPlan.timestamps.length; k += 1) {
+        renderSingleFrameTo(mbSubCtx, mbPlan.timestamps[k]);
+        mbAccumCtx.save();
+        mbAccumCtx.globalCompositeOperation = 'source-over';
+        mbAccumCtx.globalAlpha = 1 / (k + 1);
+        mbAccumCtx.drawImage(mbSubCanvas, 0, 0);
+        mbAccumCtx.restore();
+      }
+      mainCtx.setTransform(1, 0, 0, 1, 0, 0);
+      mainCtx.globalCompositeOperation = 'source-over';
+      mainCtx.globalAlpha = 1;
+      mainCtx.drawImage(mbAccumCanvas, 0, 0);
     }
 
     async function pickSupportedEncoderConfig({ width, height, fps, bitrate, preferredCodec }) {
@@ -443,12 +717,15 @@
       state.beatEnergy = Array.isArray(payload.beatEnergy) ? payload.beatEnergy : [];
       state.bpm = Number(payload.bpm) || Number(state.plan?.meta?.bpm) || 124;
       state.overrideStyle = payload.overrideStyle || null;
+      state.assetBaseUrl = payload.assetBaseUrl || '/assets/';
       state.width = Number(state.plan?.meta?.width) || 1080;
       state.height = Number(state.plan?.meta?.height) || 1920;
       state.fps = Number(state.plan?.meta?.fps) || 30;
       state.totalDuration = Math.max(0.1, Number(state.plan?.totalDuration) || 3);
       state.beatGrid = createSafeBeatGrid(state.bpm, state.plan?.meta?.beatOffset);
       state.prevCacheKey = '';
+      plateImageCache.clear();
+      plateInflight.clear();
 
       mainCanvas.width = state.width;
       mainCanvas.height = state.height;
@@ -460,14 +737,36 @@
       composedCanvas.height = state.height;
       prevSceneCanvas.width = state.width;
       prevSceneCanvas.height = state.height;
+      mbAccumCanvas.width = state.width;
+      mbAccumCanvas.height = state.height;
+      mbSubCanvas.width = state.width;
+      mbSubCanvas.height = state.height;
 
-      state.customModules = await preloadCustomModules(state.plan, payload.assetBaseUrl || '/assets/', payload.cacheBust || Date.now());
+      const staticPlateUrls = new Set();
+      for (const sc of (state.plan?.scenes || [])) {
+        const rt = getVideoPlateRuntime(sc);
+        if (rt?.kind === 'image' && (rt.url || rt.baseUrl)) staticPlateUrls.add(rt.url || rt.baseUrl);
+      }
+      const [customModules] = await Promise.all([
+        preloadCustomModules(state.plan, state.assetBaseUrl, payload.cacheBust || Date.now()),
+        Promise.all([...staticPlateUrls].map((u) => loadPlateImage(u))),
+      ]);
+      state.customModules = customModules;
       return { ok: true, width: state.width, height: state.height, fps: state.fps, hasWebCodecs: typeof VideoEncoder === 'function' };
     };
 
     window.__CODEPOP_SEEK__ = function seekWebCodecs(t) {
-      renderFrameToMainCanvas(t);
-      return { ok: true };
+      const token = ++seekToken;
+      const wait = ensurePlatesReadyForTime(t);
+      if (!wait) {
+        renderFrameToMainCanvas(t);
+        return { ok: true };
+      }
+      return wait.then(() => {
+        if (token !== seekToken) return { ok: true, stale: true };
+        renderFrameToMainCanvas(t);
+        return { ok: true };
+      });
     };
 
     window.__CODEPOP_WC_RENDER__ = async function renderWebCodecs({
@@ -533,6 +832,11 @@
           if (encoderError) throw encoderError;
         }
         const t = Math.min(f / fps, maxTime);
+        const plateWait = ensurePlatesReadyForTime(t);
+        if (plateWait) await plateWait;
+        if (f + 1 < totalFrames) {
+          ensurePlatesReadyForTime(Math.min((f + 1) / fps, maxTime));
+        }
         renderFrameToMainCanvas(t);
         const frame = new VideoFrame(mainCanvas, {
           timestamp: Math.round((f * 1_000_000) / fps),

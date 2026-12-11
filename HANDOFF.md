@@ -1,5 +1,5 @@
-1. 进度：完成电影级物理演出库、跨世界切换、监视器 HUD/字幕盒与全局默认纯音效改造并推送至 `origin/main`；`npm test` 70/70、`validate:examples` 8/8、零 npm 依赖。
-2. 改动：新增 `src/web/physics-kit.mjs`（7 组物理原语 `ctx.sim`）；`scene.world` 跨世界切换、`cinema-monitor` HUD、`cinema-glass` 字幕盒；全局默认 `bgm: "none"` 纯音效 + `shatter`/`rewind`/`clatter`/`spark` 拟音 + 112.5 BPM 静音视觉节拍时钟 + `--no-bgm`；更新 `vibe-paper-fold.json`、`skills/codepop/` 与全量单测。
-3. 下一步：开拍真实抖音选题，或整理提交/发版。
+1. 进度：完成 5 项电影技法升级、Skill 同步与全量 QA 并已推送至 `origin/main`；`npm test` 75/75、`validate:examples` 8/8、零依赖。
+2. 改动：8 套电影世界（增 chalk/blueprint/botanical）+ 12fps `stepFps`/`drawChalkStroke`；17 转场（增 `vector-whip`/`zoom-match`）+ `seam-gate.mjs`/`STATIC_OVER_3S`；离线 3D `drawGlobeArc`/`drawScaleWarp`；双播放器 `motionBlur` + `videoPlate` 预抽帧；同步 4 份 Skill 与 5 组单测。
+3. 下一步：生成爆款视频导演 Prompt 供 MiniMax 调用本项目实拍，或规划发版。
 4. 卡点：无。
 5. Bug：无。

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isInsideDir } from './utils.mjs';
 import {
   VALID_PACES, BGM_DEFAULT_BPM, PACE_PROFILES,
   roundTime, resolveEffectiveBpm, getPaceProfile, snapDurationToBeat, computeMontageTotalBeats, createBeatGrid,
@@ -23,7 +24,26 @@ export const VALID_SCENE_TYPES = Object.freeze([
 export const VALID_TRANSITIONS = Object.freeze([
   'pop-zoom', 'glitch', 'flash-drop', 'wipe-slide', 'none', 'iris-circle', 'curtain-split', 'blur-morph', 'flash', 'flash-burst',
   'whip-pan', 'zoom-blur', 'mask-wipe', 'dissolve', 'zoom-through',
+  'vector-whip', 'zoom-match',
 ]);
+export const VALID_TRANSITION_AXES = Object.freeze(['x', 'y', 'z']);
+export const VALID_TRANSITION_DIRECTIONS = Object.freeze(['left', 'right', 'up', 'down', 'in', 'out']);
+export const VALID_VIDEO_PLATE_FITS = Object.freeze(['cover', 'contain']);
+export const DEFAULT_MOTION_BLUR = Object.freeze({
+  enabled: false,
+  samples: 5,
+  shutterAngle: 180,
+  transitionsOnly: true,
+});
+export const DEFAULT_VIDEO_PLATE = Object.freeze({
+  startSec: 0,
+  opacity: 0.6,
+  blurPx: 0,
+  brightness: 0.85,
+  contrast: 1,
+  fit: 'cover',
+  vignette: 0.35,
+});
 export const VALID_THEMES = Object.freeze(['candy-pop', 'cyber-neon', 'chalk-3b1b', 'studio-light', 'sunset-arcade']);
 export const VALID_STYLES = Object.freeze(['kinetic-neon', 'swiss-editorial', 'neo-brutal', 'retro-crt', 'keynote-aurora']);
 export const VALID_BG_PATTERNS = Object.freeze(['grid', 'dots', 'aurora', 'scanlines', 'blueprint', 'clean']);
@@ -38,6 +58,7 @@ export const VALID_BGMS = Object.freeze(['pop-128', 'cyber-120', 'lofi-88', 'arc
 export const VALID_BGM_STYLES = VALID_BGMS;
 export const VALID_CINEMA_WORLDS = Object.freeze([
   'vibe-nocturne', 'vibe-gilded', 'vibe-fable', 'vibe-editorial', 'vibe-ink',
+  'vibe-chalk', 'vibe-blueprint', 'vibe-botanical',
 ]);
 export const VALID_SUBTITLE_TONES = Object.freeze(['gold', 'red', 'normal']);
 export const VALID_SFX_TYPES = Object.freeze([
@@ -66,6 +87,9 @@ export const CINEMA_WORLD_DEFAULTS = Object.freeze({
   'vibe-fable': Object.freeze({ captionStyle: 'cinema-serif', halation: 0.25, grain: 0.035, vignette: 0.38, warm: 0.25 }),
   'vibe-editorial': Object.freeze({ captionStyle: 'cinema-serif', halation: 0.12, grain: 0.025, vignette: 0.18, warm: 0.12 }),
   'vibe-ink': Object.freeze({ captionStyle: 'cinema-serif', halation: 0.15, grain: 0.03, vignette: 0.22, warm: 0.18 }),
+  'vibe-chalk': Object.freeze({ captionStyle: 'cinema-serif', halation: 0.10, grain: 0.055, vignette: 0.42, warm: 0.10 }),
+  'vibe-blueprint': Object.freeze({ captionStyle: 'cinema-glass', halation: 0.26, grain: 0.03, vignette: 0.36, warm: 0.05 }),
+  'vibe-botanical': Object.freeze({ captionStyle: 'cinema-glass', halation: 0.08, grain: 0.032, vignette: 0.24, warm: 0.28 }),
 });
 
 const DEFAULT_META = Object.freeze({
@@ -238,14 +262,89 @@ function validateTransitionOptionsField(errors, label, opts) {
   if (opts.durationSec !== undefined && (!isFiniteNum(opts.durationSec) || opts.durationSec <= 0)) {
     errors.push(`${label}.transitionOptions.durationSec must be a positive finite number`);
   }
-  if (opts.direction !== undefined && (typeof opts.direction !== 'string' || opts.direction.trim() === '')) {
-    errors.push(`${label}.transitionOptions.direction must be a non-empty string`);
+  if (opts.axis !== undefined) {
+    checkEnum(errors, `${label}.transitionOptions.axis`, opts.axis, VALID_TRANSITION_AXES);
+  }
+  if (opts.direction !== undefined) {
+    checkEnum(errors, `${label}.transitionOptions.direction`, opts.direction, VALID_TRANSITION_DIRECTIONS);
   }
   if (opts.blurPx !== undefined && (!isFiniteNum(opts.blurPx) || opts.blurPx < 0)) {
     errors.push(`${label}.transitionOptions.blurPx must be a non-negative finite number`);
   }
   if (opts.scale !== undefined && (!isFiniteNum(opts.scale) || opts.scale <= 0)) {
     errors.push(`${label}.transitionOptions.scale must be a positive finite number`);
+  }
+  if (opts.cutMidMotion !== undefined && typeof opts.cutMidMotion !== 'boolean') {
+    errors.push(`${label}.transitionOptions.cutMidMotion must be a boolean`);
+  }
+  if (opts.velocity !== undefined && (!isFiniteNum(opts.velocity) || opts.velocity <= 0)) {
+    errors.push(`${label}.transitionOptions.velocity must be a positive finite number`);
+  }
+}
+
+function validateMotionBlurField(errors, label, mb) {
+  if (typeof mb === 'boolean') return;
+  if (!isPlainObject(mb)) {
+    errors.push(`${label} must be a boolean or an object`);
+    return;
+  }
+  if (mb.enabled !== undefined && typeof mb.enabled !== 'boolean') {
+    errors.push(`${label}.enabled must be a boolean`);
+  }
+  if (mb.samples !== undefined && (!isFiniteNum(mb.samples) || !Number.isInteger(mb.samples) || mb.samples < 2 || mb.samples > 12)) {
+    errors.push(`${label}.samples must be an integer between 2 and 12 (got ${mb.samples})`);
+  }
+  if (mb.shutterAngle !== undefined && (!isFiniteNum(mb.shutterAngle) || mb.shutterAngle < 30 || mb.shutterAngle > 360)) {
+    errors.push(`${label}.shutterAngle must be a finite number between 30 and 360 (got ${mb.shutterAngle})`);
+  }
+  if (mb.transitionsOnly !== undefined && typeof mb.transitionsOnly !== 'boolean') {
+    errors.push(`${label}.transitionsOnly must be a boolean`);
+  }
+}
+
+const VIDEO_PLATE_EXT_RE = /\.(?:png|jpe?g|webp|mp4|webm|mov|mkv)$/i;
+
+function validateVideoPlateSrc(errors, fieldLabel, src) {
+  if (typeof src !== 'string' || src.trim() === '' || src.includes('\0')) {
+    errors.push(`${fieldLabel} must be a non-empty relative image/video path (.png, .jpg, .jpeg, .webp, .mp4, .webm, .mov, .mkv)`);
+    return;
+  }
+  const clean = src.trim().replace(/\\/g, '/');
+  if (/^(?:[a-z]+:|\/)/i.test(clean) || clean.split('/').includes('..') || !VIDEO_PLATE_EXT_RE.test(clean)) {
+    errors.push(`${fieldLabel} "${src}" must be a safe relative image/video path (.png, .jpg, .jpeg, .webp, .mp4, .webm, .mov, .mkv)`);
+  }
+}
+
+function validateVideoPlateField(errors, label, plate) {
+  if (typeof plate === 'string') {
+    validateVideoPlateSrc(errors, `${label}.videoPlate`, plate);
+    return;
+  }
+  if (!isPlainObject(plate)) {
+    errors.push(`${label}.videoPlate must be a relative media path string or an object`);
+    return;
+  }
+  validateVideoPlateSrc(errors, `${label}.videoPlate.src`, plate.src);
+  if (plate.startSec !== undefined && (!isFiniteNum(plate.startSec) || plate.startSec < 0)) {
+    errors.push(`${label}.videoPlate.startSec must be a non-negative finite number`);
+  }
+  if (plate.opacity !== undefined && (!isFiniteNum(plate.opacity) || plate.opacity < 0 || plate.opacity > 1)) {
+    errors.push(`${label}.videoPlate.opacity must be a finite number between 0 and 1`);
+  }
+  if (plate.blurPx !== undefined && (!isFiniteNum(plate.blurPx) || plate.blurPx < 0)) {
+    errors.push(`${label}.videoPlate.blurPx must be a non-negative finite number`);
+  }
+  if (plate.brightness !== undefined && (!isFiniteNum(plate.brightness) || plate.brightness < 0)) {
+    errors.push(`${label}.videoPlate.brightness must be a non-negative finite number`);
+  }
+  if (plate.contrast !== undefined && (!isFiniteNum(plate.contrast) || plate.contrast < 0)) {
+    errors.push(`${label}.videoPlate.contrast must be a non-negative finite number`);
+  }
+  if (plate.fit !== undefined) {
+    checkEnum(errors, `${label}.videoPlate.fit`, plate.fit, VALID_VIDEO_PLATE_FITS);
+  }
+  if (plate.vignette !== undefined && (!isFiniteNum(plate.vignette) || plate.vignette < 0 || plate.vignette > 1)) {
+    errors.push(`${label}.videoPlate.vignette must be a finite number between 0 and 1`);
   }
 }
 
@@ -365,6 +464,7 @@ export function validateStoryboard(raw) {
       errors.push(`meta.bgmGain must be a finite number between 0 and 2 (got ${meta.bgmGain})`);
     }
     if (meta.cinema !== undefined) validateCinemaField(errors, meta.cinema);
+    if (meta.motionBlur !== undefined) validateMotionBlurField(errors, 'meta.motionBlur', meta.motionBlur);
     validateDescriptors(errors, meta, 'meta', { enums: META_ENUMS, strings: META_STRINGS, bools: META_BOOLS });
   }
   if (!Array.isArray(raw.scenes) || raw.scenes.length === 0) {
@@ -389,6 +489,8 @@ export function validateStoryboard(raw) {
     }
     validateDescriptors(errors, scene, label, { enums: SCENE_ENUMS, strings: ['voiceover'] });
     if (scene.transitionOptions !== undefined) validateTransitionOptionsField(errors, label, scene.transitionOptions);
+    if (scene.motionBlur !== undefined) validateMotionBlurField(errors, `${label}.motionBlur`, scene.motionBlur);
+    if (scene.videoPlate !== undefined) validateVideoPlateField(errors, label, scene.videoPlate);
     if (scene.sfx !== undefined) validateSfxField(errors, label, scene.sfx);
     if (scene.hush !== undefined) validateHushField(errors, label, scene.hush);
     if (scene.caption !== undefined && typeof scene.caption !== 'string' && scene.caption !== false) {
@@ -478,19 +580,66 @@ function normalizeTransitionOptions(rawOpts) {
   if (!isPlainObject(rawOpts)) return undefined;
   const out = {};
   if (isFiniteNum(rawOpts.durationSec)) out.durationSec = roundTime(rawOpts.durationSec);
+  if (typeof rawOpts.axis === 'string' && rawOpts.axis.trim() !== '') out.axis = rawOpts.axis.trim();
   if (typeof rawOpts.direction === 'string' && rawOpts.direction.trim() !== '') out.direction = rawOpts.direction.trim();
   if (isFiniteNum(rawOpts.blurPx)) out.blurPx = roundTime(rawOpts.blurPx);
   if (isFiniteNum(rawOpts.scale)) out.scale = roundTime(rawOpts.scale);
+  if (typeof rawOpts.cutMidMotion === 'boolean') out.cutMidMotion = rawOpts.cutMidMotion;
+  if (isFiniteNum(rawOpts.velocity)) out.velocity = roundTime(rawOpts.velocity);
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps, theme, bgm, style, noBgm = false } = {}) {
+function normalizeMotionBlur(rawMb, baseDefaults = DEFAULT_MOTION_BLUR) {
+  if (rawMb === undefined) return { ...baseDefaults };
+  if (typeof rawMb === 'boolean') {
+    return { ...baseDefaults, enabled: rawMb };
+  }
+  if (!isPlainObject(rawMb)) return { ...baseDefaults };
+  return {
+    enabled: rawMb.enabled !== undefined ? Boolean(rawMb.enabled) : true,
+    samples: isFiniteNum(rawMb.samples) ? Math.round(rawMb.samples) : baseDefaults.samples,
+    shutterAngle: isFiniteNum(rawMb.shutterAngle) ? roundTime(rawMb.shutterAngle) : baseDefaults.shutterAngle,
+    transitionsOnly: rawMb.transitionsOnly !== undefined ? Boolean(rawMb.transitionsOnly) : baseDefaults.transitionsOnly,
+  };
+}
+
+function normalizeVideoPlate(rawPlate, baseDir) {
+  if (rawPlate === undefined) return undefined;
+  const obj = typeof rawPlate === 'string' ? { src: rawPlate } : rawPlate;
+  if (!isPlainObject(obj) || typeof obj.src !== 'string') return undefined;
+  const cleanSrc = obj.src.trim().replace(/\\/g, '/');
+  const resolvedBase = path.resolve(baseDir || process.cwd());
+  const resolvedSrc = path.resolve(resolvedBase, cleanSrc);
+  if (!isInsideDir(resolvedBase, resolvedSrc)) {
+    throw new Error(`Invalid videoPlate.src "${obj.src}": resolved path escapes base directory`);
+  }
+  return {
+    src: cleanSrc,
+    resolvedSrc,
+    startSec: isFiniteNum(obj.startSec) ? roundTime(obj.startSec) : DEFAULT_VIDEO_PLATE.startSec,
+    opacity: isFiniteNum(obj.opacity) ? roundTime(obj.opacity) : DEFAULT_VIDEO_PLATE.opacity,
+    blurPx: isFiniteNum(obj.blurPx) ? roundTime(obj.blurPx) : DEFAULT_VIDEO_PLATE.blurPx,
+    brightness: isFiniteNum(obj.brightness) ? roundTime(obj.brightness) : DEFAULT_VIDEO_PLATE.brightness,
+    contrast: isFiniteNum(obj.contrast) ? roundTime(obj.contrast) : DEFAULT_VIDEO_PLATE.contrast,
+    fit: typeof obj.fit === 'string' && VALID_VIDEO_PLATE_FITS.includes(obj.fit) ? obj.fit : DEFAULT_VIDEO_PLATE.fit,
+    vignette: isFiniteNum(obj.vignette) ? roundTime(obj.vignette) : DEFAULT_VIDEO_PLATE.vignette,
+  };
+}
+
+export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps, theme, bgm, style, noBgm = false, motionBlur } = {}) {
   if (!isPlainObject(raw)) throw new Error('Invalid storyboard: root must be a plain object');
   const metaOverrides = Object.fromEntries(
     Object.entries({ aspect, fps, theme, bgm, style })
       .filter(([, v]) => v !== undefined && v !== null && v !== '')
       .map(([k, v]) => [k, k === 'fps' ? Number(v) : v]),
   );
+  if (motionBlur !== undefined) {
+    if (motionBlur === true && isPlainObject(raw.meta?.motionBlur)) {
+      metaOverrides.motionBlur = { ...raw.meta.motionBlur, enabled: true };
+    } else {
+      metaOverrides.motionBlur = motionBlur;
+    }
+  }
   const hasOverrides = Object.keys(metaOverrides).length > 0 || noBgm === true;
   const mergedMeta = raw.meta === undefined
     ? { ...metaOverrides }
@@ -562,6 +711,7 @@ export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps,
   } else if (m.cinema === false) {
     meta.cinema = false;
   }
+  meta.motionBlur = normalizeMotionBlur(m.motionBlur, DEFAULT_MOTION_BLUR);
 
   const beatDur = 60 / resolvedBpm;
   const paceProfile = getPaceProfile(meta.pace);
@@ -605,6 +755,11 @@ export function normalizeStoryboard(raw, { baseDir = process.cwd(), aspect, fps,
     };
     const transitionOptions = normalizeTransitionOptions(scene.transitionOptions);
     if (transitionOptions) normalizedScene.transitionOptions = transitionOptions;
+    if (scene.motionBlur !== undefined) {
+      normalizedScene.motionBlur = normalizeMotionBlur(scene.motionBlur, meta.motionBlur);
+    }
+    const videoPlate = normalizeVideoPlate(scene.videoPlate, baseDir);
+    if (videoPlate) normalizedScene.videoPlate = videoPlate;
     if (typeof scene.world === 'string' && scene.world.trim() !== '') normalizedScene.world = scene.world.trim();
     const normalizedHush = normalizeHushList(scene.hush, beatGrid, index);
     if (normalizedHush) normalizedScene.hush = normalizedHush;

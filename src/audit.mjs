@@ -4,6 +4,9 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { checkAudioTools } from './audio/voiceover.mjs';
 import * as schemaMod from './schema.mjs';
+import { checkSeamGate } from './seam-gate.mjs';
+
+export { checkSeamGate };
 
 const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000;
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
@@ -451,6 +454,102 @@ export function analyzeHookQuality(rgbBuf, width, height, fps = 2, {
   };
 }
 
+/**
+ * Detect continuous static holds exceeding `maxStaticSec` (default 3.0s) by combining
+ * ffmpeg `freezedetect` segments with 2fps RGB24 inter-frame MAD stability runs.
+ */
+export function analyzeStaticHold(rgbBuf, width, height, fps = 2, {
+  maxStaticSec = 3.0,
+  madThreshold = 0.85,
+  frozenSegments = [],
+  totalDuration = 0,
+} = {}) {
+  const candidates = [];
+  let maxStaticHoldSec = 0;
+
+  if (Array.isArray(frozenSegments)) {
+    for (const seg of frozenSegments) {
+      const start = Number(seg?.start);
+      const end = Number(seg?.end);
+      const duration = Number.isFinite(Number(seg?.duration)) ? Number(seg.duration) : Math.max(0, end - start);
+      if (Number.isFinite(start) && Number.isFinite(end) && duration > 0) {
+        if (duration > maxStaticHoldSec) maxStaticHoldSec = duration;
+        if (duration > maxStaticSec + 1e-6) {
+          candidates.push({
+            start: round3(start),
+            end: round3(end),
+            duration: round3(duration),
+            source: 'freezedetect',
+          });
+        }
+      }
+    }
+  }
+
+  const w = Math.max(0, Math.round(Number(width) || 0));
+  const h = Math.max(0, Math.round(Number(height) || 0));
+  const effFps = Math.max(0.1, Number(fps) || 2);
+  const frameBytes = w * h * 3;
+
+  if (rgbBuf && frameBytes > 0 && rgbBuf.length >= frameBytes * 2) {
+    const frameCount = Math.floor(rgbBuf.length / frameBytes);
+    let runStartFrame = null;
+
+    const flushRun = (endFrame) => {
+      if (runStartFrame === null || endFrame <= runStartFrame) {
+        runStartFrame = null;
+        return;
+      }
+      const start = round3(runStartFrame / effFps);
+      const rawEnd = (endFrame + 1) / effFps;
+      const end = totalDuration > 0 ? round3(Math.min(totalDuration, rawEnd)) : round3(rawEnd);
+      const duration = round3(Math.max(0, end - start));
+      if (duration > maxStaticHoldSec) maxStaticHoldSec = duration;
+      if (duration > maxStaticSec + 1e-6) {
+        candidates.push({ start, end, duration, source: 'rgb-mad' });
+      }
+      runStartFrame = null;
+    };
+
+    for (let f = 1; f < frameCount; f += 1) {
+      const currBase = f * frameBytes;
+      const prevBase = currBase - frameBytes;
+      let absDiffSum = 0;
+      for (let off = 0; off < frameBytes; off += 1) {
+        absDiffSum += Math.abs(rgbBuf[currBase + off] - rgbBuf[prevBase + off]);
+      }
+      const mad = absDiffSum / frameBytes;
+      if (mad < madThreshold) {
+        if (runStartFrame === null) runStartFrame = f - 1;
+      } else {
+        flushRun(f - 1);
+      }
+    }
+    flushRun(frameCount - 1);
+  }
+
+  candidates.sort((a, b) => a.start - b.start || a.end - b.end);
+  const staticSegments = [];
+  for (const seg of candidates) {
+    const prev = staticSegments[staticSegments.length - 1];
+    if (prev && seg.start <= prev.end + 0.5) {
+      prev.end = round3(Math.max(prev.end, seg.end));
+      prev.duration = round3(Math.max(0, prev.end - prev.start));
+      if (prev.source !== seg.source && !prev.source.includes(seg.source)) {
+        prev.source = `${prev.source}+${seg.source}`;
+      }
+      if (prev.duration > maxStaticHoldSec) maxStaticHoldSec = prev.duration;
+    } else {
+      staticSegments.push({ ...seg });
+    }
+  }
+
+  return {
+    staticSegments,
+    maxStaticHoldSec: round3(maxStaticHoldSec),
+  };
+}
+
 function stripMarkupForLint(text) {
   return String(text || '').replace(/\{!?([^}]*)\}/g, '$1').trim();
 }
@@ -610,13 +709,19 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
         const absScript = path.resolve(script);
         if (!fs.existsSync(absScript)) throw new Error(`Script file not found: ${absScript}`);
         const plan = await schemaMod.loadStoryboardFile(absScript);
-        return { script: absScript, ...runSubtitleLint(plan) };
+        return {
+          scriptLint: { script: absScript, ...runSubtitleLint(plan) },
+          seamGate: checkSeamGate(plan),
+        };
       }
-      return { script: null, ...runSubtitleLint(script) };
+      return {
+        scriptLint: { script: null, ...runSubtitleLint(script) },
+        seamGate: checkSeamGate(script),
+      };
     })()
     : Promise.resolve(null);
 
-  const [detectRes, grayRes, rgbRes, scriptLint] = await Promise.all([
+  const [detectRes, grayRes, rgbRes, scriptAnalysis] = await Promise.all([
     // Pass 1: blackdetect + freezedetect
     runProcess(bin, [
       '-hide_banner', '-i', absPath,
@@ -668,11 +773,20 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
 
   const singleFramePops = detectSingleFramePops(lumaSeries, effSampleFps);
 
+  const scriptLint = scriptAnalysis?.scriptLint || null;
+  const seamGate = scriptAnalysis?.seamGate || null;
+
   // Anti-Slop Pass 3 analysis
   const floodRes = analyzeFloodFrames(rgbRes.stdout, rgbWidth, rgbHeight, effRgbFps);
   const hookRes = analyzeHookQuality(rgbRes.stdout, rgbWidth, rgbHeight, effRgbFps);
+  const staticHoldRes = analyzeStaticHold(rgbRes.stdout, rgbWidth, rgbHeight, effRgbFps, {
+    maxStaticSec: 3.0,
+    frozenSegments,
+    totalDuration: metadata.duration,
+  });
   const { floodFrames } = floodRes;
   const { hookIssues, hookStats } = hookRes;
+  const staticOver3sSegments = staticHoldRes.staticSegments;
 
   // Assemble actionable issues & QA score (0..100)
   const issues = [];
@@ -699,6 +813,18 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
       severity: totalFrozen >= 4 ? 'error' : 'warn',
       message: `Detected ${frozenSegments.length} frozen/static segment(s) totaling ${totalFrozen}s: ${spans}`,
       segments: frozenSegments,
+    });
+  }
+
+  if (staticOver3sSegments.length > 0) {
+    const maxStatic = round3(Math.max(...staticOver3sSegments.map((s) => s.duration)));
+    penalty += Math.min(25, staticOver3sSegments.length * 10 + Math.round(Math.max(0, maxStatic - 3) * 3));
+    const spans = staticOver3sSegments.map((s) => `${s.start}s-${s.end}s (${s.duration}s)`).join(', ');
+    issues.push({
+      code: 'STATIC_OVER_3S',
+      severity: maxStatic >= 4.5 ? 'error' : 'warn',
+      message: `Detected ${staticOver3sSegments.length} static hold segment(s) >3s (max ${maxStatic}s): ${spans}`,
+      segments: staticOver3sSegments,
     });
   }
 
@@ -752,6 +878,21 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     });
   }
 
+  if (seamGate && seamGate.issues.length > 0) {
+    const seamPenalty = Math.min(16, seamGate.issues.reduce((acc, it) => acc + (it.severity === 'error' ? 8 : 3), 0));
+    penalty += seamPenalty;
+    const preview = seamGate.issues.slice(0, 3).map((it) => `${it.code}: ${it.message}`).join('; ');
+    const more = seamGate.issues.length > 3 ? ` (+${seamGate.issues.length - 3} more)` : '';
+    issues.push({
+      code: 'SEAM_GATE',
+      severity: !seamGate.passed ? 'error' : 'warn',
+      message: `Seam Gate score ${seamGate.score}/100 (${seamGate.issues.length} issue(s)): ${preview}${more}`,
+      seamIssues: seamGate.issues,
+      score: seamGate.score,
+      ledger: seamGate.ledger,
+    });
+  }
+
   const score = Math.max(0, Math.min(100, 100 - penalty));
 
   return {
@@ -771,14 +912,17 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
       rgbSize: `${rgbWidth}x${rgbHeight}`,
       maxAccentRatio: floodRes.maxSatRatio,
       avgAccentRatio: floodRes.avgSatRatio,
+      maxStaticHoldSec: staticHoldRes.maxStaticHoldSec,
       hook: hookStats,
     },
     darkSegments,
     frozenSegments,
+    staticOver3sSegments,
     singleFramePops,
     floodFrames,
     hookIssues,
     scriptLint,
+    seamGate,
     issues,
   };
 }

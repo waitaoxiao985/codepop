@@ -121,3 +121,37 @@ export function createRng(seed) {
     return seededRandom(base + step * 1664525 + 1013904223);
   };
 }
+
+/**
+ * Quantize continuous time `t` to a stepped framerate (e.g. 12fps "on twos/fives")
+ * so hand-drawn/chalk/stop-motion subjects step crisply while camera & lighting stay smooth.
+ */
+export function stepFps(t, fps = 12) {
+  const rate = Number.isFinite(Number(fps)) && Number(fps) > 0 ? Number(fps) : 12;
+  const safeT = Math.max(0, Number.isFinite(Number(t)) ? Number(t) : 0);
+  return Math.floor(safeT * rate) / rate;
+}
+
+/**
+ * Deterministic stepped micro-jitter `{ dx, dy, rot }` locked to `stepFps(t, fps)` frames,
+ * bounded strictly within `[-|amp|, |amp|]` for classic 12fps hand-drawn line boil.
+ */
+export function stepJitter(t, fps = 12, seed = 1, amp = 1) {
+  const rate = Number.isFinite(Number(fps)) && Number(fps) > 0 ? Number(fps) : 12;
+  const quantized = stepFps(t, rate);
+  const frameIdx = Math.round(quantized * rate);
+  const mag = Math.abs(Number.isFinite(Number(amp)) ? Number(amp) : 1);
+  if (mag === 0) return { dx: 0, dy: 0, rot: 0 };
+
+  const base = typeof seed === 'string'
+    ? Math.floor(seededRandom(seed) * 1e7)
+    : (Number.isFinite(Number(seed)) ? Number(seed) : 1);
+  const rx = seededRandom(base * 1009 + frameIdx * 137 + 17) * 2 - 1;
+  const ry = seededRandom(base * 1009 + frameIdx * 137 + 53) * 2 - 1;
+  const rr = seededRandom(base * 1009 + frameIdx * 137 + 97) * 2 - 1;
+  return {
+    dx: rx * mag,
+    dy: ry * mag,
+    rot: rr * mag,
+  };
+}

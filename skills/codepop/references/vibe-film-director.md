@@ -4,7 +4,7 @@
 >
 > **配套必读：**
 > - 讲解设计与六种画法 → [`visualization-craft.md`](./visualization-craft.md)
-> - 5 套电影世界、双画幅规格与 `ctx.look` API → [`cinema-worlds.md`](./cinema-worlds.md)
+> - 8 套电影世界、双画幅规格与 `ctx.look` / `ctx.sim` API → [`cinema-worlds.md`](./cinema-worlds.md)
 
 ---
 
@@ -14,7 +14,7 @@
 
 ### 1.1 原生双画幅自适应
 - **`16:9`（`1920×1080`, 30fps）— 横屏精选 / B站 / YouTube / X**：宽银幕电影纵深、复杂坐标系与左右并排对比首选；注意它在抖音竖屏流里以约 1/3 屏高横条播放，**首帧主体必须够大够亮**。
-- **`9:16`（`1080×2060`, 30fps）— 抖音/快手/小红书竖屏主战场**：纵向递进或中心辐射构图；引擎自动避让顶部 `12%`、底部 `22%`（电影字幕落在 `y ≈ 72%–79%`）、右侧 `14%`（互动按钮区），单行字幕严控 `≤ 14` 字。
+- **`9:16`（`1080×2060`, 30fps）— 抖音/快手/小红书竖屏主战场**：纵向递进或中心辐射构图；**严格视觉居中 `cx = W * 0.50`（`540px`）**，靠左右对称 `12%–13%` 安全留白避让右侧 `14%` 互动按钮（绝不把主体整体偏左导致视觉歪斜）；自动避让顶部 `12%` 与底部 `22%`（电影字幕落在 `y ≈ 72%–79%`），单行字幕严控 `≤ 14` 字。
 
 ### 1.2 双声画流派
 | 维度 | ① 无旁白强卡点 MV 流 *(Voiceless MV)* | ② 磁性旁白解说流 *(Narrated Explainer)* |
@@ -107,18 +107,27 @@
 
 初版能讲清故事，但决定“普通代码动画”与“Opus 5.5 电影级爆款”分水岭的，是以下三道专项打磨：
 
-### 4.1 Look Pass — “物理小剧场 + 房间化打光 + 跨世界反差”（反黑底静态摆件）
-浮在纯黑背景上的静态图标与细线叫**图表**；在精密监视器视框内实时演物理因果、并随论证节奏切换深浅世界的，才叫**顶级知识电影**。
-- **物理小剧场优于静态摆件（`ctx.sim`）**：优先调用 `ctx.sim`（`physics-kit.mjs`）7 组确定性原语——`createShatterGlass`/`drawShatterGlass`（碎裂与倒带失败）、`createParticleBox`/`drawParticleBox`（分子弹性碰撞扩散 + `W` 微观态计数）、`drawSwirlDiffusion`（咖啡牛奶阿基米德涡流）、`createBlockTower`/`drawBlockTower`（积木塔倒塌）、`drawHelixStream`（3D DNA 负熵流）、`drawFormulaHero`/`drawOdometerCounter`/`drawGaussianScan`（超大公式爆发/滚轮计数/高斯扫描）、`drawCosmosTimeline`（宇宙时间轴与三卡片），让定律当场“自己演出来”。
+### 4.1 Look Pass — “物理与大尺度剧场 + 90/10 混合底板 + 8 世界跨世界反差”（反黑底静态摆件）
+浮在纯黑背景上的静态图标与细线叫**图表**；在精密监视器视框内实时演物理因果、叠入克制写实底板、并随论证节奏切换深浅/材质世界的，才叫**顶级知识电影**。
+- **物理与大尺度小剧场（`ctx.sim` 9 组原语）**：优先调用 `ctx.sim`（`physics-kit.mjs`）——`createShatterGlass`/`drawShatterGlass`、`createParticleBox`/`drawParticleBox`、`drawSwirlDiffusion`、`createBlockTower`/`drawBlockTower`、`drawHelixStream`、`drawFormulaHero`/`drawOdometerCounter`/`drawGaussianScan`、`drawCosmosTimeline`，以及大尺度王炸原语 **`drawGlobeArc`**（纯离线 3D 球面地球大圆航线飞越 + 真实公里与光速/光纤耗时遥测，如“0.07 秒跨越太平洋”）与 **`drawScaleWarp`**（从 `10^-9 m` 纳米到 `10^7 m` 地球轨道的高速对数跃迁），让定律与尺度当场“自己演出来”。
+- **90% 纯代码 + 1–3 个 `scene.videoPlate` 写实底板混合分层**：避免 100% 纯矢量 CG 带来的“电子味”，在钩子、现实锚点或终章升华 1–3 幕叠加低不透明度（`0.22–0.38`）确定性 `scene.videoPlate`（实拍航拍/微距/文献底片，经 `ffmpeg` 预抽 JPEG 序列，100% 通过 `--det`），前景依然由 90% 高锐度代码图形与字幕主导。
 - **高对比语义三色铁律**：全片仅用**冰蓝 `#64E3F6`（秩序/低熵/基准）· 琥珀金 `#F8C967`（规律/公式/焦点）· 珊瑚红 `#FC593F`/`#E84B75`（混乱/高熵/废热/警示）**承载信息对比；严控暗底高亮强调色占比 **0.1%–3.4%**（超过 6% 触发 `FLOOD`）。
-- **跨世界反差切换（`scene.world`）**：长片（`≥ 40s`）若主世界是暗夜 `vibe-nocturne`，强烈建议在日常举例/寓言幕用 **`scene.world: "vibe-fable"`**（或 `"vibe-editorial"`）切出暖米白手绘反差，一键打破暗黑疲劳；同时推荐启用 **`hudStyle: "cinema-monitor"`**（四角取景框、`seriesTag / chapterLabel`、12 柱实时频谱、`WORLD`、`BEAT xx/yy`）+ **`captionStyle: "cinema-glass"`**（暗底深蓝毛玻璃+金进度线，浅底自动暖白框+朱砂线）+ `meta.cinema.seriesTag`，让跨世界转场仍保持统一节目质感。
-- **离线房间 Plate + 物理材质 + 分层泛光**：用 `ctx.look.createRoomPlate` / `drawRoomPlate` 建视差景深；用 `drawBrassRing` / `drawHotCurve` / `drawCutaway` / `drawLoupe` / `drawSilhouetteFigure` / `drawPaperTexture` 取代纯色块；在 `draw` 层叠 `drawLightShafts` 与 `drawBokeh`，一切实体放 `drawUnder` 防 Halation 冲白。
+- **8 世界跨世界反差切换（`scene.world`）& “按二拍”12fps 手绘感**：长片（`≥ 40s`）若主世界是暗夜 `vibe-nocturne` / `vibe-blueprint`，强烈建议在日常举例/博物/直觉推导幕切入 **`scene.world: "vibe-fable"`** / **`"vibe-botanical"`**（浅底反差）或 **`"vibe-chalk"`**（墨绿黑板 + `ctx.kit.stepFps(t, 12)` / `ctx.kit.stepJitter` / `ctx.look.drawChalkStroke` 打造 12fps 手绘沸腾主体 + 30fps 丝滑运镜的“纵横宇宙”混合帧率）；搭配 **`hudStyle: "cinema-monitor"`** + **`captionStyle: "cinema-glass"`** + `meta.cinema.seriesTag` 保持统一节目壳子。
+- **离线房间 Plate + 物理材质 + 分层泛光**：用 `ctx.look.createRoomPlate` / `drawRoomPlate` 建视差景深；用 `drawBrassRing` / `drawHotCurve` / `drawCutaway` / `drawLoupe` / `drawSilhouetteFigure` / `drawPaperTexture` / `drawChalkStroke` 取代纯色块；在 `draw` 层叠 `drawLightShafts` 与 `drawBokeh`，一切实体放 `drawUnder` 防 Halation 冲白。
 
-### 4.2 Motion Pass — 让机制当场活起来（零硬开关、因果转场）
-- **同一帧内演完因果**：把“静态结果切换”改为实时连续演化（新圆环从笔尖长出、轨迹保留旧态的**记忆曲线**、热笔尖过后 1.2s **平滑冷却**、拨弦振幅指数衰减、入场新成员单次闪光）。
+### 4.2 Motion Pass — Vector Law、运动中段切镜、子帧运动模糊与严禁 Idle Wobble
+- **「One Native Move」代码原生大招铁律**：每部作品至少设计 **1 个只有代码引擎能做到、传统剪辑模板绝无可能复刻的连续变形大招**（例：分子碰撞箱微观态 `W` 实时塌缩成 `drawFormulaHero` 公式；12fps `vibe-chalk` 黑板草图平滑变形为 30fps `vibe-blueprint` 精密剖面；`drawGlobeArc` 跨太平洋光束落地瞬间切 `drawScaleWarp` 穿入芯片晶体管）。
+- **Vector Law 矢量连续律 + Cut Mid-Motion 运动中段切镜**：
+  - 确立全片主气流方向（The Film's Current，如默认 `'left'` 或 `'in'`），快速切镜用 **`transition: "vector-whip"`**（`transitionOptions: { axis: "x", direction: "left", cutMidMotion: true }`，在速度峰值 `p = 0.5` 切镜且入镜严格沿同一方向减速落位）与 **`transition: "zoom-match"`**（Z 轴同号缩放动量继承，`direction: "in"` 或 `"out"`）；
+  - 严禁相邻切点反向打架（`left` 紧接 `right` 触发 `SEAM_AXIS_FLIP`；`in` 紧接 `out` 触发 `SEAM_Z_REVERSAL`）或连续 3 次生硬切镜（`SEAM_MONOTONY`），交由 **Seam Gate**（`codepop validate` `[seam]` / `audit --script` `Seam:`）把关。
+- **确定性子帧平均运动模糊（`motionBlur` / `--motion-blur`）**：在 `meta.motionBlur: { enabled: true, samples: 5, shutterAngle: 180, transitionsOnly: true }`（或局部 `scene.motionBlur`、CLI `--motion-blur`）开启 180° 电影快门子帧累加，让高速 `vector-whip` / `zoom-match` / `drawScaleWarp` 丝滑如真实摄影机，且静止帧零开销、100% 通过 `--det`。
+- **严禁 Idle Wobble（拒绝无意义原地抖动）→ 5 条持续表演路径**：画面静止绝不超过 3 秒（防 `STATIC_OVER_3S`），但也**严禁给静态物体套无意义 `Math.sin` 上下漂浮/原地抖动充数**！所有帧间生命力必须来自以下 **5 条持续表演路径**：
+  1. **分段揭示（Staged Reveal）**：按论点顺序逐笔生长、逐项点亮或分阶段冷却（`drawHotCurve` / `drawChalkStroke`）；
+  2. **意图运镜（Intentional Camera）**：有叙事指向的对数推拉与视差推进（`createLogCamera` / `drawRoomPlate`）；
+  3. **序列 UI 生命（Sequential UI Life）**：真实遥测计数、滚轮读数、监视器频谱与拍点推进（`drawOdometerCounter` / `drawCinemaMonitorHud`）；
+  4. **物理编排（Physical Choreography）**：真物理轨迹持续演化（`ctx.sim` 碰撞/涡流/碎裂/螺旋/地球航线）；
+  5. **光标引导（Cursor Guidance）**：明确引导观众视线的放大镜、光头扫描或虚拟光标（`drawLoupe` / `drawGaussianScan` / `cursor` + `cameraKeyframes`）。
 - **零单帧硬开关（根治 `SINGLE_FRAME_POPS`）**：严禁 `if (lt < 5.0)`、`if (p < 1)` 直接开关光晕/笔尖/标签！一切显隐与阈值切换必须包在 `0.3–1.2s` 平滑包络内。
-- **画面永不僵死（静止 ≤ 3s）**：主动作落定供阅读后，由世界专属环境生命力（光束微尘、星点相位闪烁、烛火微摇、水波反光）维持每帧微妙鲜活，且全部为纯 `lt`/`timeSec` 函数。
-- **电影运镜与真跨镜转场**：跨数量级推拉一律用 `ctx.look.createLogCamera`（杜绝线性缩放先漂后冲）；场景间按需选用真跨镜叠化 **`transition: "dissolve"`**（`transitionOptions: { durationSec: 0.6 }`）与穿屏变焦 **`transition: "zoom-through"`**，整片设计 3–5 处有因果联系的 Match Cut / 穿屏锚点。
 
 ### 4.3 Sound Pass — 拍点网格、调内乐器、轮换拟音与 2–3s 静音槽
 - **声音必有画面原因**：每记拟音对应具体画面动作，且峰值落在画面动作当帧或后 1 帧（光先于声）。
@@ -145,14 +154,14 @@
 
 | 维度 | ❌ 红线禁止（AI 味 / PPT 味 / 塑料感） | ✅ 电影级必达标准（Opus 5.5 质感） |
 | :--- | :--- | :--- |
-| **构图与空间** | 满屏默认居中大字 + 3 个圆角卡片并排 + 纯黑底飘孤立线条 + 全程死黑单一色调无反差 | **物理小剧场（`ctx.sim`）+ 房间化打光空间**（`createRoomPlate` 视差）+ 长片 **`scene.world: "vibe-fable"`** 暖米白反差幕 + **`cinema-monitor`** 精密监视器壳子，有效留白 ≥30% |
-| **讲解与形象** | 通用星点折线、发光圆环贴标签、静态图标摆件、纯柱状图充数 | **先找具象日常形象**、用 `ctx.sim` 演真物理过程（碎裂/分子碰撞/涡流/积木/DNA 负熵流）、每镜过**遮字幕三问**、动词当场发生 |
-| **色彩与材质** | 默认赛博蓝紫霓虹渐变、高饱和荧光色满屏（`FLOOD` >6%）、实心色块吃辉光发白、满屏廉价 Drop Shadow | 锁死 **5 套电影世界** + **高对比语义三色（冰蓝/琥珀金/珊瑚红）**；暗底强调色仅占 **0.1–3.4%**；实体放 `drawUnder`、发光放 `draw`；`cinema-glass` 深浅自适应字幕盒 |
+| **构图与空间** | 满屏默认居中大字 + 3 个圆角卡片并排 + 纯黑底飘孤立线条 + 全程死黑单一色调无反差 + 9:16 主体偏左歪斜 | **物理/大尺度剧场（`ctx.sim` 9 组原语）+ 90% 代码 / 1–3 个 `videoPlate` 混层 + 房间打光（`createRoomPlate`）+ `scene.world` 跨世界反差 + 9:16 严守 `cx = W * 0.50` 居中** |
+| **讲解与形象** | 通用星点折线、发光圆环贴标签、静态图标摆件、无「One Native Move」的模板 PPT 拼接 | **先找具象日常形象**、每镜过**遮字幕三问**、动词当场发生、**全片至少 1 个「One Native Move」代码原生大招**（如 `drawGlobeArc`→`drawScaleWarp` / 12fps 粉笔变蓝图） |
+| **色彩与材质** | 默认赛博蓝紫霓虹渐变、高饱和荧光色满屏（`FLOOD` >6%）、实心色块吃辉光发白、满屏廉价 Drop Shadow | 锁死 **8 套电影世界**（含 `vibe-chalk` / `vibe-blueprint` / `vibe-botanical`）+ **高对比语义三色**；暗底强调色仅占 **0.1–3.4%**；实体放 `drawUnder`、发光放 `draw`；`cinema-glass` 深浅自适应字幕盒 |
 | **前 3 秒钩子** | 慢黑淡入 >0.3s、“大家好今天聊…”、“两千多年前”、前 3s 只有背景星尘微动、首句与首帧脱节 | Frame 0 **单一巨大 Money Shot**、**`0.5s` 首句可读**、**`0–3s` 可见因果变化**、音画同义、**`8.6s` 核心概念大字** |
-| **运动与镜头** | 线性匀速运动、硬切 / 默认 slide 翻页、`if (lt < X)` 单帧硬开关、大幅推拉用线性缩放漂移、画面静止 >3 秒 | 物理惯性缓动 + **`createLogCamera` 对数缩放** + 真跨镜 **`dissolve` / `zoom-through`** + 零单帧跳变 + 画面静止 ≤3 秒 |
+| **运动与镜头** | 线性匀速、无意义原地 Idle Wobble、`if (lt < X)` 单帧硬开关、静止 >3s（`STATIC_OVER_3S`）、Z 轴反冲/主气流打架硬切 | **5 条持续表演路径** + **`createLogCamera`** + **12fps 按二拍 `stepFps`/`stepJitter`** + **Vector Law `vector-whip`/`zoom-match`** + **`motionBlur` 子帧运动模糊** + 通过 **Seam Gate** |
 | **字幕与节奏** | 无休止每句强塞新图（0% 不画）、文字墙超过安全区、长破折号泛滥（>3 次）、阅读超速（>5.5 字/秒）、无字幕呼吸 <15% | **五分之一不画原则** + **26–42% 无字幕呼吸感**；单行不折行（`16:9 ≤20` / `9:16 ≤14`）；旁白流屏幕关键词 ≤8 字；双画幅严守安全区 |
-| **声音设计** | 干瘪新闻联播腔、一成不变重复机械 tick、无拟音、BGM 压过人声、全程满铺无停顿 | 拍点网格 `atBeat`/`atBar` + **`rotate: true`** 防重 + 调内乐器 `bell`/`pluck`/`soft-piano` + **`scene.hush` 2–3s 静音槽** + 旁白 **`-10dB` 呼吸 Ducking** + `--sfx-only` 双成片 |
-| **事实与质检** | 编造数字/无出处“史上最早”、带水印署名、只看代码不看图就交片、首版直出 | 完整事实表与一手文献上屏、`示意`明确标注、零水印；**至少两轮看图返工** + `--det` + `--sheet`/`--motion` + `audit --script` 全过 |
+| **声音设计** | 默认加廉价自制合成 BGM、干瘪新闻联播腔、一成不变重复机械 tick、BGM 压过人声、全程满铺无停顿 | **全局默认 `bgm: "none"` 纯音效 + 112.5 BPM 静音节拍时钟** + 拍点网格 `atBeat`/`atBar` + **`rotate: true`** + 调内乐器 + **`scene.hush` 2–3s 静音槽** + 旁白 `-10dB` 闪避 + `--sfx-only` |
+| **事实与质检** | 编造数字/无出处“史上最早”、带水印署名、只看代码不看图就交片、忽略 Seam Gate 告警 | 完整事实表与一手文献上屏、`示意`明确标注、零水印；**至少两轮看图返工** + `validate` `[lint]`/`[seam]` + `--det` + `--sheet`/`--motion` + `audit --script` 全过 |
 
 ---
 
@@ -160,7 +169,7 @@
 
 ### 7.1 标准质检流水线
 ```bash
-# 1. Schema 校验 + 字幕静态 Linter（行长/语速≤5.5字/s/间隔≥0.2s/破折号≤3）
+# 1. Schema 校验 + 字幕静态 Linter ([lint]) + Seam Gate 矢量接缝门禁 ([seam])
 codepop validate film.json --strict
 
 # 2. 接触表与转场 12 帧运动条带
@@ -168,12 +177,12 @@ codepop render film.json --sheet 16 --out output/sheet.png
 codepop render film.json --motion 0,8.6 --out output/motion-hook.png
 codepop render film.json --motion 16.5,18.0 --out output/motion-seam1.png
 
-# 3. 乱序确定性验真（--det）+ 完整混音 & 抖音纯拟音双成片
-codepop render film.json --aspect 16:9 --fps 30 --engine auto --det \
+# 3. 乱序确定性验真（--det）+ 可选子帧运动模糊（--motion-blur）+ 完整/纯拟音双成片
+codepop render film.json --aspect 16:9 --fps 30 --engine auto --motion-blur --det \
   --out output/film-full.mp4 \
   --sfx-only output/film-sfx.mp4
 
-# 4. 综合视频 + 分镜联合审计（暗帧/静帧/单帧跳变/FLOOD强调色>6%/前3s HOOK/字幕Linter）
+# 4. 综合视频 + 分镜联合审计（暗帧/静帧/STATIC_OVER_3S/单帧跳变/FLOOD>6%/前3s HOOK/Seam:/[lint]）
 codepop audit output/film-full.mp4 --script film.json
 ```
 
@@ -183,10 +192,11 @@ codepop audit output/film-full.mp4 --script film.json
 | **`HOOK`** | 前 `0.5s` 过暗/空帧，或 `0–3s` 画面结构极稀/几乎无运动 | 放大 Frame 0 主体至 ≥1/3 屏；砍掉慢淡入；把首句因果动作提前到 `0.2–2.8s` |
 | **`FLOOD`** | 暗底高饱和强调色占帧 > **6%**（浅纸底 >10%） | 实心大面积移至 `drawUnder` 或降低饱和度，只保留 0.1–3.4% 焦点发光 |
 | **`SINGLE_FRAME_POPS`** | 1–2 帧亮度突变（静帧看不出、播放极刺眼） | 全局排查 `if (lt < X)` / `if (p < 1)`，全部改为 `0.3–1.2s` 平滑渐变包络 |
+| **`STATIC_OVER_3S` / `FROZEN_SEGMENTS`** | 连续 >3 秒画面实质静止（踩死 `vibe-knowledge` 红线） | 按 **5 条持续表演路径**（分段揭示/意图运镜/序列 UI 生命/物理编排/光标引导）注入真实推进，绝不用 Idle Wobble 敷衍 |
+| **`[seam]` / `Seam:` 告警** | `SEAM_Z_REVERSAL` / `SEAM_AXIS_FLIP` / `SEAM_MONOTONY` / `SEAM_STATIC_HOLD` / `SEAM_CINEMA_ABRUPT` / `SEAM_DENSE_HEADLINE` | 统一相邻 `vector-whip` 方向（保持主气流）与 `zoom-match` Z 轴同号；电影模式改用 `dissolve`/`zoom-through`/`vector-whip`/`zoom-match`；大字压至 ≤8 字 |
 | **`DARK_SEGMENTS`** | 异常黑屏或空场过长 | 检查场景时长与背景 Plate/光池绘制时机 |
-| **`FROZEN_SEGMENTS`** | 连续帧像素零变化（静止过久） | 补入纯 `lt` 驱动的微环境生命力（微尘/光束/轻视差） |
 | **`[lint]` 字幕告警** | 单行超字、语速 >5.5 字/秒、间隔 <0.2s、破折号 >3 | 拆分为两句各配一处变化、拉宽字幕时长或减字、精简破折号 |
-| **`[det]` 失败** | 乱序渲染同一时间点像素 SHA-256 不一致 | 排查隐藏状态累加（`x += v`）、`Math.random()`、`Date.now()` 或未重置的全局缓存 |
+| **`[det]` 失败** | 乱序渲染同一时间点像素 SHA-256 不一致 | 排查隐藏状态累加（`x += v`）、`Math.random()`、`Date.now()`、未重置全局缓存，或确认视频底板走 `scene.videoPlate`（而非手写 `<video>`） |
 
 ### 7.3 交片前 10 分制五维自评（先给自己打分并列 2–3 条改进点）
 - **惊艳（Stunning）**：7=母题好但部分像暗底图表；8=多数为实景空间；9=每幕都是打好光有材质的物理房间，第 0 帧即可当封面。

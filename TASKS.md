@@ -5,6 +5,7 @@
 - [ ] 新增多流派示例分镜并同步文档
 
 ## done
+- [x] 5 项顶级电影技法全栈融合升级 + 导演 Skill 升级 + 全量 QA：8 套电影世界（新增 `vibe-chalk`/`vibe-blueprint`/`vibe-botanical`）与 12fps “按二拍”原语（`stepFps`/`stepJitter`/`drawChalkStroke`）；Vector Law 运动中段切镜（`vector-whip`/`zoom-match`，共 17 种转场）+ `src/seam-gate.mjs` 接缝门禁（`validate` `[seam]` / `audit --script` `Seam:`）+ `STATIC_OVER_3S`；`physics-kit.mjs` 离线 3D `drawGlobeArc` 与 `drawScaleWarp`；双播放器确定性子帧平均 `motionBlur`（`--motion-blur`）与 `prepareVideoPlates` `ffmpeg` 预抽帧 `videoPlate`；同步 `skills/codepop/` 4 份手册，全量单测 `75/75`、`validate:examples` `8/8`、零 npm 依赖
 - [x] 全局默认纯音效（无自制合成音乐）：`schema`/`from-repo`/`init`/`SKILL`/`vibe-paper-fold.json` 全线默认 `bgm: "none"`；修复 `bgm: "none"` 自动转场/交互拟音；新增 4 种物理拟音（`shatter`/`rewind`/`clatter`/`spark`，共 23 种）；新增 `112.5 BPM` 静音视觉节拍时钟与 CLI `--no-bgm` 一键剥离音乐开关
 - [x] 电影级物理演出与跨世界引擎升级（4 大积木 + Skill + 全量 QA）：新增 `src/web/physics-kit.mjs` 7 组确定性原语并注入 `ctx.sim`、`scene.world` 单场景跨世界切换（`vibe-fable` 暖米白浅底）、`cinema-monitor` 监视器 HUD、`cinema-glass` 深浅自适应字幕盒、`vibe-112` 112.5 BPM BGM；同步 `skills/codepop/` 3 份导演手册，全量单测 `69/69`、`validate:examples` `8/8`、零 npm 依赖
 - [x] 发布 `v1.6.0`（`b3e865e` + tag `v1.6.0`，已推送至 `origin/main`；发版脚本内 `npm test` 65/65 通过）

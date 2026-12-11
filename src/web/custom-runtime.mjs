@@ -1,10 +1,7 @@
 // Pure browser/Node ESM runtime for CodePop `type: "custom"` scenes
 // Supports DOM (HTML/SVG), Canvas 2D (`draw`), and WebGL GLSL (`fragmentShader`) in any combination.
 
-import {
-  clamp, lerp, remap, easeOutCubic, easeInOutCubic,
-  spring, popScale, floatWave, wiggle, seededRandom,
-} from './spring.mjs';
+import * as springMod from './spring.mjs';
 import {
   escapeHtml, resolveAsset, alphaColor, renderIcon, renderSparkleStar,
   renderStyleTag, renderCardFrame, renderMotionText, renderHandCircle, renderHandUnderline,
@@ -13,9 +10,39 @@ import * as rhythmMod from './rhythm.mjs';
 import * as cinemaLookMod from './cinema-look.mjs';
 import { PHYSICS_KIT } from './physics-kit.mjs';
 
+const {
+  clamp, lerp, remap, easeOutCubic, easeInOutCubic,
+  spring, popScale, floatWave, wiggle, seededRandom,
+} = springMod;
+
+const stepFps = typeof springMod.stepFps === 'function'
+  ? springMod.stepFps
+  : function fallbackStepFps(t, fps = 12) {
+      const rate = Number.isFinite(Number(fps)) && Number(fps) > 0 ? Number(fps) : 12;
+      const safeT = Math.max(0, Number.isFinite(Number(t)) ? Number(t) : 0);
+      return Math.floor(safeT * rate) / rate;
+    };
+
+const stepJitter = typeof springMod.stepJitter === 'function'
+  ? springMod.stepJitter
+  : function fallbackStepJitter(t, fps = 12, seed = 1, amp = 1) {
+      const rate = Number.isFinite(Number(fps)) && Number(fps) > 0 ? Number(fps) : 12;
+      const frameIdx = Math.round(stepFps(t, rate) * rate);
+      const mag = Math.abs(Number.isFinite(Number(amp)) ? Number(amp) : 1);
+      if (mag === 0) return { dx: 0, dy: 0, rot: 0 };
+      const base = typeof seed === 'string'
+        ? Math.floor(seededRandom(seed) * 1e7)
+        : (Number.isFinite(Number(seed)) ? Number(seed) : 1);
+      return {
+        dx: (seededRandom(base * 1009 + frameIdx * 137 + 17) * 2 - 1) * mag,
+        dy: (seededRandom(base * 1009 + frameIdx * 137 + 53) * 2 - 1) * mag,
+        rot: (seededRandom(base * 1009 + frameIdx * 137 + 97) * 2 - 1) * mag,
+      };
+    };
+
 const { CINEMA_LOOK, resolveCinemaConfig, applyHalation } = cinemaLookMod;
 
-export { CINEMA_LOOK, PHYSICS_KIT };
+export { CINEMA_LOOK, PHYSICS_KIT, stepFps, stepJitter };
 
 export function createSafeBeatGrid(bpm = 120, beatOffset = 0) {
   const safeBpm = Number.isFinite(Number(bpm)) && Number(bpm) > 0 ? Number(bpm) : 120;
@@ -83,6 +110,9 @@ export function buildCustomSceneContext(ctx = {}, overrides = {}) {
   const beatOffset = Number.isFinite(Number(meta.beatOffset)) ? Number(meta.beatOffset) : 0;
   const beatGrid = ctx.beatGrid || createSafeBeatGrid(bpm, beatOffset);
   const cinema = ctx.cinema !== undefined ? ctx.cinema : resolveActiveCinema(meta, scene);
+  const videoPlate = ctx.videoPlate !== undefined
+    ? ctx.videoPlate
+    : (scene._videoPlateRuntime || scene.videoPlate || null);
   return {
     ...ctx,
     props,
@@ -92,6 +122,7 @@ export function buildCustomSceneContext(ctx = {}, overrides = {}) {
     beatEnergy: beatVal,
     beatGrid,
     cinema,
+    videoPlate,
     kit: CUSTOM_KIT,
     look: CINEMA_LOOK,
     sim: PHYSICS_KIT,
@@ -118,6 +149,7 @@ export function hexToRgb01(color, fallback = [1, 1, 1]) {
 export const CUSTOM_KIT = Object.freeze({
   clamp, lerp, remap, easeOutCubic, easeInOutCubic,
   spring, popScale, floatWave, wiggle, seededRandom,
+  stepFps, stepJitter,
   escapeHtml, resolveAsset, alphaColor,
   renderIcon, renderSparkleStar, renderStyleTag, renderCardFrame,
   renderMotionText, renderHandCircle, renderHandUnderline,
