@@ -3,7 +3,7 @@
 
 ## todo
 - [ ] 新增多流派示例分镜并同步文档
-- [ ] 确认 `examples/vibe-gps-relativity-sample.json`（Act1+Act2 两幕小样，未跟踪）去留，并推送 GPS 短片提交
+- [ ] 确认 `examples/vibe-gps-relativity-sample.json`（Act1+Act2 两幕小样，未跟踪）去留
 
 ## done
 - [x] `#Vibe知识大赏` GPS 相对论短片《没有爱因斯坦，你的导航每天会飘走 11 公里》五幕全片交付：`examples/vibe-gps-relativity.json` + `examples/scenes/vibe-gps-relativity.mjs`（Act1 钩子 / Act2 尺度跃迁 / Act3 12fps 黑板拔河 / Act4 蓝图 One Native Move + 2.2s hush / Act5 百年时间轴 + 金句）；`output/vibe-gps-relativity/gps-9x16.mp4`（50.13s、1080×2060@30、63.6MB、纯音效无 BGM）；`validate --strict` 0 报错 0 字幕告警、`--det` 8/8、`audit` 100/100（flood 0 / Hook 0 / Seam 100 / 无冻结段）、16:9 响应式抽检通过
