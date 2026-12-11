@@ -11,10 +11,11 @@ export function render(timeSec, ctx, state) { /* 纯函数 of timeSec */ }
 - `state` 跨帧持久（可缓存布局），但**不得**引入随机或墙钟；动画状态一律由 `timeSec` 推导。
 
 ## ctx 字段
-`{ width, height, fps, duration, timeSec, title, root, safeZone, createCanvas(w,h) }`
+`{ width, height, fps, duration, timeSec, title, root, safeZone, cues, audioLevel, audioLevelAt(t), createCanvas(w,h) }`
 - `root`：挂载容器（`#codepop-stage`，作用域 CSS，样式不泄漏）。
 - `createCanvas()`：返回已设好尺寸的 2D canvas（可忽略，自由建 DOM/SVG/WebGL）。
 - `safeZone`：开启 `--safe-zone` 时为可用矩形 `{x,y,w,h,top,right,bottom,left}`，否则 null。
+- `cues` / `audioLevel`：Audio-First 注入（见下节）；无音频时为空数组 / 零电平。
 
 ## Import Map 与 SDK
 浏览器侧 `import ... from 'codepop'` 经 import map 解析到中性 SDK；Node 侧经 package `exports` 自引用解析到同一源码。两侧一致。
@@ -31,6 +32,21 @@ SDK 模块：`motion / random / camera / layout / optics / rhythm`（见 SKILL �
 
 ## 目录组织
 `brief.md + film.mjs + scenes/ + assets/ + styleframes/ + output/`（自包含作品目录）。
+
+## Audio-First 多轨音频（Stage 2）
+作品可导出 `export const audio = { tracks: [...] }`，任意时间点放置：
+```js
+export const audio = { tracks: [
+  { type: 'voiceover', text: '…', start: 0, voice?, rate?, gain? },   // edge-tts 自动词/句级 cues；不可用→静音+估算 cues
+  { type: 'file', src: './music.mp3', start: 0, gain: 0.6, duckOnVoDb: -10 }, // .mp3/.wav/.m4a/.flac，自动闪避
+  { type: 'sfx', sfx: 'tick', start: 1.2, gain: 0.8 },               // 内置合成音；或 src 本地文件
+] };
+export const meta = { duration: 'auto' };  // 从音轨推导总时长
+```
+- `ctx.cues`：词/句时间数组 `[{start,end,text,words:[{start,end,text}]}]`；用 `activeCue(cues,t)` / `wordProgress(cues,t)`（`import ... from 'codepop'`）驱动字幕/口型。
+- `ctx.audioLevel`：30Hz 确定性电平数组；`ctx.audioLevelAt(t)` 取当前值（驱动脉冲/波形）。
+- 混音为浮点无损；MP4 封装时编码 AAC。无固定 BPM / 强制 `bgm:none` 偏见。
+- `--no-audio` 可跳过音频（静帧/快速预览）。
 
 ## 与 v1 的关系
 v2 不读 JSON 场景槽位。旧 `.json` 走 v1 兼容路径，互不干扰。

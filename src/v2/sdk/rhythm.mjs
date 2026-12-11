@@ -3,6 +3,36 @@
 
 const isPosNum = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 export const roundTime = (seconds) => Math.round(seconds * 10000) / 10000;
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+// --- Word/sentence cue helpers (Audio-First ctx.cues) ---
+
+/** The sentence/phrase cue active at time t, or null. cues: [{start,end,text,words?}]. */
+export function activeCue(cues, t) {
+  if (!Array.isArray(cues)) return null;
+  const time = Number(t) || 0;
+  for (const c of cues) if (time >= c.start && time < c.end) return c;
+  return null;
+}
+
+/** The word cue active at time t within the active sentence, or null. */
+export function activeWord(cues, t) {
+  const c = activeCue(cues, t);
+  if (!c || !Array.isArray(c.words)) return null;
+  const time = Number(t) || 0;
+  for (const w of c.words) if (time >= w.start && time < w.end) return w;
+  return null;
+}
+
+/** Progress 0..1 within the active word (falls back to the active cue). */
+export function wordProgress(cues, t) {
+  const time = Number(t) || 0;
+  const w = activeWord(cues, t);
+  if (w) { const d = w.end - w.start; return d > 0 ? clamp01((time - w.start) / d) : 1; }
+  const c = activeCue(cues, t);
+  if (c) { const d = c.end - c.start; return d > 0 ? clamp01((time - c.start) / d) : 1; }
+  return 0;
+}
 
 const BEAT_GRID_UNITS = Object.freeze({ bar: 4, half: 2, beat: 1, e8: 0.5 });
 

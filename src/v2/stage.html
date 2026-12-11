@@ -55,6 +55,15 @@
       timeSec: 0,
       root: stage,
       safeZone: payload.safeZone || null,
+      // Audio-First: word/sentence cue array + deterministic 30Hz audio level.
+      cues: payload.cues || [],
+      audioLevel: payload.audioLevel || [],
+      audioLevelAt(t) {
+        const arr = payload.audioLevel || [];
+        if (!arr.length) return 0;
+        const i = Math.max(0, Math.min(arr.length - 1, Math.floor((Number(t) || 0) * 30)));
+        return arr[i] || 0;
+      },
       // Convenience: a ready 2D canvas sized to the stage (film may ignore it).
       createCanvas(w = width, h = height) {
         const c = document.createElement('canvas');

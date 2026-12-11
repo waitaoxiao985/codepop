@@ -115,6 +115,37 @@ async function synthesizeSceneVoiceover({ scene, idx, voDir, voice, rate, tools,
   return { sceneId, idx, wavPath, mp3Path, ...decoded };
 }
 
+/**
+ * Stage 2 (Audio-First): synthesize a free voiceover track AND emit word/sentence-level
+ * subtitles via `edge-tts --write-subtitles`. Returns decoded mono WAV plus raw subtitle
+ * text (VTT) for cue extraction. Throws when edge-tts is unavailable so the caller can
+ * gracefully degrade to silence + estimated cues.
+ */
+export async function synthesizeVoiceoverTrack({
+  text, slug = 'vo', voice = 'zh-CN-XiaoxiaoNeural', rate = '+0%',
+  outDir, tools, sampleRate = 44100, wordsInCue = 1,
+}) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return null;
+  if (!tools?.edgeTts) throw new Error('edge-tts unavailable');
+  fs.mkdirSync(outDir, { recursive: true });
+  const base = path.join(outDir, String(slug).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || 'vo');
+  const mp3Path = `${base}.mp3`;
+  const wavPath = `${base}.wav`;
+  const subPath = `${base}.vtt`;
+  const args = ['--voice', voice, `--rate=${rate}`, '--text', clean, '--write-media', mp3Path, '--write-subtitles', subPath];
+  if (wordsInCue) args.push('--words-in-cue', String(wordsInCue));
+  await runTool(tools.edgeTts, args, 35000);
+  if (!fs.existsSync(mp3Path) || fs.statSync(mp3Path).size === 0) {
+    throw new Error('edge-tts produced empty voiceover output');
+  }
+  const comp = 'acompressor=threshold=-18dB:ratio=2.4:attack=8:release=110:makeup=1.5';
+  await runTool(tools.ffmpeg, ['-y', '-hide_banner', '-loglevel', 'error', '-i', mp3Path, '-af', `highpass=f=85,${comp}`, '-ar', String(sampleRate), '-ac', '1', '-c:a', 'pcm_s16le', wavPath], 30000);
+  const decoded = readWav(wavPath);
+  const subtitleText = fs.existsSync(subPath) ? fs.readFileSync(subPath, 'utf8') : '';
+  return { mp3Path, wavPath, subPath, subtitleText, ...decoded };
+}
+
 function fallbackReflowTimeline(plan, voDurationMap) {
   let cursor = 0;
   const cuts = [];

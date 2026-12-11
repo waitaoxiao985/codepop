@@ -26,7 +26,7 @@ const PKG_PATH = path.resolve(__dirname, '../package.json');
 const BUNDLED_SKILL_DIR = path.resolve(__dirname, '../skills/codepop');
 const VALID_ASPECTS = Object.freeze(['9:16', '16:9', '1:1']);
 const VALID_LANGS = Object.freeze(['en', 'zh', 'auto']);
-const BOOL_FLAGS = new Set(['help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full', 'dry-run', 'gpu', 'json', 'det', 'motion-blur']);
+const BOOL_FLAGS = new Set(['help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full', 'dry-run', 'gpu', 'json', 'det', 'motion-blur', 'no-audio']);
 const AGENT_SKILL_ROOTS = [['.agents'], ['.claude'], ['.codex'], ['.cursor'], ['.gemini', 'antigravity']];
 
 const useColor = Boolean(process.stdout.isTTY && !process.env.NO_COLOR);
@@ -695,7 +695,7 @@ async function cmdStyleframe(positionals, flags) {
   try {
     const res = await renderV2Styleframes({
       filmPath: resolved, times, count, outDir: resolvePathFlag(flags, 'out'),
-      ...v2Overrides(flags), safeZone, browserGpu, onProgress: v2Progress('styleframe'),
+      ...v2Overrides(flags), safeZone, browserGpu, noAudio: Boolean(flags['no-audio']), onProgress: v2Progress('styleframe'),
     });
     console.log(`${c.green}✓${c.reset} ${res.files.length} styleframe(s) → ${res.outDir}  (${res.meta.width}×${res.meta.height})`);
     for (const f of res.files) console.log(`  ${f}`);
@@ -720,7 +720,7 @@ async function cmdRenderV2(resolved, flags) {
         filmPath: resolved, sheet, outPath,
         cols: flags.cols !== undefined ? parsePositiveInt(flags.cols, 'cols') : 4,
         tileWidth: flags['tile-width'] !== undefined ? parsePositiveInt(flags['tile-width'], 'tile-width') : 480,
-        ...overrides, browserGpu, ffmpegBin, onProgress: v2Progress('sheet'),
+        ...overrides, browserGpu, ffmpegBin, noAudio: Boolean(flags['no-audio']), onProgress: v2Progress('sheet'),
       });
       console.log(`${c.green}✓${c.reset} Contact sheet (${res.count} cells, timestamps burned) → ${res.outPath}`);
       return 0;
@@ -732,9 +732,9 @@ async function cmdRenderV2(resolved, flags) {
       concurrency: flags.concurrency !== undefined ? parsePositiveInt(flags.concurrency, 'concurrency') : 1,
       format: flags.format === 'png' ? 'png' : 'jpeg',
       quality: flags.quality !== undefined ? parsePositiveInt(flags.quality, 'quality') : 90,
-      browserGpu, ffmpegBin, onProgress: v2Progress('render'),
+      browserGpu, ffmpegBin, noAudio: Boolean(flags['no-audio']), onProgress: v2Progress('render'),
     });
-    console.log(`${c.green}✓${c.reset} Done → ${res.outPath}  (${res.totalFrames} frames, ${res.meta.width}×${res.meta.height}@${res.meta.fps})`);
+    console.log(`${c.green}✓${c.reset} Done → ${res.outPath}  (${res.totalFrames} frames, ${res.meta.width}×${res.meta.height}@${res.meta.fps}${res.hasAudio ? ', audio' : ', silent'})`);
     return 0;
   } catch (err) {
     return fail(err?.message || String(err));

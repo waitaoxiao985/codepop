@@ -15,6 +15,9 @@ import { computeSheetTimestamps } from '../renderer.mjs';
 import { resolveSafeFile, resolveAssetPath, sendFile, safeRemoveDir } from '../utils.mjs';
 import { loadFilmModule } from './film-loader.mjs';
 import { safeArea } from './sdk/layout.mjs';
+import { buildAudioTimeline } from './audio-timeline.mjs';
+import { writeWav } from '../audio/synth.mjs';
+import { checkAudioTools } from '../audio/voiceover.mjs';
 
 const V2_DIR = fileURLToPath(new URL('.', import.meta.url));
 const SDK_DIR = path.join(V2_DIR, 'sdk');
@@ -60,10 +63,19 @@ function runProcess(exe, args) {
   });
 }
 
-async function initV2Page(page, baseUrl, filmPath, meta, safeZone) {
+async function resolveFilmAudio(loaded, { noAudio = false, sampleRate = 44100 } = {}) {
+  if (noAudio || !loaded.module.audio) {
+    const duration = loaded.meta.duration || 10;
+    return { cues: [], audioLevel: new Array(Math.max(1, Math.ceil(duration * 30))).fill(0), duration, samples: null, sampleRate };
+  }
+  const tl = await buildAudioTimeline({ audio: loaded.module.audio, meta: loaded.module.meta || {}, baseDir: loaded.baseDir, tools: checkAudioTools(), sampleRate });
+  return { cues: tl.cues, audioLevel: tl.audioLevel, duration: tl.duration, samples: tl.samples, sampleRate: tl.sampleRate };
+}
+
+async function initV2Page(page, baseUrl, filmPath, meta, safeZone, extra = {}) {
   await page.goto(`${baseUrl}/__codepop__/stage.html`);
   const filmUrl = `${baseUrl}/${encodeURIComponent(path.basename(filmPath))}`;
-  const payload = { filmUrl, width: meta.width, height: meta.height, fps: meta.fps, duration: meta.duration, title: meta.title, safeZone };
+  const payload = { filmUrl, width: meta.width, height: meta.height, fps: meta.fps, duration: meta.duration, title: meta.title, safeZone, cues: extra.cues || [], audioLevel: extra.audioLevel || [] };
   const expr = `(async () => {
     if (typeof window.__CODEPOP_V2_INIT__ !== 'function') throw new Error('stage.html did not expose __CODEPOP_V2_INIT__');
     return await window.__CODEPOP_V2_INIT__(${JSON.stringify(payload)});
@@ -97,11 +109,12 @@ async function captureV2Frame(page, t, { label = null, format = 'png', quality =
  */
 export async function renderV2Styleframes({
   filmPath, times = null, count = 3, outDir = null,
-  width, height, fps, duration, safeZone = false, browserGpu = 'software', onProgress,
+  width, height, fps, duration, safeZone = false, browserGpu = 'software', noAudio = false, onProgress,
 } = {}) {
   const loaded = await loadFilmModule(filmPath, { width, height, fps, duration });
-  const meta = loaded.meta;
-  const dur = meta.duration || 10;
+  const audio = await resolveFilmAudio(loaded, { noAudio });
+  const meta = { ...loaded.meta, duration: audio.duration };
+  const dur = audio.duration;
   let list;
   if (Array.isArray(times) && times.length) {
     list = times.map((v) => Math.max(0, Math.min(Number(v) || 0, dur - 0.001)));
@@ -118,7 +131,7 @@ export async function renderV2Styleframes({
   const files = [];
   try {
     const page = await browser.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: 1 });
-    await initV2Page(page, server.baseUrl, loaded.filmPath, meta, zone);
+    await initV2Page(page, server.baseUrl, loaded.filmPath, meta, zone, audio);
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
       const buf = await captureV2Frame(page, t);
@@ -137,10 +150,11 @@ export async function renderV2Styleframes({
 /** Contact sheet whose every cell is burned with its precise timestamp. */
 export async function renderV2Sheet({
   filmPath, sheet = 12, outPath = null, cols = 4, tileWidth = 480,
-  width, height, fps, duration, browserGpu = 'software', ffmpegBin = null, onProgress,
+  width, height, fps, duration, browserGpu = 'software', ffmpegBin = null, noAudio = false, onProgress,
 } = {}) {
   const loaded = await loadFilmModule(filmPath, { width, height, fps, duration });
-  const meta = loaded.meta;
+  const audio = await resolveFilmAudio(loaded, { noAudio });
+  const meta = { ...loaded.meta, duration: audio.duration };
   if (!meta.duration) throw new Error('Contact sheet requires a duration (set film meta.duration or pass --duration).');
   const timestamps = computeSheetTimestamps(sheet, meta.duration);
   const targetOut = path.resolve(outPath || path.join(loaded.baseDir, 'output', 'contact-sheet.png'));
@@ -150,7 +164,7 @@ export async function renderV2Sheet({
   const browser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width: meta.width, height: meta.height, browserGpu });
   try {
     const page = await browser.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: 1 });
-    await initV2Page(page, server.baseUrl, loaded.filmPath, meta, null);
+    await initV2Page(page, server.baseUrl, loaded.filmPath, meta, null, audio);
     const tiles = [];
     for (let i = 0; i < timestamps.length; i++) {
       const t = timestamps[i];
@@ -175,10 +189,11 @@ export async function renderV2Sheet({
  */
 export async function renderV2Video({
   filmPath, outPath, width, height, fps, duration, concurrency = 1,
-  format = 'jpeg', quality = 90, browserGpu = 'software', ffmpegBin = null, onProgress,
+  format = 'jpeg', quality = 90, browserGpu = 'software', ffmpegBin = null, noAudio = false, onProgress,
 } = {}) {
   const loaded = await loadFilmModule(filmPath, { width, height, fps, duration });
-  const meta = loaded.meta;
+  const audio = await resolveFilmAudio(loaded, { noAudio });
+  const meta = { ...loaded.meta, duration: audio.duration };
   if (!meta.duration) throw new Error('Video render requires a duration (set film meta.duration or pass --duration).');
   const totalFrames = Math.max(1, Math.round(meta.duration * meta.fps));
   const targetOut = path.resolve(outPath || path.join(loaded.baseDir, 'output', `${meta.title || 'film'}.mp4`));
@@ -191,7 +206,7 @@ export async function renderV2Video({
     const pages = [];
     for (let i = 0; i < workers; i++) {
       const p = await browser.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: 1 });
-      await initV2Page(p, server.baseUrl, loaded.filmPath, meta, null);
+      await initV2Page(p, server.baseUrl, loaded.filmPath, meta, null, audio);
       pages.push(p);
     }
     const ext = format === 'png' ? 'png' : 'jpg';
@@ -210,13 +225,20 @@ export async function renderV2Video({
       }
     }));
     onProgress?.({ phase: 'encode', message: 'Encoding H.264...' });
-    const bin = ffmpegBin || 'ffmpeg';
+    const bin = ffmpegBin || checkAudioTools()?.ffmpeg || 'ffmpeg';
     const inputPattern = path.join(tmp, `frame-%06d.${ext}`);
     const args = ['-y', '-hide_banner', '-loglevel', 'error', '-fflags', '+bitexact', '-flags:v', '+bitexact',
-      '-framerate', String(meta.fps), '-i', inputPattern,
-      '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', targetOut];
+      '-framerate', String(meta.fps), '-i', inputPattern];
+    let hasAudio = false;
+    if (audio.samples && audio.samples.length > 0) {
+      const wavPath = path.join(tmp, 'mix.wav');
+      writeWav(wavPath, audio.samples, 2, audio.sampleRate);
+      args.push('-i', wavPath, '-c:a', 'aac', '-b:a', '192k', '-shortest');
+      hasAudio = true;
+    }
+    args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', targetOut);
     await runProcess(bin, args);
-    return { outPath: targetOut, meta, totalFrames };
+    return { outPath: targetOut, meta, totalFrames, hasAudio, cues: audio.cues };
   } finally {
     await browser.close().catch(() => {});
     await server.close().catch(() => {});

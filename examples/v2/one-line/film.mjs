@@ -108,18 +108,20 @@ export function render(t, ctx) {
   if (w3 > 0.05) applyHalation(g, ctx.canvas, { near: 0.45 * w3, far: 0.3 * w3, width: W, height: H });
   applyFilmGrainAndVignette(g, W, H, t, { grain: 0.04, vignette: 0.35 + 0.25 * w3 });
 
-  // Caption (crossfaded), bottom safe area.
+  // Captions: fade out the old line, leave a brief gap, then fade in the new one
+  // (no cross-overlap / stacked glyphs at act boundaries).
+  const capAlpha = (inA, inB, outA, outB) => smooth(inA, inB, p) * (1 - smooth(outA, outB, p));
   const caps = [
-    ['石墨，落在纸上。', w1],
-    ['同一根线，成为蓝图上的导线。', w2],
-    ['再成为黑场里的一束光。', w3],
+    ['石墨，落在纸上。', capAlpha(0.0, 0.04, 0.26, 0.30), '#2A2A2E'],
+    ['同一根线，成为蓝图上的导线。', capAlpha(0.34, 0.38, 0.58, 0.62), '#CFE4FF'],
+    ['再成为黑场里的一束光。', capAlpha(0.66, 0.70, 1.01, 1.02), '#EAF6FF'],
   ];
   g.textAlign = 'center';
   g.font = '600 46px "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif';
-  for (const [text, w] of caps) {
-    if (w <= 0.02) continue;
-    g.globalAlpha = w;
-    g.fillStyle = w3 > 0.5 ? '#EAF6FF' : (w1 > 0.5 ? '#2A2A2E' : '#CFE4FF');
+  for (const [text, a, color] of caps) {
+    if (a <= 0.02) continue;
+    g.globalAlpha = a;
+    g.fillStyle = color;
     g.fillText(text, W * 0.5, H * 0.86);
   }
   g.globalAlpha = 0.85;
