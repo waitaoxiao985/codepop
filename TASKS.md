@@ -1,5 +1,5 @@
 ## doing
-- [ ] 等待用户验收 v2.0 两条样片（MP4 + 接触表 + 静帧），通过后发版
+- [ ] Stage 4 已推送（`079fa48`），等待用户验收 v2.0 两条样片（MP4 + 接触表 + 静帧），通过后发版
 
 ## todo
 - [ ] 验收通过后执行 `npm run release -- 2.0.0`（bump `package.json`、CHANGELOG 盖章、打 tag、push）
