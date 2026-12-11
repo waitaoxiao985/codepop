@@ -1,7 +1,7 @@
 {
   "name": "codepop",
   "version": "1.6.0",
-  "description": "Zero-dependency kinetic motion-graphics video engine for turning any code repository or JSON storyboard into lively 9:16 & 16:9 videos with procedural beats, voiceover-first auto-timing, and a live browser Studio.",
+  "description": "Zero-dependency Code-First video engine: write a deterministic film.mjs with native DOM/SVG/Canvas/WebGL, gate it with codepop check, preview in Studio v2, and render H.264+AAC offline.",
   "type": "module",
   "license": "MIT",
   "bin": {
@@ -23,6 +23,7 @@
     "examples/",
     "assets/",
     "README.md",
+    "README.en.md",
     "README.zh-CN.md",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
@@ -40,6 +41,10 @@
     "video-generator",
     "motion-graphics",
     "programmatic-video",
+    "code-first",
+    "canvas",
+    "webgl",
+    "deterministic",
     "cdp",
     "remotion-alternative",
     "manim",

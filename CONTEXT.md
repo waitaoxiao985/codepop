@@ -21,6 +21,7 @@
 - `src/legacy/`：v1 `web/*`、`from-repo`、`seam-gate` 的实现；旧路径保留薄 `export *`。
 - `examples/v2/`：`one-line`、`swiss-editorial`（1080×2060 Canvas）、`product-craft`（1920×1080 原生 DOM/SVG）。
 - `skills/codepop/`：导演 Skill（`SKILL.md` + 访谈/判例/舞台契约 3 份参考）。
+- `README.md`：中文默认主页（含两条样片的动图预览与完整 MP4 链接）；`README.en.md` 英文版；`README.zh-CN.md` 仅保留旧链接跳转。
 - `output/`：本地渲染产物（已 gitignore）；`assets/v2-*-sheet.png` 为 README 展示图。
 
 ## 4. 已拍板决策（不可推翻）

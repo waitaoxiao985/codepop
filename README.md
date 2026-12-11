@@ -2,8 +2,8 @@
 
 # CodePop
 
-**Code-First video engine. You write the film — not a template.**
-Zero npm dependencies · fully offline · deterministic to the frame · 9:16 1080×2060 & 16:9 1920×1080
+**Code-First 视频引擎。你写电影，不是套模板。**
+零 npm 依赖 · 完全离线 · 逐帧确定 · 9:16 1080×2060 与 16:9 1920×1080
 
 [![CI](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml/badge.svg)](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/github/v/release/waitaoxiao985/codepop?label=version&color=60a5fa&style=flat)
@@ -11,133 +11,137 @@ Zero npm dependencies · fully offline · deterministic to the frame · 9:16 108
 ![Node >= 20](https://img.shields.io/badge/Node-%3E%3D20-2cf6b3.svg)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-ffd23f.svg)
 
-[English](./README.md) · [简体中文](./README.zh-CN.md)
+[简体中文](./README.md) · [English](./README.en.md)
 
 </div>
 
 ---
 
-## Two flagship films, zero shared templates
+## 两条旗舰样片，零共享模板
 
-**秩序 / ORDER** — 1080×2060, Canvas 2D. Warm paper, ink black, one vermillion accent. Four press-sheet pages revealed top-down: masthead, three-column grid, geometric diagram, colophon.
-Source: [`examples/v2/swiss-editorial/film.mjs`](./examples/v2/swiss-editorial/film.mjs)
+<p align="center">
+  <a href="./assets/v2-swiss-editorial.mp4"><img src="./assets/v2-swiss-editorial-preview.gif" alt="秩序 / ORDER 动图预览" width="340" /></a><br />
+  <strong>秩序 / ORDER</strong> · 1080×2060 · 12s · Canvas 2D<br />
+  <a href="./assets/v2-swiss-editorial.mp4">观看完整 MP4</a> · <a href="./assets/v2-swiss-editorial-sheet.png">接触表</a> · <a href="./examples/v2/swiss-editorial/film.mjs">源码</a>
+</p>
 
-![Swiss editorial contact sheet](./assets/v2-swiss-editorial-sheet.png)
+暖白纸张、墨黑、一点朱红。四张印刷页自上而下揭开：刊头、三栏网格、几何图示、版权页。
 
-**FOCUS / 一次勾选** — 1920×1080, native HTML/CSS/SVG. A calm task app, a physically sprung cursor, a log-zoom camera push, a command palette, and audio-reactive bars.
-Source: [`examples/v2/product-craft/film.mjs`](./examples/v2/product-craft/film.mjs)
+<p align="center">
+  <a href="./assets/v2-product-craft.mp4"><img src="./assets/v2-product-craft-preview.gif" alt="FOCUS / 一次勾选 动图预览" width="760" /></a><br />
+  <strong>FOCUS / 一次勾选</strong> · 1920×1080 · 12s · 原生 DOM/SVG<br />
+  <a href="./assets/v2-product-craft.mp4">观看完整 MP4</a> · <a href="./assets/v2-product-craft-sheet.png">接触表</a> · <a href="./examples/v2/product-craft/film.mjs">源码</a>
+</p>
 
-![Product craft contact sheet](./assets/v2-product-craft-sheet.png)
+一个安静的任务应用、一枚物理弹簧光标、一次对数相机推近、一个命令面板，以及随音频跳动的电平条。两条片子共用同一引擎与同一套中性 SDK，但不共享任何场景库、版式或视觉风格。每一帧都是 `t` 的纯函数。
 
-Both films use the same engine and the same neutral SDK. They share no scene library, no layout, no look. Every frame is a pure function of `t`.
+## v2 创作闭环：访谈 → 静帧 → 写码 → 看图
 
-## The v2 loop: interview → styleframe → write code → look at images
-
-1. **Interview.** The bundled director skill (`skills/codepop/`) turns a vague brief into concrete decisions — premise, audience, visual metaphor, rhythm, sound, red lines — and proposes specific references, not mood words.
-2. **Styleframe.** Render stills before animating anything:
+1. **访谈。** 内置导演 Skill（`skills/codepop/`）把模糊 Brief 拆成具体决策——立意、受众、视觉隐喻、节奏、声音、红线——并给出可执行的参考，而不是形容词。
+2. **静帧。** 动画之前先出图：
    ```bash
    codepop styleframe examples/v2/swiss-editorial/film.mjs --times 1.5,5.2,8.6,11.5
    ```
-   Look at them. Fix the composition while it is still cheap.
-3. **Write the film.** One `film.mjs` (plus optional `scenes/` and `assets/`). Native DOM, SVG, Canvas 2D and WebGL are equal citizens. Use the SDK for springs, log-zoom camera, paper/film optics and layout helpers.
-4. **Look at the contact sheet.** Render every few seconds with burned timestamps:
+   亲眼看。构图问题要在最便宜的时候改。
+3. **写片。** 一个 `film.mjs`（可选 `scenes/` 与 `assets/`）。原生 DOM、SVG、Canvas 2D、WebGL 完全平权。弹簧、对数相机、纸张/胶片光学、版式助手都来自 SDK。
+4. **看接触表。** 每几秒抽一帧并烧录时间戳：
    ```bash
    codepop render film.mjs --sheet 8 --out output/sheet.png
    ```
-   Then run the objective gate:
+   再跑客观门禁：
    ```bash
    codepop check film.mjs --json
    ```
-   It reports only measurable defects: JS/console errors, NaN/Infinity styles, CSS keyframes/transitions, clipped or overflowing text, blank/flat frames, and optional `--det` non-determinism.
-5. **Render.** `codepop render film.mjs --out output/film.mp4` produces H.264 + AAC. Pure Canvas/WebGL films use the in-page WebCodecs fast path; DOM/SVG films automatically fall back to CDP capture with an explicit reason.
+   只报可测缺陷：JS/console 错误、NaN/Infinity 样式、CSS keyframes/transition、文字裁切/溢出、黑帧/纯色帧，以及可选 `--det` 非确定性。
+5. **渲染。** `codepop render film.mjs --out output/film.mp4` 输出 H.264 + AAC。纯 Canvas/WebGL 自动走页内 WebCodecs 快路径；DOM/SVG 自动回退 CDP，并打印原因。
 
-## Quick start
+## 快速开始
 
-Requirements: **Node.js ≥ 20** (22+ recommended), **Chrome or Edge**, **ffmpeg**; optional **`edge-tts`** for narration.
+环境：**Node.js ≥ 20**（推荐 22+）、**Chrome 或 Edge**、**ffmpeg**；配音可选 **`edge-tts`**。
 
 ```bash
 git clone https://github.com/waitaoxiao985/codepop.git
 cd codepop
 node bin/codepop.mjs doctor
 
-# 1. Stills first
+# 1. 先出静帧
 node bin/codepop.mjs styleframe examples/v2/product-craft/film.mjs --times 1.6,5.2,8.6,10.2
 
-# 2. Objective gate
+# 2. 客观门禁
 node bin/codepop.mjs check examples/v2/product-craft/film.mjs --json
 
-# 3. Contact sheet + MP4
+# 3. 接触表 + MP4
 node bin/codepop.mjs render examples/v2/product-craft/film.mjs --sheet 12 --out output/sheet.png
 node bin/codepop.mjs render examples/v2/product-craft/film.mjs --out output/film.mp4
 
-# 4. Hot-reload Studio v2 (edit film.mjs or scenes/ and the preview reloads)
+# 4. 热重载 Studio v2（改 film.mjs 或 scenes/，预览自动刷新）
 node bin/codepop.mjs preview examples/v2/product-craft/film.mjs
 ```
 
-No `npm install` required. The two Stage 4 deliverables are generated locally as
-`output/v2-swiss-editorial.mp4` / `output/v2-swiss-editorial-sheet.png` and
-`output/v2-product-craft.mp4` / `output/v2-product-craft-sheet.png` (`output/` is gitignored).
+无需 `npm install`。Stage 4 的两条成片在本地生成：
+`output/v2-swiss-editorial.mp4` / `output/v2-swiss-editorial-sheet.png` 与
+`output/v2-product-craft.mp4` / `output/v2-product-craft-sheet.png`（`output/` 已被 gitignore；仓库内 `assets/v2-*.mp4` 为同一条成片）。
 
-## Commands
+## 命令
 
-| Command | What it does |
+| 命令 | 作用 |
 | --- | --- |
-| `codepop styleframe <film.mjs> [--times …] [--out dir]` | Static PNG stills, milliseconds per frame, no ffmpeg. |
-| `codepop check <film.mjs> [--json] [--samples N] [--det]` | Headless technical gate; exit 1 on errors. |
-| `codepop render <film.mjs> [--out film.mp4] [--sheet N\|times] [--engine auto\|cdp\|webcodecs] [--det]` | MP4, contact sheet, or both. |
-| `codepop preview <film.mjs>` | Studio v2: hot reload, scrub, safe zones, cues, styleframe export. |
-| `codepop audit <mp4> [--profile technical\|douyin-knowledge]` | Post-render audit. `technical` checks dark/frozen/pops; `douyin-knowledge` adds hook/static/flood/seam rules. |
-| `codepop validate <storyboard.json>` | Legacy v1 storyboard validation. |
-| `codepop from-repo [dir]` | Legacy v1 repo-to-storyboard generator. |
-| `codepop doctor` | Environment check (browser, ffmpeg, edge-tts). |
+| `codepop styleframe <film.mjs> [--times …] [--out dir]` | 静态 PNG 静帧，毫秒级，不跑 ffmpeg。 |
+| `codepop check <film.mjs> [--json] [--samples N] [--det]` | 无头技术门禁；有 error 时退出码 1。 |
+| `codepop render <film.mjs> [--out film.mp4] [--sheet N\|times] [--engine auto\|cdp\|webcodecs] [--det]` | MP4、接触表，或两者。 |
+| `codepop preview <film.mjs>` | Studio v2：热重载、逐帧拖拽、安全区、cues、静帧导出。 |
+| `codepop audit <mp4> [--profile technical\|douyin-knowledge]` | 成片审计。`technical` 查暗场/冻结/闪帧；`douyin-knowledge` 追加钩子/静态/过曝/接缝规则。 |
+| `codepop validate <storyboard.json>` | v1 旧分镜校验。 |
+| `codepop from-repo [dir]` | v1 旧仓库转分镜生成器。 |
+| `codepop doctor` | 环境自检（浏览器、ffmpeg、edge-tts）。 |
 
-## The film contract
+## 影片契约
 
 ```js
 export const meta = { width: 1080, height: 2060, fps: 30, duration: 12 };
 
 export function mount(root, ctx) {
-  // Build the stage once. Append DOM nodes, a canvas, or a WebGL canvas.
+  // 只构建一次舞台：追加 DOM、canvas 或 WebGL canvas。
 }
 
 export function render(t, ctx, state) {
-  // Draw frame t. Pure function of t: no Date.now(), no Math.random(), no CSS keyframes.
+  // 画第 t 帧。必须是 t 的纯函数：禁止 Date.now()、Math.random()、CSS keyframes。
 }
 ```
 
-`import { spring, createLogCamera, … } from 'codepop'` resolves to `src/v2/sdk/index.mjs` both in the browser stage and in Node. Optional `export const audio = { tracks: [...] }` adds voiceover, music and SFX; `ctx.cues` carries word-level timestamps and `ctx.audioLevelAt(t)` a deterministic 30 Hz level. Full contract: [`skills/codepop/references/stage-contract.md`](./skills/codepop/references/stage-contract.md).
+`import { spring, createLogCamera, … } from 'codepop'` 在浏览器舞台与 Node 中都解析到 `src/v2/sdk/index.mjs`。可选 `export const audio = { tracks: [...] }` 加入配音、音乐与音效；`ctx.cues` 提供词级时间戳，`ctx.audioLevelAt(t)` 提供确定性的 30Hz 电平。完整契约见 [`skills/codepop/references/stage-contract.md`](./skills/codepop/references/stage-contract.md)。
 
-## What v2 adds
+## v2 新增能力
 
-- **Free stage** — DOM, SVG, Canvas 2D and WebGL at equal priority; any width/height; one self-contained `film.mjs` per film.
-- **Audio-first** — multi-track voiceover / file / SFX, word-level cues from `edge-tts`, audio-level-driven visuals, deterministic mix, AAC in the MP4.
-- **Objective gate** — `codepop check` samples the timeline in a headless browser and reports structured `{code, severity, t, message, fix}` issues. No taste scores.
-- **Studio v2** — recursive hot reload (`film.mjs` + `scenes/`), per-frame scrub, safe zones (douyin / reels / shorts), cue timeline, styleframe PNG export, live audio.
-- **Two render engines** — pure Canvas/WebGL films encode in-page with WebCodecs (software-preferred); DOM/SVG films use CDP. The choice and fallback reason are printed.
-- **Determinism** — software GPU capture by default, seeded PRNG, pure time functions. `--det` double-captures sampled frames: pure-canvas films must be byte-identical; DOM films are compared within a tight compositor-noise budget.
+- **自由舞台** — DOM、SVG、Canvas 2D、WebGL 平权；任意宽高；一条片子一个自包含 `film.mjs`。
+- **音频优先** — 配音/文件/音效多轨，`edge-tts` 词级 cues，音频电平驱动画面，确定性混音，MP4 内嵌 AAC。
+- **客观门禁** — `codepop check` 在无头浏览器中抽帧，只报结构化 `{code, severity, t, message, fix}` 缺陷，不打审美分。
+- **Studio v2** — 递归热重载（`film.mjs` + `scenes/`）、逐帧拖拽、安全区（douyin / reels / shorts）、cues 时间轴、静帧 PNG 导出、实时音频。
+- **双渲染引擎** — 纯 Canvas/WebGL 走页内 WebCodecs（优先软件编码）；DOM/SVG 走 CDP；选择与回退原因都会打印。
+- **确定性** — 默认软件 GPU 捕获、种子 PRNG、时间纯函数。`--det` 双重捕获：纯 Canvas 必须逐字节一致；DOM 允许极小的合成器噪点预算。
 
-## v1 is now Legacy
+## v1 已归档为 Legacy
 
-The v1 JSON storyboard engine — 20 presets, 8 fixed worlds, `from-repo` — still works, and all CLI paths are unchanged. Its implementation now lives in [`src/legacy/`](./src/legacy/), with thin re-exports at the old paths so existing storyboards and imports keep working. Start new work with a `film.mjs`; use v1 only to reproduce an existing storyboard. See [`CHANGELOG.md`](./CHANGELOG.md).
+v1 JSON 分镜引擎——20 个预设、8 个固定世界、`from-repo`——仍然可用，所有 CLI 路径不变。实现已移入 [`src/legacy/`](./src/legacy/)，旧路径保留薄 re-export，现有分镜与 import 不受影响。新项目请从 `film.mjs` 开始；v1 只用于复现既有分镜。详见 [`CHANGELOG.md`](./CHANGELOG.md)。
 
-## Development
+## 开发
 
 ```bash
 node --check bin/codepop.mjs
-npm run validate:examples   # 8/8 v1 storyboards
-npm test                    # v1 regression + v2 stages
+npm run validate:examples   # 8/8 v1 分镜
+npm test                    # v1 回归 + v2 各阶段
 ```
 
-Hard rules: `dependencies` stays `{}`; no CDN or external font URLs; no `Date.now()` / `Math.random()` / CSS keyframes in films; 9:16 remains 1080×2060. Release: `npm run release -- 2.0.0` (tags and stamps the changelog; not run yet).
+硬规则：`dependencies` 保持 `{}`；禁止 CDN 或外部字体 URL；影片中禁止 `Date.now()` / `Math.random()` / CSS keyframes；9:16 固定 1080×2060。发版：`npm run release -- 2.0.0`（会打 tag 并写入 CHANGELOG；目前尚未执行）。
 
-## Documentation
+## 文档
 
-- [`skills/codepop/SKILL.md`](./skills/codepop/SKILL.md) — director workflow
-- [`skills/codepop/references/director-interview.md`](./skills/codepop/references/director-interview.md) — interview rounds
-- [`skills/codepop/references/vibe-craft.md`](./skills/codepop/references/vibe-craft.md) — anti-slop casebook
-- [`skills/codepop/references/stage-contract.md`](./skills/codepop/references/stage-contract.md) — stage contract and SDK
-- [`CONTEXT.md`](./CONTEXT.md) — architecture decisions
-- [`CHANGELOG.md`](./CHANGELOG.md) — release notes
+- [`skills/codepop/SKILL.md`](./skills/codepop/SKILL.md) — 导演工作流
+- [`skills/codepop/references/director-interview.md`](./skills/codepop/references/director-interview.md) — 分轮访谈
+- [`skills/codepop/references/vibe-craft.md`](./skills/codepop/references/vibe-craft.md) — 反塑料感判例
+- [`skills/codepop/references/stage-contract.md`](./skills/codepop/references/stage-contract.md) — 舞台契约与 SDK
+- [`CONTEXT.md`](./CONTEXT.md) — 架构决策
+- [`CHANGELOG.md`](./CHANGELOG.md) — 版本说明
 
 ## License
 

@@ -21,7 +21,7 @@ Thanks for helping make **CodePop** faster, livelier, and easier for developers 
 3. **Optional canvas FX**: hook celebratory sparkles/confetti into `src/web/player.html` if appropriate.
 4. **Document & test**:
    - Add a scene coverage assertion in `tests/motion-cdp.test.mjs`.
-   - Document its `props` in `skills/codepop/SKILL.md`, `README.md`, and `README.zh-CN.md`.
+   - Document its `props` in `skills/codepop/SKILL.md`, `README.md` (Chinese), and `README.en.md`.
 
 ## How to Add a New Theme
 

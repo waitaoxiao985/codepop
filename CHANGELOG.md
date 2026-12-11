@@ -16,7 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Studio v2**: `codepop preview <film.mjs>` with recursive hot reload (`film.mjs` + `scenes/`), ESM cache-busting, per-frame scrub, cue timeline, live audio, safe zones (none/douyin/reels/shorts) and styleframe PNG export.
 - **WebCodecs v2**: pure Canvas/WebGL films encode H.264 in-page (software-preferred) and mux with AAC; DOM/SVG films or failed encodes fall back to CDP with an explicit reason.
 - **Two flagship samples**: `examples/v2/swiss-editorial/` (1080×2060 Canvas editorial) and `examples/v2/product-craft/` (1920×1080 native DOM/SVG product demo), each with `brief.md`, `film.mjs`, styleframes, contact sheet and MP4.
-- **Docs**: v2-first `README.md` / `README.zh-CN.md`, refreshed `CONTEXT.md`, `tests/v2-stage4.test.mjs`.
+- **Docs**: v2-first `README.md` (Chinese, primary) / `README.en.md`, refreshed `CONTEXT.md`, `tests/v2-stage4.test.mjs`.
 
 #### Changed
 - `codepop render` and `codepop preview` accept `.mjs` films; `.json` storyboards keep the v1 path.
