@@ -22,7 +22,7 @@ CodePop 把**任意代码作品**渲染成确定性视频。你不是在"填 JSO
 4. **静态 Styleframe 签收**：先写最小视觉骨架，`codepop styleframe film.mjs --count 3` 出 2–3 张静帧给用户**一眼确认质感**。点头后再写完整动效。这是最省 token 的返工点。
 5. **写完整作品**：自由编写动效；先做最难的一镜，截图自检，再铺其余。
 6. **看图返工**：`codepop render film.mjs --sheet 12` 出带时间戳接触表，**亲自看图**找问题（重叠/裁切/静止/塑料感），逐轮修。判例见 `references/vibe-craft.md`。
-7. **渲染 + 技术门禁**：`codepop render film.mjs --out output/film.mp4`。默认只拦客观技术故障（JS 报错/NaN、黑屏坏帧、溢出裁切、非法 CSS 动画、非确定性），**不干涉审美**。
+7. **渲染 + 技术门禁**：先 `codepop check film.mjs` —— 只报客观技术故障（JS 报错 / `console.error` / NaN·Infinity、黑屏空帧、文字裁切溢出、非法 CSS 动画、可选 `--det` 非确定性），**不干涉审美**；通过后 `codepop render film.mjs --out output/film.mp4`。
 
 ## 2. 舞台契约速览
 ```js
@@ -31,8 +31,8 @@ export const meta = { width: 1920, height: 1080, fps: 30, duration: 8, title: 'm
 export function mount(root, ctx) { /* 建一次 DOM/Canvas；ctx.createCanvas() 可用 */ }
 export function render(t, ctx, state) { /* 仅为 t 的纯函数；state 跨帧持久但不得引入随机 */ }
 ```
-- `ctx`：`{ width, height, fps, duration, timeSec, root, safeZone, createCanvas() }`。
-- 任意 `width/height`（9:16 预设仍为 `1080×2060`）；安全区叠加可选。
+- `ctx`：`{ width, height, fps, duration, timeSec, root, safeZone, cues, audioLevel, audioLevelAt(t), createCanvas() }`。
+- 任意 `width/height`（9:16 预设仍为 `1080×2060`）；安全区叠加可选（`generic / douyin-9x16 / reels-9x16 / shorts-9x16 / youtube-16x9`）。
 
 ## 3. 中性原子 SDK（`import ... from 'codepop'`）
 - **motion**：`clamp/lerp/remap/easeOutCubic/easeInOutCubic/easeOutBack/spring/stepFps/stepJitter/wave/noise1D`
@@ -40,16 +40,19 @@ export function render(t, ctx, state) { /* 仅为 t 的纯函数；state 跨帧�
 - **camera**：`createLogCamera`（对数缩放 + 1/s 焦点权重，跨数量级不漂移）
 - **layout**：`opticalCenter/safeArea/typeScale/measureText/fitFontSize/wrapText`
 - **optics**：`applyHalation/applyFilmGrainAndVignette/drawPaperTexture/drawChalkStroke`
-- **rhythm**：`createBeatGrid/beatProgress/beatPulse/phraseProgress/quantizeToBeatGrid`（任意 BPM，无默认偏见）
+- **rhythm**：`createBeatGrid/beatProgress/beatPulse/phraseProgress/quantizeToBeatGrid/activeCue/activeWord/wordProgress`（任意 BPM，无默认偏见；cues 来自音频词级时间戳）
 
 ## 4. 命令
 ```bash
 codepop styleframe film.mjs [--times 0,2.5,5 | --count 3] [--out dir] [--safe-zone [platform]]   # 毫秒级静帧，无 ffmpeg
+codepop check film.mjs [--json] [--samples 12] [--det]                                          # 纯技术门禁，零审美评分
 codepop render film.mjs --sheet 12 [--cols 4] [--out sheet.png]                                  # 每格烧录精确时间戳
-codepop render film.mjs [--out output/film.mp4] [--concurrency 4] [--width N --height N --fps N --duration S]
-codepop preview film.mjs [--port 4321]                                                          # 实时预览
+codepop render film.mjs [--out output/film.mp4] [--concurrency 4] [--width N --height N --fps N --duration S] [--engine auto|cdp|webcodecs]
+codepop preview film.mjs [--port 4321]                                                          # Studio v2：递归热重载 + 安全区 + cues 时间轴 + 导出静帧
+codepop audit output/film.mp4 [--profile technical|douyin-knowledge]                            # 默认 technical；douyin 档才含 FLOOD/HOOK/STATIC_OVER_3S/Seam
 ```
 - v2 捕获默认 **software 渲染**以保证逐字节确定性；`--browser-gpu hardware` 可提速但放弃确定性保证。
+- 纯 Canvas/WebGL 作品在 `--engine auto|webcodecs` 下自动走 WebCodecs 加速；含可见 DOM/SVG 或编码失败会**显式**回退 CDP，不静默丢帧。
 - 旧 `.json` 分镜仍走 v1 兼容路径（`render/validate/audit` 不变）。
 
 ## 5. 确定性底线（不可违背）

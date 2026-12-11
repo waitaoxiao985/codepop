@@ -8,6 +8,23 @@ import { checkSeamGate } from './seam-gate.mjs';
 
 export { checkSeamGate };
 
+/**
+ * Audit profiles:
+ * - `technical` (default): objective defects only — dark, frozen, single-frame pops.
+ * - `douyin-knowledge` (alias `douyin`): adds FLOOD / HOOK / STATIC_OVER_3S / Seam Gate / subtitle lint.
+ * When no profile is given, a storyboard/script argument keeps the legacy douyin behavior;
+ * a bare MP4 audit defaults to technical (zero subjective aesthetic scoring).
+ */
+export const AUDIT_PROFILES = Object.freeze(['technical', 'douyin-knowledge']);
+
+export function resolveAuditProfile(profile, { script = null } = {}) {
+  const raw = String(profile || '').trim().toLowerCase();
+  if (!raw) return script ? 'douyin-knowledge' : 'technical';
+  if (raw === 'technical' || raw === 'tech') return 'technical';
+  if (raw === 'douyin' || raw === 'douyin-knowledge' || raw === 'knowledge') return 'douyin-knowledge';
+  throw new Error(`Unknown audit profile "${profile}". Expected: ${AUDIT_PROFILES.join(', ')}`);
+}
+
 const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000;
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 
@@ -673,7 +690,7 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
   const opts = typeof mp4PathOrOpts === 'string'
     ? { ...(maybeOpts || {}), mp4Path: mp4PathOrOpts }
     : (mp4PathOrOpts || {});
-  const { mp4Path, ffmpegBin, ffprobeBin, sampleFps, rgbSampleFps, script } = opts;
+  const { mp4Path, ffmpegBin, ffprobeBin, sampleFps, rgbSampleFps, script, profile } = opts;
 
   if (!mp4Path || typeof mp4Path !== 'string') {
     throw new Error('auditVideo requires a valid mp4Path');
@@ -682,6 +699,8 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
   if (!fs.existsSync(absPath)) {
     throw new Error(`Video file not found: ${absPath}`);
   }
+  const auditProfile = resolveAuditProfile(profile, { script });
+  const isDouyinProfile = auditProfile === 'douyin-knowledge';
 
   const bin = ffmpegBin || checkAudioTools()?.ffmpeg || 'ffmpeg';
   const probeBin = ffprobeBin || resolveFfprobeBin(bin);
@@ -703,7 +722,7 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
   const rgbHeight = Math.max(64, Math.min(320, rawRgbH % 2 === 0 ? rawRgbH : rawRgbH + 1));
 
   // Run ffmpeg passes + optional script loading concurrently for speed
-  const scriptPromise = script
+  const scriptPromise = isDouyinProfile && script
     ? (async () => {
       if (typeof script === 'string') {
         const absScript = path.resolve(script);
@@ -816,7 +835,7 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     });
   }
 
-  if (staticOver3sSegments.length > 0) {
+  if (isDouyinProfile && staticOver3sSegments.length > 0) {
     const maxStatic = round3(Math.max(...staticOver3sSegments.map((s) => s.duration)));
     penalty += Math.min(25, staticOver3sSegments.length * 10 + Math.round(Math.max(0, maxStatic - 3) * 3));
     const spans = staticOver3sSegments.map((s) => `${s.start}s-${s.end}s (${s.duration}s)`).join(', ');
@@ -839,7 +858,7 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     });
   }
 
-  if (floodFrames.length > 0) {
+  if (isDouyinProfile && floodFrames.length > 0) {
     penalty += Math.min(25, floodFrames.length * 4 + (floodRes.consecutiveMax >= 2 ? 6 : 0));
     const sampleSpans = floodFrames
       .slice(0, 6)
@@ -854,7 +873,7 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     });
   }
 
-  if (hookIssues.length > 0) {
+  if (isDouyinProfile && hookIssues.length > 0) {
     penalty += Math.min(25, hookIssues.length * 10);
     const hasErr = hookIssues.some((h) => h.severity === 'error') || hookIssues.length >= 2;
     issues.push({
@@ -865,7 +884,7 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     });
   }
 
-  if (scriptLint && scriptLint.warnings.length > 0) {
+  if (isDouyinProfile && scriptLint && scriptLint.warnings.length > 0) {
     penalty += Math.min(20, scriptLint.warnings.length * 4);
     const preview = scriptLint.warnings.slice(0, 3).join('; ');
     const more = scriptLint.warnings.length > 3 ? ` (+${scriptLint.warnings.length - 3} more)` : '';
@@ -878,7 +897,7 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     });
   }
 
-  if (seamGate && seamGate.issues.length > 0) {
+  if (isDouyinProfile && seamGate && seamGate.issues.length > 0) {
     const seamPenalty = Math.min(16, seamGate.issues.reduce((acc, it) => acc + (it.severity === 'error' ? 8 : 3), 0));
     penalty += seamPenalty;
     const preview = seamGate.issues.slice(0, 3).map((it) => `${it.code}: ${it.message}`).join('; ');
@@ -899,6 +918,7 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     file: absPath,
     ok: issues.length === 0,
     score,
+    profile: auditProfile,
     metadata,
     stats: {
       sampledFrames,
@@ -917,12 +937,12 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     },
     darkSegments,
     frozenSegments,
-    staticOver3sSegments,
+    staticOver3sSegments: isDouyinProfile ? staticOver3sSegments : [],
     singleFramePops,
-    floodFrames,
-    hookIssues,
-    scriptLint,
-    seamGate,
+    floodFrames: isDouyinProfile ? floodFrames : [],
+    hookIssues: isDouyinProfile ? hookIssues : [],
+    scriptLint: isDouyinProfile ? scriptLint : null,
+    seamGate: isDouyinProfile ? seamGate : null,
     issues,
   };
 }

@@ -18,6 +18,7 @@ import { auditVideo, runSubtitleLint } from '../src/audit.mjs';
 import { checkSeamGate } from '../src/seam-gate.mjs';
 import { generateStoryboardFromRepo } from '../src/from-repo.mjs';
 import { renderV2Styleframes, renderV2Sheet, renderV2Video, startV2Preview } from '../src/v2/render.mjs';
+import { checkFilm, formatCheckReport } from '../src/v2/check.mjs';
 
 const isV2Film = (p) => /\.mjs$/i.test(String(p || ''));
 
@@ -60,9 +61,11 @@ ${c.bold}COMMANDS${c.reset}
     --srt <path.srt>  --stills <t1,t2,...>  --sheet <N|t1,t2,...>  --motion <t0,t1>  --sfx-only [path.mp4]  --det  --motion-blur
     --gif <path.gif>  --gif-fps <n>  --gif-width <n>  --gif-full
   ${c.cyan}styleframe${c.reset} <film.mjs> [--times 0,2.5,5 | --count 3] [--out dir]  Fast static styleframes (no ffmpeg)
-    --width <n>  --height <n>  --fps <n>  --duration <sec>  --safe-zone [generic|douyin-9x16|youtube-16x9]
-  ${c.dim}v2 Code-First:${c.reset} render/preview accept a free film.mjs (mount/render); --sheet burns per-cell timestamps
-  ${c.cyan}audit${c.reset} <mp4> [--script <storyboard>] [--json] [--strict]  Run visual QA & Anti-Slop audit (dark, freeze, >3s static, pops, FLOOD, HOOK, Seam)
+    --width <n>  --height <n>  --fps <n>  --duration <sec>  --safe-zone [generic|douyin-9x16|reels-9x16|shorts-9x16|youtube-16x9]
+  ${c.cyan}check${c.reset} <film.mjs> [--json] [--samples 12] [--det]        Objective technical gate (JS errors, NaN, CSS animation, blank frames, clipping)
+  ${c.dim}v2 Code-First:${c.reset} render/preview accept a free film.mjs (mount/render); --sheet burns per-cell timestamps; preview = hot-reload Studio v2
+  ${c.cyan}audit${c.reset} <mp4> [--script <storyboard>] [--profile technical|douyin-knowledge] [--json] [--strict]
+    technical (default for bare MP4): dark/freeze/pops only; douyin-knowledge adds >3s static, FLOOD, HOOK, Seam
   ${c.cyan}bench${c.reset} <storyboard> [--frames 24] [--concurrency 1,2,4,6]   Measure capture speed per worker count
   ${c.cyan}from-repo${c.reset} [dir] [options]                        Inspect repo & generate storyboard JSON
     --out <json>  --aspect <ratio>  --theme <name>  --style <name>  --bgm <style>  --lang <en|zh|auto>
@@ -430,6 +433,7 @@ async function cmdPreview(positionals, flags) {
       height: flags.height !== undefined ? parsePositiveInt(flags.height, 'height') : undefined,
       fps: flags.fps !== undefined ? parsePositiveInt(flags.fps, 'fps') : undefined,
       duration: flags.duration !== undefined ? Number(flags.duration) : undefined,
+      noAudio: Boolean(flags['no-audio']),
     });
     console.log(`${c.bold}${c.magenta}CodePop v2 Preview${c.reset} at ${c.cyan}${preview.url}${c.reset} — ${resolved}\nPress Ctrl+C to stop.`);
     await new Promise((resolve) => {
@@ -610,7 +614,7 @@ async function cmdBench(positionals, flags) {
 }
 
 async function cmdAudit(positionals, flags) {
-  if (!positionals[0]) return fail('Missing video file path.\nUsage: codepop audit <mp4> [--script <storyboard>] [--json] [--strict]');
+  if (!positionals[0]) return fail('Missing video file path.\nUsage: codepop audit <mp4> [--script <storyboard>] [--profile technical|douyin-knowledge] [--json] [--strict]');
   const resolved = path.resolve(positionals[0]);
   if (!fs.existsSync(resolved)) return fail(`Video file not found: ${resolved}`);
   let scriptPath = null;
@@ -621,8 +625,14 @@ async function cmdAudit(positionals, flags) {
     scriptPath = path.resolve(flags.script);
     if (!fs.existsSync(scriptPath)) return fail(`Script file not found: ${scriptPath}`);
   }
+  if (flags.profile !== undefined) {
+    const p = String(flags.profile).toLowerCase();
+    if (!['technical', 'douyin-knowledge', 'douyin', 'tech'].includes(p)) {
+      return fail(`Invalid --profile "${flags.profile}". Expected: technical, douyin-knowledge`);
+    }
+  }
 
-  const report = await auditVideo(resolved, { script: scriptPath });
+  const report = await auditVideo(resolved, { script: scriptPath, profile: flags.profile });
   if (flags.json) {
     console.log(JSON.stringify(report, null, 2));
     return flags.strict && !report.ok ? 1 : 0;
@@ -631,12 +641,16 @@ async function cmdAudit(positionals, flags) {
   const m = report.metadata;
   const s = report.stats;
   const h = s.hook || {};
+  const isDouyin = report.profile === 'douyin-knowledge';
   const scoreColor = report.score >= 85 ? c.green : report.score >= 60 ? c.yellow : c.red;
   console.log(`${c.bold}${c.magenta}CodePop Visual QA Audit${c.reset}  ${report.file}`);
+  console.log(`  Profile: ${isDouyin ? 'douyin-knowledge (FLOOD/HOOK/STATIC_OVER_3S/Seam)' : 'technical (objective defects only)'}`);
   console.log(`  Specs:  ${m.width}x${m.height} @ ${m.fps}fps | ${fmtSec(m.duration)} | ${fmtBytes(m.sizeBytes)} | video=${m.videoCodec} | audio=${m.audioCodec || 'none'}`);
   console.log(`  Luma:   avg=${s.avgLuma} (min=${s.minLuma}, max=${s.maxLuma}) | motion=${s.avgMotion} | sampled=${s.sampledFrames} @ ${s.sampleFps}fps`);
-  console.log(`  Accent: peak=${((s.maxAccentRatio || 0) * 100).toFixed(1)}% (avg=${((s.avgAccentRatio || 0) * 100).toFixed(1)}%) | floodFrames=${report.floodFrames?.length ?? 0} (${s.rgbSize || '160x90'} @ ${s.rgbSampleFps || 2}fps)`);
-  console.log(`  Hook:   0–3s blockStd=${h.avgBlockStd ?? 0} | motionMAD=${h.avgMotionMad ?? 0} | open0.5s luma=${h.firstHalfSecLuma ?? 0} | issues=${report.hookIssues?.length ?? 0}`);
+  if (isDouyin) {
+    console.log(`  Accent: peak=${((s.maxAccentRatio || 0) * 100).toFixed(1)}% (avg=${((s.avgAccentRatio || 0) * 100).toFixed(1)}%) | floodFrames=${report.floodFrames?.length ?? 0} (${s.rgbSize || '160x90'} @ ${s.rgbSampleFps || 2}fps)`);
+    console.log(`  Hook:   0–3s blockStd=${h.avgBlockStd ?? 0} | motionMAD=${h.avgMotionMad ?? 0} | open0.5s luma=${h.firstHalfSecLuma ?? 0} | issues=${report.hookIssues?.length ?? 0}`);
+  }
   if (report.scriptLint) {
     const ls = report.scriptLint.stats || {};
     console.log(`  Script: ${report.scriptLint.script} | cues=${ls.count ?? 0} | max=${ls.maxCharsPerSec ?? 0} chars/s | em-dash=${ls.emDashCount ?? 0} | warnings=${report.scriptLint.warnings?.length ?? 0}`);
@@ -708,6 +722,8 @@ async function cmdStyleframe(positionals, flags) {
 async function cmdRenderV2(resolved, flags) {
   const browserGpu = flags['browser-gpu'] === undefined ? 'software' : String(flags['browser-gpu']);
   if (!BROWSER_GPU_MODES.includes(browserGpu)) return fail(`Invalid --browser-gpu "${browserGpu}". Expected: ${BROWSER_GPU_MODES.join(', ')}`);
+  const engine = flags.engine === undefined ? 'auto' : String(flags.engine);
+  if (!RENDER_ENGINES.includes(engine)) return fail(`Invalid --engine "${engine}". Expected: ${RENDER_ENGINES.join(', ')}`);
   const overrides = v2Overrides(flags);
   const baseName = path.basename(resolved, path.extname(resolved));
   const sheet = flags.sheet !== undefined ? parseSheetFlag(flags.sheet) : null;
@@ -732,10 +748,38 @@ async function cmdRenderV2(resolved, flags) {
       concurrency: flags.concurrency !== undefined ? parsePositiveInt(flags.concurrency, 'concurrency') : 1,
       format: flags.format === 'png' ? 'png' : 'jpeg',
       quality: flags.quality !== undefined ? parsePositiveInt(flags.quality, 'quality') : 90,
-      browserGpu, ffmpegBin, noAudio: Boolean(flags['no-audio']), onProgress: v2Progress('render'),
+      browserGpu, ffmpegBin, noAudio: Boolean(flags['no-audio']), engine, onProgress: v2Progress('render'),
     });
-    console.log(`${c.green}✓${c.reset} Done → ${res.outPath}  (${res.totalFrames} frames, ${res.meta.width}×${res.meta.height}@${res.meta.fps}${res.hasAudio ? ', audio' : ', silent'})`);
+    console.log(`${c.green}✓${c.reset} Done → ${res.outPath}  (${res.totalFrames} frames, ${res.meta.width}×${res.meta.height}@${res.meta.fps}${res.hasAudio ? ', audio' : ', silent'}${res.engine ? `, ${res.engine}` : ''})`);
     return 0;
+  } catch (err) {
+    return fail(err?.message || String(err));
+  }
+}
+
+async function cmdCheck(positionals, flags) {
+  const resolved = requireTargetFile(positionals,
+    'codepop check <film.mjs> [--json] [--samples 12] [--det] [--width N --height N --fps N --duration N]');
+  if (!resolved) return 1;
+  if (!isV2Film(resolved)) return fail('check expects a v2 Code-First film module (.mjs).');
+  const browserGpu = flags['browser-gpu'] === undefined ? 'software' : String(flags['browser-gpu']);
+  if (!BROWSER_GPU_MODES.includes(browserGpu)) return fail(`Invalid --browser-gpu "${browserGpu}". Expected: ${BROWSER_GPU_MODES.join(', ')}`);
+  const samples = flags.samples !== undefined ? parsePositiveInt(flags.samples, 'samples') : 12;
+  try {
+    const report = await checkFilm({
+      filmPath: resolved, samples, det: Boolean(flags.det), ...v2Overrides(flags),
+      browserGpu, noAudio: Boolean(flags['no-audio']),
+      onProgress: flags.json ? undefined : ({ phase, frame, totalFrames, percent }) => {
+        process.stdout.write(`\r  [${phase}] ${frame}/${totalFrames} (${percent}%)   `);
+      },
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      if (process.stdout.isTTY) process.stdout.write('\r' + ' '.repeat(64) + '\r');
+      console.log(formatCheckReport(report));
+    }
+    return report.ok ? (flags.strict && report.issues.length ? 1 : 0) : 1;
   } catch (err) {
     return fail(err?.message || String(err));
   }
@@ -745,6 +789,7 @@ const COMMANDS = {
   validate: cmdValidate, init: cmdInit, 'from-repo': cmdFromRepo,
   'install-skill': cmdInstallSkill, doctor: cmdDoctor, preview: cmdPreview,
   render: cmdRender, audit: cmdAudit, bench: cmdBench, styleframe: cmdStyleframe,
+  check: cmdCheck,
 };
 
 async function main() {

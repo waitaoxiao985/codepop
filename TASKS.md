@@ -1,13 +1,13 @@
 ## doing
-- [ ] 等待用户验收 Stage 2 音频能力后启动 Stage 3
+- [ ] 等待用户验收 Stage 3（技术门禁 / Studio v2 / WebCodecs）后启动 Stage 4
 
 ## todo
-- [ ] CodePop v2.0 Stage 3：纯技术门禁 `codepop check --json`、Audit `--profile` 拆分、热重载 Studio v2 与纯 Canvas/WebGL WebCodecs 加速
 - [ ] CodePop v2.0 Stage 4：Legacy 兼容层归档（`src/legacy/`）、补齐另外 2 条高反差样片、同步文档并发布 `v2.0.0`
 - [ ] 扩展 WebCodecs Canvas 渲染器至更多高频内置场景（或分段混渲）
 - [ ] 确认 `examples/vibe-gps-relativity-sample.json`（Act1+Act2 两幕小样，未跟踪）去留
 
 ## done
+- [x] **CodePop v2.0 Stage 3（技术门禁 / Audit 分档 / Studio v2 / WebCodecs）**：`src/v2/check.mjs` + `codepop check <film.mjs> [--json] [--samples N] [--det]` 无头抽帧仅报客观故障（JS/console.error、NaN·Infinity、CSS @keyframes/transition、黑帧/空帧/纯色帧、文字裁切/溢出、可选非确定性），结构化 `{code,severity,t,times,message,fix}`；`audit` 默认 `--profile technical`（暗场/冻结/闪帧），`--profile douyin-knowledge`（别名 douyin）保留 FLOOD/HOOK/STATIC_OVER_3S/Seam，带 `--script` 且未指定 profile 时平滑沿用旧行为；Studio v2（`preview film.mjs`）递归监听 film/scenes/assets、SSE + 相对 import nonce 穿透 ESM 缓存、逐帧拖拽/空格播放/方向键、安全区 none/douyin/reels/shorts、cues 时间轴刻度、一键导出 `styleframes/studio-*.png`、实时混音；纯 Canvas/WebGL 在 `--engine auto|webcodecs` 走页内 H.264 + ffmpeg 无损封装（DOM/SVG 或编码失败显式回退 CDP）；`tests/v2-stage3.test.mjs` 8/8；`npm test` 103/103、`validate:examples` 8/8、零依赖
 - [x] **CodePop v2.0 Stage 2（Audio-First 多轨音频与词级时间戳）**：`src/v2/audio-timeline.mjs`（voiceover/file/sfx 三轨、任意起止/增益/`duckOnVoDb` 闪避、`duration:'auto'`、浮点无损混音）；`voiceover.mjs` 增 `synthesizeVoiceoverTrack`（`edge-tts --write-subtitles` 词/句级 cues，缺失优雅降级静音+估算）；`rhythm.mjs` 增 `activeCue/activeWord/wordProgress`；`render.mjs`/`stage.html` 注入 `ctx.cues`+30Hz `ctx.audioLevel`/`audioLevelAt`，MP4 混入 AAC；CLI `--no-audio`；修复 `one-line` 字幕叠字（淡出-空白-淡入，`--sheet` 验真）；`tests/v2-audio.test.mjs` 9/9；`npm test` 95/95、`validate:examples` 8/8、零依赖
 - [x] **CodePop v2.0 Stage 1（MVP 最小闭环）**：Code-First 舞台（`src/v2/film-loader.mjs`+`stage.html`，import map `codepop`、持久 mount/render、作用域 CSS、任意宽高、可选安全区）+中性原子 SDK（`src/v2/sdk/` motion/random/camera/layout/optics/rhythm，零固定世界/HUD）+`codepop styleframe`（毫秒级无 ffmpeg）与时间戳 `--sheet`+重写 `skills/codepop/`（~200 行宪法+3 短卡，删旧 3 手册）+`tests/v2-stage.test.mjs`；样片《一条线，三次升级》静帧/接触表/MP4 全通，software 渲染逐字节确定；`npm test` 86/86、`validate:examples` 8/8、零依赖
 - [x] `#Vibe知识大赏` GPS 相对论短片《没有爱因斯坦，你的导航每天会飘走 11 公里》五幕全片交付：`examples/vibe-gps-relativity.json` + `examples/scenes/vibe-gps-relativity.mjs`（Act1 钩子 / Act2 尺度跃迁 / Act3 12fps 黑板拔河 / Act4 蓝图 One Native Move + 2.2s hush / Act5 百年时间轴 + 金句）；`output/vibe-gps-relativity/gps-9x16.mp4`（50.13s、1080×2060@30、63.6MB、纯音效无 BGM）；`validate --strict` 0 报错 0 字幕告警、`--det` 8/8、`audit` 100/100（flood 0 / Hook 0 / Seam 100 / 无冻结段）、16:9 响应式抽检通过

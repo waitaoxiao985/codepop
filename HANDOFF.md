@@ -1,5 +1,5 @@
-1. 进度：v2.0 Stage 2 完成：Audio-First 多轨（voiceover/file/sfx）+edge-tts 词级 cues+30Hz audioLevel 注入+MP4 混音 AAC；duration:'auto'；取消固定 BPM/bgm 偏见；修复 one-line 字幕叠字。test 95/95、examples 8/8、零依赖。
-2. 改动：新增 src/v2/audio-timeline.mjs、tests/v2-audio.test.mjs；voiceover 增 synthesizeVoiceoverTrack(--write-subtitles)；rhythm 增 activeCue/wordProgress；render/stage 注入 cues/audioLevel；CLI --no-audio；修 film.mjs 字幕；stage-contract 补音频契约。
-3. 下一步：Stage 3（check --json 技术门禁、Audit --profile、Studio v2、WebCodecs 加速）。
+1. 进度：v2.0 Stage 3 完成：`codepop check --json` 纯技术门禁（JS/console/NaN/CSS 动画/黑帧/裁切/`--det` 非确定，带 t 与 fix）；`audit` 默认 technical，`--profile douyin-knowledge` 保留旧规则；Studio v2 递归热重载（scenes/ 穿透 ESM 缓存）+ 逐帧/安全区/cues 刻度/导出静帧/实时音频；纯 Canvas/WebGL 自动 WebCodecs（失败显式回退 CDP）。test 103/103、examples 8/8、零依赖。
+2. 改动：新增 src/v2/check.mjs、tests/v2-stage3.test.mjs；render.mjs 增 SSE/预览 meta/模块改写/导出/WC 路径；stage.html 增控制台/检查探针/WC 编码/Studio UI；audit.mjs 增 profile；layout.mjs 增 reels/shorts；CLI 增 check、--profile、--engine；SKILL/stage-contract 同步。
+3. 下一步：Stage 4（Legacy 归档 src/legacy/、2 条高反差样片、文档同步、发版 v2.0.0）。
 4. 卡点：无。
-5. Bug：无（edge-tts 缺失降级静音+估算 cues；hardware GPU 非确定，默认 software）。
+5. Bug：无（WebCodecs 仅纯 Canvas/WebGL，DOM/SVG 或编码失败显式回退 CDP；hardware GPU 非确定，默认 software）。

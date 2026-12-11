@@ -43,11 +43,15 @@ export function resolveMeta(mod, overrides = {}, filmPath = '<film>') {
   return { width, height, fps, duration, title };
 }
 
-/** Dynamically import a film module and return { module, meta, baseDir, filmPath, filmUrl }. */
-export async function loadFilmModule(filmPath, overrides = {}) {
+/**
+ * Dynamically import a film module and return { module, meta, baseDir, filmPath, filmUrl }.
+ * `nonce` busts Node's ESM cache (used by Studio v2 to re-read meta/audio on hot reload).
+ */
+export async function loadFilmModule(filmPath, overrides = {}, { nonce = null } = {}) {
   const abs = path.resolve(String(filmPath));
   if (!fs.existsSync(abs)) throw new Error(`Film not found: ${abs}`);
-  const filmUrl = pathToFileURL(abs).href;
+  const baseUrl = pathToFileURL(abs).href;
+  const filmUrl = nonce ? `${baseUrl}?v=${encodeURIComponent(nonce)}` : baseUrl;
   const mod = await import(filmUrl);
   validateFilmModule(mod, abs);
   const meta = resolveMeta(mod, overrides, abs);

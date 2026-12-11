@@ -11,7 +11,17 @@ export function opticalCenter(width, height) {
 const SAFE_PRESETS = Object.freeze({
   generic: Object.freeze({ top: 0.06, right: 0.06, bottom: 0.06, left: 0.06 }),
   'douyin-9x16': Object.freeze({ top: 0.12, right: 0.14, bottom: 0.22, left: 0.12 }),
+  'reels-9x16': Object.freeze({ top: 0.13, right: 0.16, bottom: 0.25, left: 0.12 }),
+  'shorts-9x16': Object.freeze({ top: 0.11, right: 0.15, bottom: 0.22, left: 0.11 }),
   'youtube-16x9': Object.freeze({ top: 0.08, right: 0.06, bottom: 0.12, left: 0.06 }),
+});
+
+/** Studio v2 safe-zone toggle names → platform preset ids (none = off). */
+export const SAFE_ZONE_PLATFORMS = Object.freeze({
+  none: null,
+  douyin: 'douyin-9x16',
+  reels: 'reels-9x16',
+  shorts: 'shorts-9x16',
 });
 
 /**

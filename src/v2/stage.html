@@ -10,6 +10,7 @@
 <style>
   /* Scoped stage reset — film styles live inside #codepop-stage and never leak out. */
   html, body { margin: 0; padding: 0; background: #000; }
+  body.studio { padding: 16px 16px 132px; }
   #codepop-stage {
     position: relative;
     overflow: hidden;
@@ -32,18 +33,93 @@
     color: #eafff6; background: rgba(6, 10, 18, 0.72);
     border: 1px solid rgba(0, 255, 170, 0.45);
   }
+  /* Studio v2 console (outside the stage, so captures never include it). */
+  #codepop-studio {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10001;
+    background: rgba(8, 12, 20, 0.94); color: #dfe9ff;
+    border-top: 1px solid rgba(92, 225, 255, 0.28);
+    font: 13px/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    padding: 10px 14px 8px; box-sizing: border-box;
+  }
+  #codepop-studio .cp-bar { display: flex; align-items: center; gap: 10px; }
+  #codepop-studio button {
+    background: rgba(92, 225, 255, 0.10); color: #dfe9ff; cursor: pointer;
+    border: 1px solid rgba(92, 225, 255, 0.35); border-radius: 6px;
+    padding: 5px 10px; font: inherit;
+  }
+  #codepop-studio button:hover { background: rgba(92, 225, 255, 0.22); }
+  #codepop-studio button.active { background: rgba(92, 225, 255, 0.32); border-color: #5ce1ff; }
+  #cp-time { min-width: 132px; color: #9fb4d8; }
+  #codepop-studio .cp-track { position: relative; flex: 1; height: 24px; }
+  #cp-scrub { width: 100%; margin: 4px 0 0; accent-color: #5ce1ff; }
+  #cp-cues { position: absolute; left: 0; right: 0; top: 0; height: 7px; pointer-events: none; }
+  .cp-cue { position: absolute; top: 0; width: 2px; height: 100%; background: #5ce1ff; opacity: 0.8; }
+  #codepop-studio .cp-zones { display: flex; gap: 6px; }
+  #cp-status { display: block; margin-top: 4px; color: #7f93b5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #cp-status.error { color: #ff8a9b; }
+  #cp-fps { float: right; color: #5c7093; }
 </style>
 </head>
 <body>
 <div id="codepop-stage"><div id="codepop-safezone"></div><div id="codepop-label"></div></div>
+<div id="codepop-studio" hidden>
+  <div class="cp-bar">
+    <button id="cp-play" title="播放/暂停 (Space)">▶</button>
+    <span id="cp-time">0.00 / 0.00s</span>
+    <div class="cp-track">
+      <div id="cp-cues"></div>
+      <input id="cp-scrub" type="range" min="0" max="10" step="0.001" value="0" />
+    </div>
+    <div class="cp-zones">
+      <button data-zone="none" class="cp-zone active">无</button>
+      <button data-zone="douyin" class="cp-zone">抖音</button>
+      <button data-zone="reels" class="cp-zone">Reels</button>
+      <button data-zone="shorts" class="cp-zone">Shorts</button>
+    </div>
+    <button id="cp-export" title="导出当前帧为 PNG">导出静帧</button>
+  </div>
+  <span id="cp-status">Studio v2 · 热重载就绪</span><span id="cp-fps"></span>
+</div>
 <script type="module">
+  import { safeArea } from 'codepop';
+
   const stage = document.getElementById('codepop-stage');
   const safeEl = document.getElementById('codepop-safezone');
   const labelEl = document.getElementById('codepop-label');
+  const OVERLAY_IDS = new Set(['codepop-safezone', 'codepop-label']);
+  const ZONE_PLATFORM = { douyin: 'douyin-9x16', reels: 'reels-9x16', shorts: 'shorts-9x16' };
   let film = null;
   let ctx = null;
   let state = null;
   window.__CODEPOP_V2_ERROR__ = null;
+
+  // --- console capture (technical check + Studio status) ---
+  window.__CODEPOP_V2_CONSOLE__ = [];
+  const nativeConsoleError = console.error.bind(console);
+  console.error = (...args) => {
+    try {
+      window.__CODEPOP_V2_CONSOLE__.push(args.map((a) => {
+        try { return typeof a === 'string' ? a : (a && a.stack) || JSON.stringify(a); } catch { return String(a); }
+      }).join(' '));
+    } catch { /* ignore */ }
+    nativeConsoleError(...args);
+  };
+  window.addEventListener('error', (e) => {
+    const msg = e.message || (e.error && (e.error.stack || e.error.message));
+    if (!msg) return;
+    try { window.__CODEPOP_V2_CONSOLE__.push(`window.error: ${msg}`); } catch { /* ignore */ }
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e.reason;
+    const msg = (r && (r.stack || r.message)) || r;
+    if (!msg) return;
+    try { window.__CODEPOP_V2_CONSOLE__.push(`unhandledrejection: ${msg}`); } catch { /* ignore */ }
+  });
+  window.__CODEPOP_V2_DRAIN_CONSOLE__ = () => {
+    const out = window.__CODEPOP_V2_CONSOLE__.slice();
+    window.__CODEPOP_V2_CONSOLE__.length = 0;
+    return out;
+  };
 
   function buildCtx(payload) {
     const width = payload.width, height = payload.height;
@@ -122,9 +198,425 @@
     return { ok: true };
   };
 
-  // Live-preview bootstrap (only when opened with ?film=...; capture uses INIT directly).
+  // Safe-zone overlay: none | douyin | reels | shorts (Studio v2 + styleframe --safe-zone).
+  window.__CODEPOP_V2_SET_SAFEZONE__ = (mode) => {
+    const key = String(mode || 'none');
+    if (key === 'none' || !ZONE_PLATFORM[key]) { safeEl.style.display = 'none'; return { ok: true, mode: 'none' }; }
+    const z = safeArea({ width: stage.clientWidth, height: stage.clientHeight, platform: ZONE_PLATFORM[key] });
+    safeEl.style.display = 'block';
+    safeEl.style.left = z.x + 'px';
+    safeEl.style.top = z.y + 'px';
+    safeEl.style.width = z.w + 'px';
+    safeEl.style.height = z.h + 'px';
+    return { ok: true, mode: key, rect: z };
+  };
+
+  // --- objective technical probe (codepop check) ---
+  window.__CODEPOP_V2_CHECK_STATE__ = () => {
+    const issues = [];
+    const tag = (el) => `<${String(el.tagName || '?').toLowerCase()}>`;
+    const isOverlay = (el) => OVERLAY_IDS.has(el.id);
+    const stageCs = getComputedStyle(stage);
+    const hasVisualBackground = stageCs.backgroundImage !== 'none'
+      || (stageCs.backgroundColor !== 'rgba(0, 0, 0, 0)' && stageCs.backgroundColor !== 'rgb(0, 0, 0)');
+
+    // 1) NaN / Infinity leaking into attributes (inline styles, SVG geometry, canvas attrs).
+    for (const el of stage.querySelectorAll('*')) {
+      if (isOverlay(el)) continue;
+      for (const attr of el.attributes) {
+        if (/NaN|Infinity/.test(attr.value)) {
+          issues.push({
+            code: 'NAN_STYLE',
+            message: `${tag(el)} ${attr.name}="${String(attr.value).slice(0, 90)}"`,
+            fix: 'A computed value is NaN/Infinity; clamp or guard the math that feeds this attribute.',
+          });
+        }
+      }
+    }
+
+    // 2) CSS-driven animation (forbidden in the deterministic capture path).
+    const cssHits = [];
+    const walkRules = (rules) => {
+      for (const rule of rules) {
+        try {
+          if (rule.type === 7 || rule.constructor?.name === 'CSSKeyframesRule') {
+            cssHits.push(`@keyframes ${rule.name || ''}`.trim());
+          }
+          if (rule.cssRules) walkRules(rule.cssRules);
+          if (rule.style) {
+            const anim = rule.style.animationName || rule.style.animation || '';
+            const trans = rule.style.transition || rule.style.transitionProperty || '';
+            if (anim && anim !== 'none') cssHits.push(`${rule.selectorText || '@rule'} animation:${anim}`);
+            if (trans && trans !== 'none' && !/^all 0s/.test(trans)) cssHits.push(`${rule.selectorText || '@rule'} transition:${trans}`);
+          }
+        } catch { /* ignore cross-origin/unreadable rule */ }
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      try { walkRules(sheet.cssRules); } catch { /* ignore */ }
+    }
+    for (const el of stage.querySelectorAll('*')) {
+      const inline = el.getAttribute('style') || '';
+      if (/(^|;)\s*(animation|transition)\s*:/i.test(inline)) cssHits.push(`${tag(el)} inline ${inline.slice(0, 60)}`);
+    }
+    for (const hit of [...new Set(cssHits)]) {
+      issues.push({
+        code: 'CSS_ANIMATION',
+        message: `CSS-driven animation/transition found: ${hit}`,
+        fix: 'Remove @keyframes/transition/animation; drive every visual change from render(timeSec).',
+      });
+    }
+
+    // 3) Text clipped by its own box or pushed outside the stage.
+    const sr = stage.getBoundingClientRect();
+    for (const el of stage.querySelectorAll('*')) {
+      if (isOverlay(el) || ['CANVAS', 'STYLE', 'SCRIPT'].includes(el.tagName)) continue;
+      const text = (el.textContent || '').trim();
+      if (!text) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2) {
+        issues.push({
+          code: 'TEXT_CLIPPED',
+          message: `${tag(el)} "${text.slice(0, 40)}" clipped (${el.scrollWidth}x${el.scrollHeight} > ${el.clientWidth}x${el.clientHeight})`,
+          fix: 'Give the text more room, reduce its size, or wrap it; clipped glyphs are an objective defect.',
+        });
+      }
+      if (r.right > sr.right + 2 || r.bottom > sr.bottom + 2 || r.left < sr.left - 2 || r.top < sr.top - 2) {
+        issues.push({
+          code: 'TEXT_OVERFLOW',
+          message: `${tag(el)} "${text.slice(0, 40)}" extends outside the stage`,
+          fix: 'Keep text inside the frame or the safe zone; non-text bleed is allowed, text bleed is not.',
+        });
+      }
+    }
+
+    const content = [...stage.children].filter((el) => !isOverlay(el) && !['STYLE', 'SCRIPT'].includes(el.tagName));
+    return {
+      issues,
+      contentCount: content.length,
+      hasCanvas: Boolean(stage.querySelector('canvas')),
+      hasVisualBackground,
+    };
+  };
+
+  // --- WebCodecs fast path (pure Canvas/WebGL films only) ---
+  let wcCanvas = null;
+  const IGNORED_TAGS = new Set(['CANVAS', 'STYLE', 'SCRIPT']);
+
+  window.__CODEPOP_V2_WC_ELIGIBLE__ = () => {
+    if (!film || !ctx) return { eligible: false, reasons: ['stage not initialized'] };
+    const reasons = [];
+    const stageCs = getComputedStyle(stage);
+    if (stageCs.filter && stageCs.filter !== 'none') reasons.push('stage CSS filter is unsupported by the WebCodecs path');
+    if (stageCs.transform && stageCs.transform !== 'none') reasons.push('stage CSS transform is unsupported by the WebCodecs path');
+    for (const el of stage.querySelectorAll('*')) {
+      if (OVERLAY_IDS.has(el.id) || IGNORED_TAGS.has(el.tagName)) continue;
+      if (['IMG', 'VIDEO', 'SVG', 'IFRAME', 'PICTURE', 'OBJECT', 'EMBED'].includes(el.tagName)) {
+        reasons.push(`${el.tagName.toLowerCase()} element is visual DOM`);
+        continue;
+      }
+      if ((el.textContent || '').trim()) { reasons.push(`<${el.tagName.toLowerCase()}> contains text`); continue; }
+      const cs = getComputedStyle(el);
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') reasons.push(`<${el.tagName.toLowerCase()}> has a background image`);
+      else if (cs.backgroundColor && !/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor)) reasons.push(`<${el.tagName.toLowerCase()}> has a background color`);
+      else if (['Top', 'Right', 'Bottom', 'Left'].some((s) => parseFloat(cs[`border${s}Width`]) > 0)) reasons.push(`<${el.tagName.toLowerCase()}> has a border`);
+      else if (cs.boxShadow && cs.boxShadow !== 'none') reasons.push(`<${el.tagName.toLowerCase()}> has a box shadow`);
+    }
+    for (const c of stage.querySelectorAll('canvas')) {
+      const cs = getComputedStyle(c);
+      if (cs.filter && cs.filter !== 'none') reasons.push('canvas CSS filter is unsupported');
+      if (cs.mixBlendMode && cs.mixBlendMode !== 'normal') reasons.push('canvas blend mode is unsupported');
+      if (Number(cs.opacity) < 1) reasons.push('canvas CSS opacity is unsupported');
+      if (cs.transform && cs.transform !== 'none') reasons.push('canvas CSS transform is unsupported');
+    }
+    if (!stage.querySelector('canvas')) reasons.push('no canvas element found');
+    return { eligible: reasons.length === 0, reasons: [...new Set(reasons)], canvases: stage.querySelectorAll('canvas').length };
+  };
+
+  function composeFrameCanvas() {
+    if (!wcCanvas) wcCanvas = document.createElement('canvas');
+    const out = wcCanvas;
+    if (out.width !== ctx.width) out.width = ctx.width;
+    if (out.height !== ctx.height) out.height = ctx.height;
+    const g = out.getContext('2d', { alpha: false });
+    const bg = getComputedStyle(stage).backgroundColor;
+    g.fillStyle = bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#000';
+    g.fillRect(0, 0, out.width, out.height);
+    const sr = stage.getBoundingClientRect();
+    const sx = sr.width > 0 ? out.width / sr.width : 1;
+    const sy = sr.height > 0 ? out.height / sr.height : 1;
+    for (const c of stage.querySelectorAll('canvas')) {
+      const r = c.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      g.drawImage(c, (r.left - sr.left) * sx, (r.top - sr.top) * sy, r.width * sx, r.height * sy);
+    }
+    return out;
+  }
+
+  window.__CODEPOP_V2_WC_ENCODE__ = async (opts = {}) => {
+    const fps = Number(opts.fps) || ctx.fps;
+    const startFrame = Math.max(0, Math.round(Number(opts.startFrame) || 0));
+    const endFrame = Math.max(startFrame + 1, Math.round(Number(opts.totalFrames) || ctx.duration * fps));
+    const width = ctx.width, height = ctx.height;
+    if (typeof VideoEncoder !== 'function' || typeof VideoFrame !== 'function') {
+      throw new Error('WebCodecs VideoEncoder/VideoFrame is not available in this browser');
+    }
+    const bitrate = Number(opts.bitrate) || 12_000_000;
+    let config = null;
+    const codecs = [...new Set([opts.codec, 'avc1.640033', 'avc1.640028', 'avc1.4d0033', 'avc1.42e028'].filter(Boolean))];
+    for (const hardwareAcceleration of ['prefer-software', 'no-preference', 'prefer-hardware']) {
+      for (const codec of codecs) {
+        const candidate = { codec, width, height, bitrate, framerate: fps, hardwareAcceleration, latencyMode: 'quality', avc: { format: 'annexb' } };
+        try {
+          const support = await VideoEncoder.isConfigSupported(candidate);
+          if (support?.supported) { config = candidate; break; }
+        } catch { /* try next */ }
+      }
+      if (config) break;
+    }
+    if (!config) throw new Error(`No supported H.264 WebCodecs config for ${width}x${height} @ ${fps}fps`);
+    let encodeError = null;
+    let pending = Promise.resolve();
+    const encoder = new VideoEncoder({
+      output: (chunk) => {
+        const bytes = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(bytes);
+        pending = pending.then(() => fetch('/__wc_chunk', { method: 'POST', body: bytes })).catch((e) => { encodeError = e; });
+      },
+      error: (e) => { encodeError = e; window.__CODEPOP_V2_ERROR__ = String((e && e.stack) || e); },
+    });
+    encoder.configure(config);
+    const total = endFrame - startFrame;
+    try {
+      for (let i = startFrame; i < endFrame; i++) {
+        const t = i / fps;
+        window.__CODEPOP_V2_SEEK__(t);
+        const canvas = composeFrameCanvas();
+        const frame = new VideoFrame(canvas, {
+          timestamp: Math.round((i / fps) * 1e6),
+          duration: Math.round(1e6 / fps),
+        });
+        encoder.encode(frame, { keyFrame: (i - startFrame) % 60 === 0 });
+        frame.close();
+        if (encoder.encodeQueueSize > 8) {
+          while (encoder.encodeQueueSize > 4) await new Promise((r) => setTimeout(r, 2));
+        }
+        if (encodeError) throw encodeError;
+        if ((i - startFrame) % 15 === 0 || i === endFrame - 1) {
+          fetch('/__wc_progress', {
+            method: 'POST',
+            body: JSON.stringify({ frame: i - startFrame + 1, totalFrames: total }),
+          }).catch(() => {});
+        }
+      }
+      await encoder.flush();
+      await pending;
+      if (encodeError) throw encodeError;
+      return { ok: true, frames: total, codec: config.codec };
+    } finally {
+      try { encoder.close(); } catch { /* already closed */ }
+    }
+  };
+
+  // --- Studio v2 (live preview only; capture never uses this path) ---
+  const studioEl = document.getElementById('codepop-studio');
+  const playBtn = document.getElementById('cp-play');
+  const timeEl = document.getElementById('cp-time');
+  const scrubEl = document.getElementById('cp-scrub');
+  const cuesEl = document.getElementById('cp-cues');
+  const statusEl = document.getElementById('cp-status');
+  const exportBtn = document.getElementById('cp-export');
+  const fpsEl = document.getElementById('cp-fps');
+  let studio = null;
+
+  const setStatus = (text, isError = false) => {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('error', Boolean(isError));
+  };
+
+  const fetchPreviewMeta = async () => {
+    const res = await fetch('/__codepop__/preview-meta.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`preview-meta.json ${res.status}`);
+    return res.json();
+  };
+
+  function applyZone(mode) {
+    const res = window.__CODEPOP_V2_SET_SAFEZONE__(mode);
+    studio.zone = res.mode || 'none';
+    for (const btn of studioEl.querySelectorAll('.cp-zone')) {
+      btn.classList.toggle('active', btn.dataset.zone === studio.zone);
+    }
+  }
+
+  function renderCueMarkers(cues) {
+    cuesEl.innerHTML = '';
+    const dur = studio.meta.duration || 1;
+    for (const cue of cues || []) {
+      const start = Math.max(0, Math.min(dur, Number(cue.start) || 0));
+      const tick = document.createElement('span');
+      tick.className = 'cp-cue';
+      tick.style.left = `${(start / dur) * 100}%`;
+      tick.title = `${start.toFixed(2)}s ${cue.text || ''}`.trim();
+      cuesEl.appendChild(tick);
+    }
+  }
+
+  function setTimeLabel(t) {
+    const dur = studio.meta.duration || 0;
+    timeEl.textContent = `${t.toFixed(2)} / ${dur.toFixed(2)}s`;
+    scrubEl.value = String(t);
+  }
+
+  function seekStudio(t, { syncAudio = true } = {}) {
+    const dur = studio.meta.duration || 0;
+    const tt = Math.max(0, Math.min(Math.max(0, dur - 1e-4), Number(t) || 0));
+    studio.time = tt;
+    try { window.__CODEPOP_V2_SEEK__(tt); } catch (e) { setStatus(`渲染失败：${e.message}`, true); }
+    setTimeLabel(tt);
+    if (syncAudio && studio.audio) {
+      try { studio.audio.currentTime = Math.min(tt, studio.audio.duration || dur); } catch { /* not ready */ }
+    }
+  }
+
+  function pauseStudio() {
+    if (!studio) return;
+    studio.playing = false;
+    playBtn.textContent = '▶';
+    cancelAnimationFrame(studio.raf);
+    if (studio.audio) studio.audio.pause();
+  }
+
+  function playStudio() {
+    if (!studio || studio.playing) return;
+    studio.playing = true;
+    playBtn.textContent = '⏸';
+    if (studio.audio) {
+      try { studio.audio.currentTime = studio.time; } catch { /* ignore */ }
+      studio.audio.play().catch(() => {});
+    }
+    studio.base = studio.time;
+    studio.wall = performance.now();
+    const loop = () => {
+      if (!studio || !studio.playing) return;
+      const dur = studio.meta.duration || 1;
+      const t = (studio.base + (performance.now() - studio.wall) / 1000) % dur;
+      const drift = studio.audio ? Math.abs((studio.audio.currentTime || 0) - t) : 0;
+      seekStudio(t, { syncAudio: drift > 0.25 });
+      studio.raf = requestAnimationFrame(loop);
+    };
+    studio.raf = requestAnimationFrame(loop);
+  }
+
+  async function reloadFromServer(info = {}) {
+    if (!studio || studio.reloading) return;
+    studio.reloading = true;
+    const keepT = studio.time;
+    const wasPlaying = studio.playing;
+    pauseStudio();
+    try {
+      const meta = await fetchPreviewMeta();
+      for (const child of [...stage.children]) if (!OVERLAY_IDS.has(child.id)) child.remove();
+      for (const node of studio.headAdded) { try { node.remove(); } catch { /* ignore */ } }
+      studio.headAdded = [];
+      const before = new Set(document.head.children);
+      await window.__CODEPOP_V2_INIT__(meta);
+      for (const node of document.head.children) if (!before.has(node)) studio.headAdded.push(node);
+      studio.meta = meta;
+      scrubEl.max = String(meta.duration);
+      scrubEl.step = String(1 / (meta.fps || 30));
+      renderCueMarkers(meta.cues || []);
+      if (studio.audio) studio.audio.pause();
+      studio.audio = meta.audioUrl ? new Audio(meta.audioUrl) : null;
+      if (studio.audio) studio.audio.preload = 'auto';
+      fpsEl.textContent = `${meta.width}×${meta.height} @ ${meta.fps}fps`;
+      applyZone(studio.zone);
+      seekStudio(Math.min(keepT, meta.duration - 1e-4), { syncAudio: false });
+      setStatus(`已热重载 · ${new Date().toLocaleTimeString()}${info.changed ? ` · ${info.changed}` : ''}`);
+      if (wasPlaying) playStudio();
+    } catch (e) {
+      setStatus(`重载失败：${e.message}`, true);
+    } finally {
+      studio.reloading = false;
+    }
+  }
+
+  async function bootStudio() {
+    document.body.classList.add('studio');
+    studioEl.hidden = false;
+    const meta = await fetchPreviewMeta();
+    const before = new Set(document.head.children);
+    await window.__CODEPOP_V2_INIT__(meta);
+    const headAdded = [...document.head.children].filter((n) => !before.has(n));
+    studio = {
+      meta, time: 0, playing: false, zone: 'none', raf: 0, wall: 0, base: 0,
+      audio: meta.audioUrl ? new Audio(meta.audioUrl) : null, headAdded, reloading: false,
+    };
+    if (studio.audio) studio.audio.preload = 'auto';
+    scrubEl.max = String(meta.duration);
+    scrubEl.step = String(1 / (meta.fps || 30));
+    fpsEl.textContent = `${meta.width}×${meta.height} @ ${meta.fps}fps`;
+    renderCueMarkers(meta.cues || []);
+    setTimeLabel(0);
+    applyZone('none');
+
+    playBtn.addEventListener('click', () => (studio.playing ? pauseStudio() : playStudio()));
+    scrubEl.addEventListener('input', () => { pauseStudio(); seekStudio(Number(scrubEl.value)); });
+    for (const btn of studioEl.querySelectorAll('.cp-zone')) {
+      btn.addEventListener('click', () => applyZone(btn.dataset.zone));
+    }
+    exportBtn.addEventListener('click', async () => {
+      pauseStudio();
+      setStatus('正在导出静帧…');
+      try {
+        const res = await fetch('/__codepop__/styleframe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ t: studio.time }),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'export failed');
+        setStatus(`已导出：${data.path}`);
+      } catch (e) {
+        setStatus(`导出失败：${e.message}`, true);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      const target = e.target;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName)) return;
+      if (e.code === 'Space') { e.preventDefault(); studio.playing ? pauseStudio() : playStudio(); }
+      else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+        e.preventDefault();
+        pauseStudio();
+        const step = (e.shiftKey ? 1 : 1 / (studio.meta.fps || 30)) * (e.code === 'ArrowRight' ? 1 : -1);
+        seekStudio(studio.time + step);
+      }
+    });
+
+    const es = new EventSource('/__codepop__/events');
+    es.addEventListener('reload', (ev) => {
+      let data = {};
+      try { data = JSON.parse(ev.data || '{}'); } catch { /* ignore */ }
+      reloadFromServer(data);
+    });
+    es.addEventListener('reload-error', (ev) => {
+      let data = {};
+      try { data = JSON.parse(ev.data || '{}'); } catch { /* ignore */ }
+      setStatus(`重载失败：${data.error || 'unknown error'}`, true);
+    });
+    es.onopen = () => setStatus('Studio v2 · 热重载已连接');
+    es.onerror = () => setStatus('Studio 连接断开，等待重连…', true);
+    seekStudio(0, { syncAudio: false });
+  }
+
+  // Live-preview bootstrap. `?studio=1` = Studio v2 console; `?film=` = legacy quick look.
   const params = new URLSearchParams(location.search);
-  if (params.has('film')) {
+  if (params.get('studio') === '1') {
+    bootStudio().catch((e) => {
+      studioEl.hidden = false;
+      setStatus(`Studio 启动失败：${e.message}`, true);
+    });
+  } else if (params.has('film')) {
     const payload = {
       filmUrl: new URL(params.get('film'), location.origin).href,
       width: Number(params.get('w')) || 1920,
@@ -147,8 +639,6 @@
       }
     }).catch((e) => { window.__CODEPOP_V2_ERROR__ = String(e && e.stack || e); });
   }
-
-  window.__CODEPOP_V2_READY__ = true;
 </script>
 </body>
 </html>
