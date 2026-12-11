@@ -1,5 +1,5 @@
 ## doing
-- [ ] 等待用户验收 Stage 1 样片（`examples/v2/one-line/`）后启动 Stage 2
+- [ ] 等待用户验收 Stage 1 样片（`examples/v2/one-line/`，已推送 `9eceafe`）后启动 Stage 2
 
 ## todo
 - [ ] CodePop v2.0 Stage 2：Audio-First 多轨音频与 `edge-tts` 词级时间戳（`ctx.cues`）
