@@ -15,6 +15,45 @@ const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const round = (v, n = 2) => Math.round(Number(v) * 10 ** n) / 10 ** n;
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
+// Browser compositing is not byte-stable across seek histories for DOM films:
+// Chrome repaints dirty tiles with slightly different rasterization (observed
+// ±6 channel levels on a small fraction of pixels). Pure-canvas films are
+// compared byte-for-byte; DOM films may differ only within this tight budget.
+export const DET_TOLERANCE = { maxChannelDelta: 8, maxDiffRatio: 0.0002 };
+
+/** True when two screenshots are identical within the compositor-noise budget. */
+export function pngsVisuallyEqual(a, b, {
+  maxChannelDelta = DET_TOLERANCE.maxChannelDelta,
+  maxDiffRatio = DET_TOLERANCE.maxDiffRatio,
+} = {}) {
+  let A;
+  let B;
+  try {
+    A = decodePng(a);
+    B = decodePng(b);
+  } catch {
+    return false;
+  }
+  if (A.width !== B.width || A.height !== B.height) return false;
+  const total = A.width * A.height;
+  const allowed = Math.max(64, Math.floor(total * maxDiffRatio));
+  let differing = 0;
+  for (let i = 0; i < A.data.length; i += 4) {
+    const d = Math.max(
+      Math.abs(A.data[i] - B.data[i]),
+      Math.abs(A.data[i + 1] - B.data[i + 1]),
+      Math.abs(A.data[i + 2] - B.data[i + 2]),
+      Math.abs(A.data[i + 3] - B.data[i + 3]),
+    );
+    if (d > maxChannelDelta) return false;
+    if (d > 0) {
+      differing++;
+      if (differing > allowed) return false;
+    }
+  }
+  return true;
+}
+
 /** Decode a non-interlaced 8-bit PNG (grayscale/RGB/GA/RGBA) without dependencies. */
 export function decodePng(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 8 || !buf.subarray(0, 8).equals(PNG_SIG)) {
@@ -158,6 +197,7 @@ export async function checkFilm({
   const raw = [];
   const frames = [];
   let stageContent = null;
+  let pureCanvas = false;
 
   const server = await startV2StaticServer({ baseDir: loaded.baseDir });
   const browser = await CdpBrowser.launch({
@@ -166,6 +206,8 @@ export async function checkFilm({
   try {
     const page = await browser.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: 1 });
     await initV2Page(page, server.baseUrl, loaded.filmPath, meta, null, audio);
+    const wcProbe = await page.evaluate('window.__CODEPOP_V2_WC_ELIGIBLE__()').catch(() => null);
+    pureCanvas = Boolean(wcProbe && wcProbe.eligible);
 
     for (let i = 0; i < timestamps.length; i++) {
       const t = timestamps[i];
@@ -212,10 +254,14 @@ export async function checkFilm({
               await page.evaluate(`window.__CODEPOP_V2_SEEK__(${t})`);
               return page.screenshot({ format: 'png' });
             })();
-            if (sha256(buf) !== sha256(again)) {
+            const byteEqual = sha256(buf) === sha256(again);
+            const stable = byteEqual || (!pureCanvas && pngsVisuallyEqual(buf, again));
+            if (!stable) {
               raw.push({
                 code: 'NONDETERMINISM', severity: 'error', t,
-                message: `Two captures of t=${t}s differ byte-for-byte`,
+                message: pureCanvas
+                  ? `Two captures of t=${t}s differ byte-for-byte`
+                  : `Two captures of t=${t}s differ beyond the compositor-noise tolerance`,
                 fix: 'Remove Math.random()/Date.now()/performance.now()/CSS keyframes; derive every value from render(timeSec).',
               });
             }
@@ -276,6 +322,7 @@ export async function checkFilm({
     meta: { width: meta.width, height: meta.height, fps: meta.fps, duration: meta.duration },
     samples: timestamps,
     det: Boolean(det),
+    detMode: det ? (pureCanvas ? 'strict' : 'visual') : null,
     issues,
     summary: { errors, warnings, samples: timestamps.length },
   };

@@ -19,6 +19,7 @@ import {
 export { RENDER_ENGINES, WEBCODECS_BUILTIN_SCENES, pickAvcCodec, resolveWebCodecsBitrate, inspectWebCodecsEligibility, resolveRenderEngine };
 
 const WEB_DIR = fileURLToPath(new URL('./web', import.meta.url));
+const LEGACY_DIR = fileURLToPath(new URL('./legacy', import.meta.url));
 const VIDEO_PLATE_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const VIDEO_PLATE_VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.mkv']);
 
@@ -311,6 +312,12 @@ function startStaticServer({ webDir, baseDir, platesDir = null, onChunk = null, 
       filePath = resolveSafeFile(platesDir, rel);
     } else if (pathname.startsWith('/assets/')) {
       filePath = resolveAssetPath(baseDir, pathname.slice(8));
+    } else if (pathname.startsWith('/legacy/')) {
+      let rel;
+      try { rel = decodeURIComponent(pathname.slice('/legacy/'.length)); } catch {
+        return sendText(res, 400, 'Bad Request');
+      }
+      filePath = resolveSafeFile(LEGACY_DIR, rel);
     } else {
       let rel;
       try { rel = decodeURIComponent(pathname === '/' ? '/player.html' : pathname).replace(/^\/+/, ''); } catch {

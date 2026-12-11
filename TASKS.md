@@ -1,12 +1,13 @@
 ## doing
-- [ ] 等待用户验收 Stage 3（技术门禁 / Studio v2 / WebCodecs）后启动 Stage 4
+- [ ] 等待用户验收 v2.0 两条样片（MP4 + 接触表 + 静帧），通过后发版
 
 ## todo
-- [ ] CodePop v2.0 Stage 4：Legacy 兼容层归档（`src/legacy/`）、补齐另外 2 条高反差样片、同步文档并发布 `v2.0.0`
-- [ ] 扩展 WebCodecs Canvas 渲染器至更多高频内置场景（或分段混渲）
+- [ ] 验收通过后执行 `npm run release -- 2.0.0`（bump `package.json`、CHANGELOG 盖章、打 tag、push）
+- [ ] 发版后评估：扩展 WebCodecs Canvas 覆盖或补更多 v2 样片；Legacy 保持冻结
 - [ ] 确认 `examples/vibe-gps-relativity-sample.json`（Act1+Act2 两幕小样，未跟踪）去留
 
 ## done
+- [x] **CodePop v2.0 Stage 4（Legacy 归档 / 旗舰样片 / 发版准备）**：v1 预设、固定世界、物理玩具与 `from-repo` 迁入 `src/legacy/`，旧路径薄 re-export，v1 静态服务器增 `/legacy/` 路由，`src/v2/` 零 legacy 依赖；新增 `examples/v2/swiss-editorial/`（1080×2060 Canvas 印刷：暖纸/墨黑/朱红、四页揭纸、网格/图示/版权页、内置翻页音效）与 `examples/v2/product-craft/`（1920×1080 原生 DOM/SVG：任务应用、弹簧光标、对数相机推拉、命令面板、详情页、音频电平条），各出 `brief.md`、`film.mjs`、`styleframes/`、`output/v2-*-sheet.png`、`output/v2-*-mp4`；两条样片 `codepop check --json` 0 错、`--det` 通过；中英 README 重写为 v2-first（访谈→静帧→写码→看图→门禁→渲染，v1 标注 Legacy），`CONTEXT.md` 更新，`CHANGELOG.md` 增 v2.0.0 小节（暂存 Unreleased，未打 tag/未 release）；`tests/v2-stage4.test.mjs` 7/7；`npm test` 110/110、`validate:examples` 8/8、零依赖
 - [x] **CodePop v2.0 Stage 3（技术门禁 / Audit 分档 / Studio v2 / WebCodecs）**：`src/v2/check.mjs` + `codepop check <film.mjs> [--json] [--samples N] [--det]` 无头抽帧仅报客观故障（JS/console.error、NaN·Infinity、CSS @keyframes/transition、黑帧/空帧/纯色帧、文字裁切/溢出、可选非确定性），结构化 `{code,severity,t,times,message,fix}`；`audit` 默认 `--profile technical`（暗场/冻结/闪帧），`--profile douyin-knowledge`（别名 douyin）保留 FLOOD/HOOK/STATIC_OVER_3S/Seam，带 `--script` 且未指定 profile 时平滑沿用旧行为；Studio v2（`preview film.mjs`）递归监听 film/scenes/assets、SSE + 相对 import nonce 穿透 ESM 缓存、逐帧拖拽/空格播放/方向键、安全区 none/douyin/reels/shorts、cues 时间轴刻度、一键导出 `styleframes/studio-*.png`、实时混音；纯 Canvas/WebGL 在 `--engine auto|webcodecs` 走页内 H.264（prefer-software，两次渲染逐字节一致）+ ffmpeg 无损封装（DOM/SVG 或编码失败显式回退 CDP）；Studio v2 UI 实测安全区/导出/热重载无残留；`tests/v2-stage3.test.mjs` 8/8；`npm test` 103/103、`validate:examples` 8/8、零依赖
 - [x] **CodePop v2.0 Stage 2（Audio-First 多轨音频与词级时间戳）**：`src/v2/audio-timeline.mjs`（voiceover/file/sfx 三轨、任意起止/增益/`duckOnVoDb` 闪避、`duration:'auto'`、浮点无损混音）；`voiceover.mjs` 增 `synthesizeVoiceoverTrack`（`edge-tts --write-subtitles` 词/句级 cues，缺失优雅降级静音+估算）；`rhythm.mjs` 增 `activeCue/activeWord/wordProgress`；`render.mjs`/`stage.html` 注入 `ctx.cues`+30Hz `ctx.audioLevel`/`audioLevelAt`，MP4 混入 AAC；CLI `--no-audio`；修复 `one-line` 字幕叠字（淡出-空白-淡入，`--sheet` 验真）；`tests/v2-audio.test.mjs` 9/9；`npm test` 95/95、`validate:examples` 8/8、零依赖
 - [x] **CodePop v2.0 Stage 1（MVP 最小闭环）**：Code-First 舞台（`src/v2/film-loader.mjs`+`stage.html`，import map `codepop`、持久 mount/render、作用域 CSS、任意宽高、可选安全区）+中性原子 SDK（`src/v2/sdk/` motion/random/camera/layout/optics/rhythm，零固定世界/HUD）+`codepop styleframe`（毫秒级无 ffmpeg）与时间戳 `--sheet`+重写 `skills/codepop/`（~200 行宪法+3 短卡，删旧 3 手册）+`tests/v2-stage.test.mjs`；样片《一条线，三次升级》静帧/接触表/MP4 全通，software 渲染逐字节确定；`npm test` 86/86、`validate:examples` 8/8、零依赖

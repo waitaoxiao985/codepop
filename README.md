@@ -2,7 +2,8 @@
 
 # CodePop
 
-**Turn any repository or JSON storyboard into beat-synced 9:16 / 16:9 motion-graphics videos — with zero npm dependencies.**
+**Code-First video engine. You write the film — not a template.**
+Zero npm dependencies · fully offline · deterministic to the frame · 9:16 1080×2060 & 16:9 1920×1080
 
 [![CI](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml/badge.svg)](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/github/v/release/waitaoxiao985/codepop?label=version&color=60a5fa&style=flat)
@@ -16,36 +17,41 @@
 
 ---
 
-## Showcase
+## Two flagship films, zero shared templates
 
-<table>
-  <tr>
-    <td align="center" width="66%"><a href="https://github.com/waitaoxiao985/codepop/releases/latest/download/codepop-showcase-16x9.mp4"><img src="./assets/codepop-16x9-preview.gif" alt="CodePop 16:9 showcase" width="100%" /></a><br /><strong>16:9 Widescreen</strong> · <code>candy-pop</code> + <code>pop-128</code><br /><a href="https://github.com/waitaoxiao985/codepop/releases/latest/download/codepop-showcase-16x9.mp4">Download 1080p MP4</a></td>
-    <td align="center" width="34%"><a href="https://github.com/waitaoxiao985/codepop/releases/latest/download/agent-continue-codepop-9x16.mp4"><img src="./assets/agent-continue-9x16-preview.gif" alt="CodePop 9:16 Douyin showcase" width="230" /></a><br /><strong>9:16 Douyin / Reels</strong> · <code>cyber-neon</code><br /><a href="https://github.com/waitaoxiao985/codepop/releases/latest/download/agent-continue-codepop-9x16.mp4">Download 1080×1920 MP4</a></td>
-  </tr>
-</table>
+**秩序 / ORDER** — 1080×2060, Canvas 2D. Warm paper, ink black, one vermillion accent. Four press-sheet pages revealed top-down: masthead, three-column grid, geometric diagram, colophon.
+Source: [`examples/v2/swiss-editorial/film.mjs`](./examples/v2/swiss-editorial/film.mjs)
 
-<div align="center">
-  <img src="./assets/studio-preview.png" alt="CodePop Studio" width="900" /><br />
-  <em><strong>CodePop Studio</strong> — beat waveform timeline, live JSON editor, safe-zone overlay, theme switcher and one-click PNG snapshot.</em>
-</div>
+![Swiss editorial contact sheet](./assets/v2-swiss-editorial-sheet.png)
 
-## Why CodePop?
+**FOCUS / 一次勾选** — 1920×1080, native HTML/CSS/SVG. A calm task app, a physically sprung cursor, a log-zoom camera push, a command palette, and audio-reactive bars.
+Source: [`examples/v2/product-craft/film.mjs`](./examples/v2/product-craft/film.mjs)
 
-Most programmatic video stacks ask you to install a 400 MB React/Webpack/Puppeteer toolchain just to render a 30-second clip. CodePop is a single zero-dependency Node.js ESM engine with a built-in repo analyzer, procedural music and deterministic frame rendering.
+![Product craft contact sheet](./assets/v2-product-craft-sheet.png)
 
-| | **CodePop** | Remotion | Motion Canvas | Manim |
-| :--- | :---: | :---: | :---: | :---: |
-| Zero npm dependencies | **0** | React + Webpack | Vite + TS | Python + LaTeX |
-| Repo → video in one command | **Built-in** | Manual | Manual | Manual |
-| Animated SVG, code diff, device mockups | **20 presets** | DIY React | Canvas API | Python scripts |
-| Live Studio + JSON editor | **Built-in** | Remotion Studio | Motion Canvas UI | External |
-| Copyright-free BGM + SFX | **5 + 19** | Bring your own | Bring your own | Bring your own |
-| Voiceover-driven timeline reflow | **Built-in** | Manual | Manual | Manual |
-| Douyin / Reels 9:16 safe zone | **Built-in** | Manual | Manual | Manual |
-| Bundled AI agent skill | **Yes** | — | — | — |
+Both films use the same engine and the same neutral SDK. They share no scene library, no layout, no look. Every frame is a pure function of `t`.
 
-## Quick Start
+## The v2 loop: interview → styleframe → write code → look at images
+
+1. **Interview.** The bundled director skill (`skills/codepop/`) turns a vague brief into concrete decisions — premise, audience, visual metaphor, rhythm, sound, red lines — and proposes specific references, not mood words.
+2. **Styleframe.** Render stills before animating anything:
+   ```bash
+   codepop styleframe examples/v2/swiss-editorial/film.mjs --times 1.5,5.2,8.6,11.5
+   ```
+   Look at them. Fix the composition while it is still cheap.
+3. **Write the film.** One `film.mjs` (plus optional `scenes/` and `assets/`). Native DOM, SVG, Canvas 2D and WebGL are equal citizens. Use the SDK for springs, log-zoom camera, paper/film optics and layout helpers.
+4. **Look at the contact sheet.** Render every few seconds with burned timestamps:
+   ```bash
+   codepop render film.mjs --sheet 8 --out output/sheet.png
+   ```
+   Then run the objective gate:
+   ```bash
+   codepop check film.mjs --json
+   ```
+   It reports only measurable defects: JS/console errors, NaN/Infinity styles, CSS keyframes/transitions, clipped or overflowing text, blank/flat frames, and optional `--det` non-determinism.
+5. **Render.** `codepop render film.mjs --out output/film.mp4` produces H.264 + AAC. Pure Canvas/WebGL films use the in-page WebCodecs fast path; DOM/SVG films automatically fall back to CDP capture with an explicit reason.
+
+## Quick start
 
 Requirements: **Node.js ≥ 20** (22+ recommended), **Chrome or Edge**, **ffmpeg**; optional **`edge-tts`** for narration.
 
@@ -54,106 +60,85 @@ git clone https://github.com/waitaoxiao985/codepop.git
 cd codepop
 node bin/codepop.mjs doctor
 
-# Analyze any repo and render MP4 + highlight GIF + subtitles in one go
-node bin/codepop.mjs from-repo /path/to/repo --aspect 9:16 \
-  --template launch-reel --render output/promo.mp4 --gif output/promo.gif --srt output/promo.srt
+# 1. Stills first
+node bin/codepop.mjs styleframe examples/v2/product-craft/film.mjs --times 1.6,5.2,8.6,10.2
 
-# Or preview and tweak live at http://127.0.0.1:4321
-node bin/codepop.mjs preview promo.json --audio
+# 2. Objective gate
+node bin/codepop.mjs check examples/v2/product-craft/film.mjs --json
+
+# 3. Contact sheet + MP4
+node bin/codepop.mjs render examples/v2/product-craft/film.mjs --sheet 12 --out output/sheet.png
+node bin/codepop.mjs render examples/v2/product-craft/film.mjs --out output/film.mp4
+
+# 4. Hot-reload Studio v2 (edit film.mjs or scenes/ and the preview reloads)
+node bin/codepop.mjs preview examples/v2/product-craft/film.mjs
 ```
 
-No `npm install` required. More ready-to-render storyboards live in [`examples/`](./examples).
+No `npm install` required. The two Stage 4 deliverables are generated locally as
+`output/v2-swiss-editorial.mp4` / `output/v2-swiss-editorial-sheet.png` and
+`output/v2-product-craft.mp4` / `output/v2-product-craft-sheet.png` (`output/` is gitignored).
 
-## What's New in v1.6
+## Commands
 
-- **Cinema worlds**: `meta.cinema: true` (or `meta.cinema.world`) turns on 5 looks — `vibe-nocturne`, `vibe-gilded`, `vibe-fable`, `vibe-editorial`, `vibe-ink` — with halation, film grain, vignette, warmth, a log-scale camera, a cached room plate and a physical material kit. See `examples/vibe-paper-fold.json` for a dual-aspect 16:9 & 9:16 sample.
-- **Cross-scene transitions**: `dissolve` and `zoom-through` render both scenes during the overlap; 15 transitions in total.
-- **Beat-grid audio**: `meta.musicKey` keeps every instrument in key, `sfx[].rotate` cycles foley variants, `scene.hush` inserts silence slots, and narration ducks BGM by a strict -10 dB.
-- **Anti-Slop QA**: `codepop audit <mp4> --script storyboard.json` scores a render 0–100 (dark frames, freezes, pops, accent flood, 3-second hook, subtitle lint); `validate --strict` and `render --det` check subtitles and byte-level determinism.
-- **Earlier releases**: render speed-ups (`--quality`, `--gpu`, `--browser-gpu`, `bench`), the Rhythm Director (`meta.bpm`), `custom` DIY scenes and the WebCodecs engine (`--engine`). Full history in [`CHANGELOG.md`](./CHANGELOG.md).
+| Command | What it does |
+| --- | --- |
+| `codepop styleframe <film.mjs> [--times …] [--out dir]` | Static PNG stills, milliseconds per frame, no ffmpeg. |
+| `codepop check <film.mjs> [--json] [--samples N] [--det]` | Headless technical gate; exit 1 on errors. |
+| `codepop render <film.mjs> [--out film.mp4] [--sheet N\|times] [--engine auto\|cdp\|webcodecs] [--det]` | MP4, contact sheet, or both. |
+| `codepop preview <film.mjs>` | Studio v2: hot reload, scrub, safe zones, cues, styleframe export. |
+| `codepop audit <mp4> [--profile technical\|douyin-knowledge]` | Post-render audit. `technical` checks dark/frozen/pops; `douyin-knowledge` adds hook/static/flood/seam rules. |
+| `codepop validate <storyboard.json>` | Legacy v1 storyboard validation. |
+| `codepop from-repo [dir]` | Legacy v1 repo-to-storyboard generator. |
+| `codepop doctor` | Environment check (browser, ffmpeg, edge-tts). |
 
-## Storyboard JSON
+## The film contract
 
-```json
-{
-  "meta": { "title": "Launch Video", "aspect": "9:16", "fps": 30, "theme": "cyber-neon", "bgm": "pop-128" },
-  "scenes": [
-    { "type": "hook-burst", "duration": 3, "caption": "Ship videos like code.",
-      "props": { "badge": "NEW", "headline": "CODE → VIDEO", "subheadline": "One command. Zero deps." } },
-    { "type": "terminal-pop", "duration": 4, "transition": "pop-zoom", "caption": "Render in seconds.",
-      "props": { "title": "RENDER", "command": "codepop render storyboard.json --out promo.mp4" } },
-    { "type": "cta-finale", "duration": 3, "transition": "flash-drop",
-      "props": { "title": "Built with CodePop", "cta": "Star on GitHub" } }
-  ]
+```js
+export const meta = { width: 1080, height: 2060, fps: 30, duration: 12 };
+
+export function mount(root, ctx) {
+  // Build the stage once. Append DOM nodes, a canvas, or a WebGL canvas.
+}
+
+export function render(t, ctx, state) {
+  // Draw frame t. Pure function of t: no Date.now(), no Math.random(), no CSS keyframes.
 }
 ```
 
-20 scene types (including `montage` and the `custom` DIY canvas), 5 themes, 5 visual styles, 5 cinema worlds, 6 BGM options (5 procedural styles plus `none`), 19 SFX and 15 transitions are available (`aspect`: `9:16` = `1080×2060`, `16:9` = `1920×1080`, `1:1` = `1080×1080`) — run `codepop --help` or browse [`examples/`](./examples).
+`import { spring, createLogCamera, … } from 'codepop'` resolves to `src/v2/sdk/index.mjs` both in the browser stage and in Node. Optional `export const audio = { tracks: [...] }` adds voiceover, music and SFX; `ctx.cues` carries word-level timestamps and `ctx.audioLevelAt(t)` a deterministic 30 Hz level. Full contract: [`skills/codepop/references/stage-contract.md`](./skills/codepop/references/stage-contract.md).
 
-## CLI
+## What v2 adds
 
-| Command | What it does |
-| :--- | :--- |
-| `from-repo [dir]` | Analyze a repo and generate a ready-to-render storyboard (`--aspect`, `--theme`, `--style`, `--lang`, `--template`, `--out`, `--render`). |
-| `preview <storyboard>` | Launch Studio with SSE hot reload (`--port`, `--audio`). |
-| `render <storyboard>` | Export MP4, compact GIF, `.srt` or PNG stills (`--out`, `--gif`, `--srt`, `--stills`, `--sheet`, `--motion`, `--sfx-only`, `--no-vo`, `--quality`, `--gpu`, `--browser-gpu`, `--engine`, `--concurrency`, `--supersample`, `--det`; video supersampling defaults to 1.25x). |
-| `bench <storyboard>` | Measure per-frame capture time at several concurrency levels (`--frames`, `--concurrency`) to tune `render`. |
-| `audit <mp4>` | Score a rendered video 0–100 and list visual/Anti-Slop issues (`--script`, `--json`, `--strict`). |
-| `validate <storyboard>` | Check the schema, print scene timings and lint subtitles (`--strict`). |
-| `init [file.json]` | Scaffold a starter storyboard. |
-| `install-skill` | Install the bundled AI agent skill. |
-| `doctor` | Check Node, browser, ffmpeg and `edge-tts`. |
+- **Free stage** — DOM, SVG, Canvas 2D and WebGL at equal priority; any width/height; one self-contained `film.mjs` per film.
+- **Audio-first** — multi-track voiceover / file / SFX, word-level cues from `edge-tts`, audio-level-driven visuals, deterministic mix, AAC in the MP4.
+- **Objective gate** — `codepop check` samples the timeline in a headless browser and reports structured `{code, severity, t, message, fix}` issues. No taste scores.
+- **Studio v2** — recursive hot reload (`film.mjs` + `scenes/`), per-frame scrub, safe zones (douyin / reels / shorts), cue timeline, styleframe PNG export, live audio.
+- **Two render engines** — pure Canvas/WebGL films encode in-page with WebCodecs (software-preferred); DOM/SVG films use CDP. The choice and fallback reason are printed.
+- **Determinism** — software GPU capture by default, seeded PRNG, pure time functions. `--det` double-captures sampled frames: pure-canvas films must be byte-identical; DOM films are compared within a tight compositor-noise budget.
 
-## Performance
+## v1 is now Legacy
 
-| Flag | Values | Behavior |
- | :--- | :--- | :--- |
-| `--quality` | `draft` \| `standard` \| `delivery` | Encoding preset and CRF: `draft` = `ultrafast`/28 for iteration, `standard` (default) = `medium`/16 (current look), `delivery` = `slow`/14 for final exports. |
-| `--gpu` | flag | Encode with NVENC / QSV / AMF / VideoToolbox; falls back to `libx264` when no hardware encoder is available. |
-| `--browser-gpu` | `auto` \| `hardware` \| `software` | Browser GPU mode (default `auto`: hardware on Windows/macOS, software on Linux and CI; `hardware` falls back to `software` if launch fails). |
-| `--engine` | `auto` \| `cdp` \| `webcodecs` | Render engine. `webcodecs` draws eligible scenes on a canvas and encodes H.264 in-page (measured 145 fps at `1080×2060`); `auto` (default) uses it only when every scene is eligible and falls back to CDP otherwise. |
-| `--concurrency` | `auto` \| `1`–`24` | Parallel capture workers; each worker owns its own browser process (default `auto`: a quarter of the CPU cores, clamped to 2–4). |
-| `bench <storyboard>` | `--frames`, `--concurrency 1,2,4,6` | Times per-frame capture at each concurrency level so you can pick the fastest value. |
+The v1 JSON storyboard engine — 20 presets, 8 fixed worlds, `from-repo` — still works, and all CLI paths are unchanged. Its implementation now lives in [`src/legacy/`](./src/legacy/), with thin re-exports at the old paths so existing storyboards and imports keep working. Start new work with a `film.mjs`; use v1 only to reproduce an existing storyboard. See [`CHANGELOG.md`](./CHANGELOG.md).
 
-Fast draft for iteration:
+## Development
 
 ```bash
-codepop render promo.json --quality draft --concurrency auto
+node --check bin/codepop.mjs
+npm run validate:examples   # 8/8 v1 storyboards
+npm test                    # v1 regression + v2 stages
 ```
 
-## AI Agent Skill
+Hard rules: `dependencies` stays `{}`; no CDN or external font URLs; no `Date.now()` / `Math.random()` / CSS keyframes in films; 9:16 remains 1080×2060. Release: `npm run release -- 2.0.0` (tags and stamps the changelog; not run yet).
 
-```bash
-node bin/codepop.mjs install-skill   # Claude Code, Codex, Antigravity, Cursor
-```
+## Documentation
 
-Then ask your agent: *"Use codepop to film this repo and render a 9:16 MP4."*
+- [`skills/codepop/SKILL.md`](./skills/codepop/SKILL.md) — director workflow
+- [`skills/codepop/references/director-interview.md`](./skills/codepop/references/director-interview.md) — interview rounds
+- [`skills/codepop/references/vibe-craft.md`](./skills/codepop/references/vibe-craft.md) — anti-slop casebook
+- [`skills/codepop/references/stage-contract.md`](./skills/codepop/references/stage-contract.md) — stage contract and SDK
+- [`CONTEXT.md`](./CONTEXT.md) — architecture decisions
+- [`CHANGELOG.md`](./CHANGELOG.md) — release notes
 
-## Project Structure
+## License
 
-```text
-codepop/
-├── bin/codepop.mjs          # CLI
-├── src/
-│   ├── schema.mjs           # Validation, normalization, voiceover timeline reflow
-│   ├── from-repo.mjs        # Repo analyzer → storyboard
-│   ├── browser.mjs          # Chrome/Edge CDP frame capture
-│   ├── renderer.mjs         # ffmpeg MP4 / GIF / SRT export, --det verifier
-│   ├── webcodecs.mjs        # Canvas + WebCodecs H.264 engine
-│   ├── audit.mjs            # Visual QA & Anti-Slop audit
-│   ├── studio.mjs           # Studio server (HTTP + SSE)
-│   ├── audio/               # BGM/SFX synthesis + edge-tts voiceover
-│   └── web/                 # Themes, spring physics, 20 scene renderers, cinema look, players & Studio UI
-├── examples/                # Ready-to-render storyboards
-├── skills/codepop/          # Universal AI agent skill
-└── tests/                   # node:test suites
-```
-
-## Contributing
-
-```bash
-npm test
-npm run validate:examples
-```
-
-See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for architecture rules and the release process. [MIT](./LICENSE) © 2026 waitaoxiao985
+MIT

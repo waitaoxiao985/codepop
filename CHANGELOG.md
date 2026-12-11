@@ -5,6 +5,31 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### v2.0.0 — Code-First (release candidate)
+
+#### Added
+- **Code-First film contract**: a film is an ESM `film.mjs` exporting `meta`, `mount(root, ctx)`, `render(t, ctx, state)` and optional `audio`. Native DOM, SVG, Canvas 2D and WebGL share one stage; any width/height; 9:16 stays 1080×2060.
+- **Neutral SDK** (`src/v2/sdk/`): motion (springs/easing/waves/noise), seeded random, log-zoom camera, layout/safe-zone helpers, paper/film optics, rhythm math. No fixed worlds, HUDs or genre presets.
+- **Audio-first timeline** (`src/v2/audio-timeline.mjs`): voiceover/file/SFX tracks, word-level `ctx.cues` from `edge-tts`, deterministic 30 Hz `ctx.audioLevelAt(t)`, ducking, lossless float mix, AAC in the MP4.
+- **Technical gate** (`codepop check <film.mjs> [--json] [--samples N] [--det]`): headless sampling with structured `{code, severity, t, times, message, fix}` issues — JS/console errors, NaN/Infinity styles, CSS keyframes/transitions, clipped/overflowing text, blank/flat frames, optional determinism.
+- **Audit profiles**: `codepop audit` defaults to `--profile technical` (dark/frozen/pops); `--profile douyin-knowledge` (alias `douyin`) preserves FLOOD / HOOK / STATIC_OVER_3S / SEAM / subtitle lint. A supplied `--script` without an explicit profile keeps the old behavior.
+- **Studio v2**: `codepop preview <film.mjs>` with recursive hot reload (`film.mjs` + `scenes/`), ESM cache-busting, per-frame scrub, cue timeline, live audio, safe zones (none/douyin/reels/shorts) and styleframe PNG export.
+- **WebCodecs v2**: pure Canvas/WebGL films encode H.264 in-page (software-preferred) and mux with AAC; DOM/SVG films or failed encodes fall back to CDP with an explicit reason.
+- **Two flagship samples**: `examples/v2/swiss-editorial/` (1080×2060 Canvas editorial) and `examples/v2/product-craft/` (1920×1080 native DOM/SVG product demo), each with `brief.md`, `film.mjs`, styleframes, contact sheet and MP4.
+- **Docs**: v2-first `README.md` / `README.zh-CN.md`, refreshed `CONTEXT.md`, `tests/v2-stage4.test.mjs`.
+
+#### Changed
+- `codepop render` and `codepop preview` accept `.mjs` films; `.json` storyboards keep the v1 path.
+- `--det` is strict byte equality for pure-canvas films; DOM films use a tight compositor-noise budget (≤8 channel levels, ≤0.02% of pixels) because Chrome's dirty-tile repaint is not byte-stable across seek histories.
+- CLI adds `check`, `styleframe`, `--profile`, `--engine`, `--safe-zone`.
+
+#### Legacy
+- v1 presets, fixed worlds, physics toys and `from-repo` moved to `src/legacy/`; old paths are thin re-exports and the v1 static servers serve `/legacy/`. `src/v2/` has zero dependency on `src/legacy/`.
+- All v1 CLI paths, 8/8 `validate:examples` storyboards and the existing test suite remain green.
+
+#### Release
+- Run `npm run release -- 2.0.0` to bump `package.json`, stamp this section as `## [2.0.0] - <date>` and tag. Not run yet; awaiting sample sign-off.
+
 ## [1.6.0] - 2026-12-10
 
 ### Added

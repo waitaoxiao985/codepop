@@ -1,45 +1,48 @@
 # CodePop 项目上下文（CONTEXT）
 
 ## 1. 项目定位
-**CodePop**（`v1.0.0`，MIT）是一个**零 npm 依赖**的 Node.js ESM 动态图形视频引擎，可将任意代码仓库或 JSON/MJS 分镜脚本转换为 9:16、16:9 或 1:1 的节拍同步视频，并支持伴奏/音效合成、`edge-tts` 配音时间轴自动重排、实时浏览器 Studio 预览与无头浏览器渲染导出。
+**CodePop v2.0（release candidate，MIT）** 是零 npm 依赖的 **Code-First** 视频引擎：每条片子是一个 `film.mjs`（`meta` + `mount(root, ctx)` + `render(t, ctx, state)` + 可选 `audio`），原生 DOM / SVG / Canvas 2D / WebGL 平权，由 AI Agent 完成「访谈 → 静帧 → 写码 → 看图 → 门禁 → 渲染」闭环。v1 的 JSON 分镜、20 个预设、8 个固定世界与 `from-repo` 保留为 Legacy，CLI 路径不变。
 
 ## 2. 技术栈与运行环境
-- **运行时**：Node.js `>=20`（推荐 `>=22`，原生 ESM + 内置 `WebSocket`；本机实测 `v24.14.0`），`package.json` 中 `"dependencies": {}`。
-- **外部依赖（系统工具）**：
-  - Chrome 或 Microsoft Edge（原生 WebSocket CDP 逐帧截图；环境变量 `CODEPOP_BROWSER` 可覆盖；本机已检测到 `msedge.exe`）。
-  - `ffmpeg`（合成 H.264 MP4 与两遍调色板高亮 GIF）。
-  - `edge-tts`（可选；提供神经网络配音及闪避混音，缺失时自动降级）。
-- **测试框架**：Node.js 内置 `node:test`（`tests/motion-cdp.test.mjs`、`tests/schema-audio.test.mjs`）。
+- **运行时**：Node.js `>=20`（推荐 `>=22`；本机实测 `v24.14.0`），原生 ESM，`"dependencies": {}`。
+- **系统工具**：Chrome 或 Edge（CDP 截图；`CODEPOP_BROWSER` 可覆盖）、`ffmpeg`（MP4/GIF/拼图）、可选 `edge-tts`（词级 cues；缺失优雅降级）。
+- **测试**：Node.js 内置 `node:test`；真实 CDP / WebCodecs 端到端用例包含在 `npm test`。
 
 ## 3. 核心架构与目录
-- `bin/codepop.mjs`：CLI 入口，支持 `from-repo`、`preview`、`render`、`validate`、`audit`、`bench`、`init`、`install-skill`、`doctor`。
-- `src/schema.mjs`：分镜校验、默认值标准化、基于配音时长的 0.25s 步长轴重排与节拍量化（20 种场景、5 套主题、5 套风格、5 套电影世界、6 种 BGM、19 种 SFX、15 种转场）。
-- `src/from-repo.mjs`：零依赖分析任意仓库生成 6 场景分镜。
-- `src/browser.mjs` & `src/renderer.mjs`：多窗口隔离 CDP 帧捕获并管线导出 MP4 / 紧凑高亮 GIF / `.srt` 字幕 / PNG 关键帧；`--det` 乱序逐字节确定性校验。
-- `src/webcodecs.mjs` & `src/web/canvas-scenes.mjs`：Canvas + WebCodecs 页内 H.264 第二渲染引擎（`--engine auto|cdp|webcodecs`）。
-- `src/audit.mjs`：成片画面质检与 Anti-Slop 审计（0–100 分）。
-- `src/studio.mjs` & `src/web/studio.html`：本地 HTTP + SSE 热重载预览工作台（节拍波形轴、在线 JSON 编辑器、安全区开关、截图）。
-- `src/audio/synth.mjs` & `src/audio/voiceover.mjs`：纯 JS 立体声 BGM/SFX 合成、30Hz `beatEnergy` 包络、配音 -10dB 闪避混音。
-- `src/web/`：`themes.mjs`（5 主题）、`spring.mjs`（确定性阻尼弹簧与种子 PRNG）、`scenes.mjs`（20 种动效场景）、`cinema-look.mjs`（5 套电影世界与光学/材质/对数相机）、`rhythm.mjs`（节拍网格）、`player.html`（CDP 播放器）、`webcodecs-player.html`。
-- `examples/`：`codepop-showcase.json`（16:9）、`agent-continue-douyin.json`（9:16）、`code-explainer-3b1b.json`（16:9）、`transition-lab.json`、`rhythm-lab.json`、`custom-lab.json`、`webcodecs-speed-lab.json`、`vibe-paper-fold.json`（双画幅旗舰样片）及 `examples/assets/`。
-- `skills/codepop/SKILL.md`：配套通用 AI Agent Skill（导演手册 + `references/` 3 份参考规范）。
+- `bin/codepop.mjs`：CLI。v2：`styleframe` / `check` / `render` / `preview`；v1 Legacy：`validate` / `from-repo` / `bench`；公共：`audit` / `doctor` / `install-skill`。
+- `src/v2/film-loader.mjs`：加载 `film.mjs`、校验导出、合并 `meta`、nonce 缓存穿透。
+- `src/v2/stage.html`：舞台契约、import map（`codepop` → `/__codepop__/sdk/index.mjs`）、console/NaN/CSS/裁切探针、Studio v2 UI、WebCodecs 页内编码。
+- `src/v2/sdk/`：`motion` / `random` / `camera` / `layout` / `optics` / `rhythm` / `index`。中性原子能力，无固定世界、HUD 或类型偏见。
+- `src/v2/render.mjs`：v2 静态服务器（模块改写、SSE、styleframe、WC chunk）、`initV2Page`、静帧/接触表/MP4、Studio v2 热重载、WebCodecs ↔ CDP 决策。
+- `src/v2/check.mjs`：无头技术门禁；零依赖 PNG 解码；`--det` 纯 Canvas 逐字节、DOM 允许极小合成器噪点预算。
+- `src/v2/audio-timeline.mjs` + `src/audio/voiceover.mjs`：多轨混音、`edge-tts` 词级 cues、30Hz `audioLevel`。
+- `src/audit.mjs`：`technical`（暗场/冻结/闪帧）与 `douyin-knowledge`（FLOOD/HOOK/STATIC/SEAM/字幕 lint）两档。
+- `src/renderer.mjs` / `src/studio.mjs`：v1 CDP 渲染与 Studio，另提供 `/legacy/` 静态路由。
+- `src/legacy/`：v1 `web/*`、`from-repo`、`seam-gate` 的实现；旧路径保留薄 `export *`。
+- `examples/v2/`：`one-line`、`swiss-editorial`（1080×2060 Canvas）、`product-craft`（1920×1080 原生 DOM/SVG）。
+- `skills/codepop/`：导演 Skill（`SKILL.md` + 访谈/判例/舞台契约 3 份参考）。
+- `output/`：本地渲染产物（已 gitignore）；`assets/v2-*-sheet.png` 为 README 展示图。
 
-## 4. 已拍板决策（不可推翻，禁止重复询问）
-- **坚持零 npm 依赖**：不引入 Remotion/React/Webpack/Puppeteer 等第三方包，保持 `"dependencies": {}`。
-- **确定性纯函数渲染**：`src/web/*` 仅由 `timeSec` 与确定性种子驱动，不用 `Date.now()` / `Math.random()` / CSS `@keyframes`，从而避免并发 CDP 截图产生时序抖动。
-- **离线可用**：`player.html` 与 `studio.html` 禁止依赖外网字体或 CDN。
-- **跨画幅与抖音安全区优先**：同一分镜需同时兼容 `9:16`、`16:9`、`1:1` 布局，规避顶部/底部/右侧安全遮挡区；其中竖屏预设 `9:16` 统一定死为 **`1080×2060`**（等比缩放安全区）。
-- **v1.1 旗舰质感升级架构（已拍板）**：
-  - **正交双轴视觉体系**：保留兼容现有 5 套 `theme`，新增 `meta.style`（`kinetic-neon` / `swiss-editorial` / `neo-brutal` / `retro-crt` / `keynote-aurora`）与可单配 `bgPattern` / `captionStyle` / `hudStyle`。
-  - **18 种场景 + 版式与转场扩充**：在原有 12 种场景基础上新增 `comparison-table`、`file-tree-tour`、`device-mockup`、`code-spotlight`、`leaderboard-race`、`chapter-cover`（共 18 种）；支持 `scene.layout`（`center` / `split-left` / `split-right` / `editorial`）及 3 种新转场（`iris-circle` / `curtain-split` / `blur-morph`）。
-  - **5 套叙事剧本模板 + 导演手册**：`from-repo`（`--template auto|launch-reel|deep-dive|release-notes|benchmark-battle|quick-tip` + `--style`）、`studio.html` 实时 `style` 切换、CLI `render --style`，以及重写 `skills/codepop/SKILL.md` 反同质化编导规范。
-  - **交付节奏**：先完成全栈引擎改造、更新单测并渲染 1 条对比演示 Demo（MP4 + `--stills` PNG）供视觉验收，确认效果后再补全多示例与 README 文档。
+## 4. 已拍板决策（不可推翻）
+- **零 npm 依赖**：不引入 Remotion/React/Puppeteer 等；`dependencies` 永远 `{}`。
+- **100% 确定性**：影片是 `timeSec` 的纯函数；禁 `Date.now()` / `Math.random()` / CSS `@keyframes`；种子 PRNG；默认软件 GPU；`--det` 双重捕获（纯 Canvas 严格逐字节，DOM 仅容忍不可见的合成器噪点）。
+- **离线优先**：舞台、播放器与 Studio 禁止 CDN 或外部字体 URL。
+- **9:16 固定 1080×2060**；同时支持 16:9 1920×1080 与任意宽高。
+- **Code-First 契约**：`mount` 只构建一次，`render` 每帧重绘；DOM/SVG/Canvas/WebGL 平权；无模板库。
+- **音频优先**：多轨、词级 cues、音频电平驱动画面；MP4 内嵌 AAC。
+- **技术门禁只报客观缺陷**：结构化 `{code, severity, t, times, message, fix}`，不做审美评分。
+- **Audit 分档**：默认 `technical`；`douyin-knowledge` 保留旧强规则；带 `--script` 且未指定 profile 时平滑沿用旧行为。
+- **Legacy 冻结**：v1 只修兼容性，不再加预设；`src/v2/` 对 `src/legacy/` 零依赖。
+- **发版流程**：`npm run release -- 2.0.0` 负责 bump `package.json`、把 Unreleased 下的 v2.0.0 小节盖上 `## [2.0.0] - 日期` 并打 tag；**当前尚未执行**，等待用户验收样片。
 
-## 5. 当前真实状态（2026-12-10）
-- **Git 基线**：`main == origin/main`，最新提交 `b3e865e`（v1.6.0 发布），tag `v1.6.0` 已推送；工作区干净。
-- **验证健康度**：
-  - `npm test`：65/65 用例全部通过（含真实 CDP / WebCodecs 渲染端到端测试）。
-  - `npm run validate:examples`：8 个示例分镜全部校验通过（含 `vibe-paper-fold.json --strict` 字幕 lint 零告警）。
-  - `"dependencies": {}`，零 npm 依赖。
-- **本地忽略产物**：`output/`（已写入 `.gitignore`）含预生成的成片与关键帧拼图。
-- **下一阶段目标**：扩展 WebCodecs Canvas 渲染器覆盖更多高频内置场景（或分段混渲），以及新增多流派示例分镜。
+## 5. 当前真实状态（2026-12-11）
+- **Stage 1–4 全部完成**：Code-First 舞台 + 中性 SDK；Audio-First；技术门禁 / Audit 分档 / Studio v2 / WebCodecs；Legacy 归档 + 两条旗舰样片 + 文档。
+- **样片**：`swiss-editorial` 与 `product-craft` 均有 `brief.md`、`film.mjs`、`styleframes/`、`output/v2-*-sheet.png`、`output/v2-*-mp4`；`codepop check --json` 0 错；`--det` 通过（swiss strict / product visual）。
+- **验证健康度**：`npm test` **110/110**；`npm run validate:examples` **8/8**；`node --check bin/codepop.mjs` 通过；`"dependencies": {}`。
+- **版本**：`package.json` 仍为 `1.6.0`；v2.0.0 说明暂存于 `CHANGELOG.md` 的 `[Unreleased]`；tag `v2.0.0` 未创建，`npm run release` 未执行。
+- **未跟踪文件**：`examples/vibe-gps-relativity-sample.json` 保留，未删除。
+
+## 6. 下一阶段
+1. 用户验收两条样片（MP4 + 接触表 + 静帧）。
+2. 验收通过后执行 `npm run release -- 2.0.0`（测试 → bump → CHANGELOG 盖章 → commit → tag → push）。
+3. 发版后再评估：扩大 WebCodecs 覆盖、补充更多 v2 样片；Legacy 保持冻结。

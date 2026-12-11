@@ -1,5 +1,5 @@
-1. 进度：v2.0 Stage 3 完成：`codepop check --json` 纯技术门禁（JS/console/NaN/CSS 动画/黑帧/裁切/`--det` 非确定，带 t 与 fix）；`audit` 默认 technical，`--profile douyin-knowledge` 保留旧规则；Studio v2 递归热重载（scenes/ 穿透 ESM 缓存）+ 逐帧/安全区/cues 刻度/导出静帧/实时音频；纯 Canvas/WebGL 自动 WebCodecs（失败显式回退 CDP）。test 103/103、examples 8/8、零依赖。
-2. 改动：新增 src/v2/check.mjs、tests/v2-stage3.test.mjs；render.mjs 增 SSE/预览 meta/模块改写/导出/WC 路径；stage.html 增控制台/检查探针/WC 编码/Studio UI；audit.mjs 增 profile；layout.mjs 增 reels/shorts；CLI 增 check、--profile、--engine；SKILL/stage-contract 同步。
-3. 下一步：Stage 4（Legacy 归档 src/legacy/、2 条高反差样片、文档同步、发版 v2.0.0）。
-4. 卡点：无。
-5. Bug：无（WebCodecs 仅纯 Canvas/WebGL，prefer-software 两次渲染逐字节一致；DOM/SVG 或编码失败显式回退 CDP；hardware GPU 非确定，默认 software）。
+1. 进度：v2.0 Stage 4 完成。v1 预设/世界/玩具/from-repo 归档 `src/legacy/`（旧路径薄 re-export、`/legacy/` 路由、v2 零依赖）；`swiss-editorial`（1080×2060 Canvas）与 `product-craft`（1920×1080 DOM/SVG + 弹簧光标 + 对数推拉 + 电平）两条样片全出，check 0 错、det 通过；中英 README/CONTEXT/CHANGELOG 2.0.0 同步；test 110/110、examples 8/8、零依赖。
+2. 改动：新增 `tests/v2-stage4.test.mjs`；`check.mjs` 的 `--det` 纯 Canvas 严格字节、DOM 小噪点预算；README 中英重写；CHANGELOG 增 v2.0.0 小节；`assets/` 增两张接触表。
+3. 产物：`output/v2-swiss-editorial.mp4` + sheet、`output/v2-product-craft.mp4` + sheet；`examples/v2/*/styleframes` 本地（gitignore）。
+4. 下一步：等用户验收样片后执行 `npm run release -- 2.0.0`（bump/盖章/tag/push）；本轮未打 tag、未 release。
+5. 卡点/Bug：无；`examples/vibe-gps-relativity-sample.json` 保留未删。

@@ -10,6 +10,7 @@ import { prepareVideoPlates } from './renderer.mjs';
 import { getMimeType, resolveAssetPath, resolveSafeFile, safeRemoveDir, sendFile } from './utils.mjs';
 
 const WEB_DIR = fileURLToPath(new URL('./web', import.meta.url));
+const LEGACY_DIR = fileURLToPath(new URL('./legacy', import.meta.url));
 const PKG_PATH = fileURLToPath(new URL('../package.json', import.meta.url));
 const VIDEO_MIME_TYPES = Object.freeze({
   '.mp4': 'video/mp4',
@@ -445,6 +446,14 @@ export async function startStudio({ storyboardPath, port = 4321, enableAudio = f
       if (pathname.startsWith('/assets/')) {
         const assetFile = resolveAssetPath(cachedPlan?.baseDir || path.dirname(absStoryboardPath), pathname.slice(8));
         return assetFile ? sendAssetFile(req, res, assetFile) : sendText(res, 404, 'Asset not found');
+      }
+      if (pathname.startsWith('/legacy/')) {
+        let legacyRel;
+        try { legacyRel = decodeURIComponent(pathname.slice('/legacy/'.length)); } catch {
+          return sendText(res, 400, 'Bad Request');
+        }
+        const legacyFile = resolveSafeFile(LEGACY_DIR, legacyRel);
+        return legacyFile ? sendFile(req, res, legacyFile) : sendText(res, 404, 'Not Found');
       }
 
       let rel;
