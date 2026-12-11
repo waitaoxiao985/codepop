@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CodePop v2 Stage</title>
+<script type="importmap">
+{ "imports": { "codepop": "/__codepop__/sdk/index.mjs" } }
+</script>
+<style>
+  /* Scoped stage reset — film styles live inside #codepop-stage and never leak out. */
+  html, body { margin: 0; padding: 0; background: #000; }
+  #codepop-stage {
+    position: relative;
+    overflow: hidden;
+    margin: 0 auto;
+    background: #000;
+    isolation: isolate;
+  }
+  #codepop-stage *, #codepop-stage *::before, #codepop-stage *::after { box-sizing: border-box; }
+  #codepop-stage canvas { display: block; }
+  #codepop-safezone {
+    position: absolute; pointer-events: none; z-index: 9999;
+    border: 1px dashed rgba(0, 255, 170, 0.7);
+    box-shadow: 0 0 0 9999px rgba(255, 0, 90, 0.10);
+    display: none;
+  }
+  #codepop-label {
+    position: absolute; left: 8px; top: 8px; z-index: 10000; pointer-events: none;
+    display: none; padding: 3px 8px; border-radius: 4px;
+    font: 600 22px/1.2 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    color: #eafff6; background: rgba(6, 10, 18, 0.72);
+    border: 1px solid rgba(0, 255, 170, 0.45);
+  }
+</style>
+</head>
+<body>
+<div id="codepop-stage"><div id="codepop-safezone"></div><div id="codepop-label"></div></div>
+<script type="module">
+  const stage = document.getElementById('codepop-stage');
+  const safeEl = document.getElementById('codepop-safezone');
+  const labelEl = document.getElementById('codepop-label');
+  let film = null;
+  let ctx = null;
+  let state = null;
+  window.__CODEPOP_V2_ERROR__ = null;
+
+  function buildCtx(payload) {
+    const width = payload.width, height = payload.height;
+    return {
+      width, height,
+      fps: payload.fps,
+      duration: payload.duration,
+      title: payload.title || '',
+      timeSec: 0,
+      root: stage,
+      safeZone: payload.safeZone || null,
+      // Convenience: a ready 2D canvas sized to the stage (film may ignore it).
+      createCanvas(w = width, h = height) {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.style.width = w + 'px'; c.style.height = h + 'px';
+        return c;
+      },
+    };
+  }
+
+  window.__CODEPOP_V2_INIT__ = async (payload) => {
+    window.__CODEPOP_V2_ERROR__ = null;
+    stage.style.width = payload.width + 'px';
+    stage.style.height = payload.height + 'px';
+    if (payload.safeZone) {
+      const z = payload.safeZone;
+      safeEl.style.display = 'block';
+      safeEl.style.left = z.x + 'px';
+      safeEl.style.top = z.y + 'px';
+      safeEl.style.width = z.w + 'px';
+      safeEl.style.height = z.h + 'px';
+    } else {
+      safeEl.style.display = 'none';
+    }
+    const mod = await import(payload.filmUrl);
+    if (typeof mod.mount !== 'function' || typeof mod.render !== 'function') {
+      throw new Error('Film must export mount(root, ctx) and render(timeSec, ctx, state).');
+    }
+    film = mod;
+    ctx = buildCtx(payload);
+    state = {};
+    await mod.mount(stage, ctx);
+    // Ensure fonts are settled before any capture so text rendering is reproducible.
+    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
+    return { ok: true, width: payload.width, height: payload.height };
+  };
+
+  window.__CODEPOP_V2_SEEK__ = (t) => {
+    if (!film || !ctx) throw new Error('Stage not initialized.');
+    ctx.timeSec = t;
+    try {
+      film.render(t, ctx, state);
+      window.__CODEPOP_V2_ERROR__ = null;
+      return { ok: true, t };
+    } catch (err) {
+      window.__CODEPOP_V2_ERROR__ = String(err && err.stack || err);
+      throw err;
+    }
+  };
+
+  // Burn a precise timestamp into the frame for contact-sheet cells (browser-rendered, offline).
+  window.__CODEPOP_V2_SET_LABEL__ = (text) => {
+    const s = String(text ?? '');
+    labelEl.textContent = s;
+    labelEl.style.display = s ? 'block' : 'none';
+    return { ok: true };
+  };
+
+  // Live-preview bootstrap (only when opened with ?film=...; capture uses INIT directly).
+  const params = new URLSearchParams(location.search);
+  if (params.has('film')) {
+    const payload = {
+      filmUrl: new URL(params.get('film'), location.origin).href,
+      width: Number(params.get('w')) || 1920,
+      height: Number(params.get('h')) || 1080,
+      fps: Number(params.get('fps')) || 30,
+      duration: Number(params.get('duration')) || 10,
+      title: params.get('title') || '',
+      safeZone: null,
+    };
+    window.__CODEPOP_V2_INIT__(payload).then(() => {
+      window.__CODEPOP_V2_SEEK__(0);
+      if (params.get('play') === '1') {
+        const start = performance.now();
+        const loop = () => {
+          const t = ((performance.now() - start) / 1000) % payload.duration;
+          try { window.__CODEPOP_V2_SEEK__(t); } catch (e) { /* preview only */ }
+          requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      }
+    }).catch((e) => { window.__CODEPOP_V2_ERROR__ = String(e && e.stack || e); });
+  }
+
+  window.__CODEPOP_V2_READY__ = true;
+</script>
+</body>
+</html>

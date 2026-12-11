@@ -8,3 +8,7 @@ node_modules/
 .tmp-*
 .DS_Store
 Thumbs.db
+
+# v2 Code-First generated artifacts (keep source film.mjs/brief.md, ignore renders)
+examples/v2/**/styleframes/
+examples/v2/**/output/

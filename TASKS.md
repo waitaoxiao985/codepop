@@ -1,11 +1,15 @@
 ## doing
-- [ ] 扩展 WebCodecs Canvas 渲染器至更多高频内置场景（或分段混渲）
+- [ ] 等待用户验收 Stage 1 样片（`examples/v2/one-line/`）后启动 Stage 2
 
 ## todo
-- [ ] 新增多流派示例分镜并同步文档
+- [ ] CodePop v2.0 Stage 2：Audio-First 多轨音频与 `edge-tts` 词级时间戳（`ctx.cues`）
+- [ ] CodePop v2.0 Stage 3：纯技术门禁 `codepop check --json`、Audit `--profile` 拆分、热重载 Studio v2 与纯 Canvas/WebGL WebCodecs 加速
+- [ ] CodePop v2.0 Stage 4：Legacy 兼容层归档（`src/legacy/`）、补齐另外 2 条高反差样片、同步文档并发布 `v2.0.0`
+- [ ] 扩展 WebCodecs Canvas 渲染器至更多高频内置场景（或分段混渲）
 - [ ] 确认 `examples/vibe-gps-relativity-sample.json`（Act1+Act2 两幕小样，未跟踪）去留
 
 ## done
+- [x] **CodePop v2.0 Stage 1（MVP 最小闭环）**：Code-First 舞台（`src/v2/film-loader.mjs`+`stage.html`，import map `codepop`、持久 mount/render、作用域 CSS、任意宽高、可选安全区）+中性原子 SDK（`src/v2/sdk/` motion/random/camera/layout/optics/rhythm，零固定世界/HUD）+`codepop styleframe`（毫秒级无 ffmpeg）与时间戳 `--sheet`+重写 `skills/codepop/`（~200 行宪法+3 短卡，删旧 3 手册）+`tests/v2-stage.test.mjs`；样片《一条线，三次升级》静帧/接触表/MP4 全通，software 渲染逐字节确定；`npm test` 86/86、`validate:examples` 8/8、零依赖
 - [x] `#Vibe知识大赏` GPS 相对论短片《没有爱因斯坦，你的导航每天会飘走 11 公里》五幕全片交付：`examples/vibe-gps-relativity.json` + `examples/scenes/vibe-gps-relativity.mjs`（Act1 钩子 / Act2 尺度跃迁 / Act3 12fps 黑板拔河 / Act4 蓝图 One Native Move + 2.2s hush / Act5 百年时间轴 + 金句）；`output/vibe-gps-relativity/gps-9x16.mp4`（50.13s、1080×2060@30、63.6MB、纯音效无 BGM）；`validate --strict` 0 报错 0 字幕告警、`--det` 8/8、`audit` 100/100（flood 0 / Hook 0 / Seam 100 / 无冻结段）、16:9 响应式抽检通过
 
 - [x] 5 项顶级电影技法全栈融合升级 + 导演 Skill 升级 + 全量 QA：8 套电影世界（新增 `vibe-chalk`/`vibe-blueprint`/`vibe-botanical`）与 12fps “按二拍”原语（`stepFps`/`stepJitter`/`drawChalkStroke`）；Vector Law 运动中段切镜（`vector-whip`/`zoom-match`，共 17 种转场）+ `src/seam-gate.mjs` 接缝门禁（`validate` `[seam]` / `audit --script` `Seam:`）+ `STATIC_OVER_3S`；`physics-kit.mjs` 离线 3D `drawGlobeArc` 与 `drawScaleWarp`；双播放器确定性子帧平均 `motionBlur`（`--motion-blur`）与 `prepareVideoPlates` `ffmpeg` 预抽帧 `videoPlate`；同步 `skills/codepop/` 4 份手册，全量单测 `75/75`、`validate:examples` `8/8`、零 npm 依赖

@@ -8,6 +8,8 @@
     "codepop": "./bin/codepop.mjs"
   },
   "exports": {
+    ".": "./src/v2/sdk/index.mjs",
+    "./sdk": "./src/v2/sdk/index.mjs",
     "./schema": "./src/schema.mjs",
     "./renderer": "./src/renderer.mjs",
     "./studio": "./src/studio.mjs",
