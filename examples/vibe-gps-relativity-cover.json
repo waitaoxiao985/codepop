@@ -1,0 +1,41 @@
+{
+  "meta": {
+    "title": "没有爱因斯坦，你的导航每天会飘走 11 公里",
+    "aspect": "9:16",
+    "fps": 30,
+    "cinema": {
+      "world": "vibe-nocturne",
+      "seriesTag": "VIBE 知识大赏",
+      "monitorHud": false,
+      "halation": 0.5,
+      "grain": 0.04,
+      "vignette": 0.5,
+      "warm": 0.12
+    },
+    "hudStyle": "minimal",
+    "captionStyle": "cinema-glass",
+    "bgm": "none",
+    "bpm": 112.5,
+    "beatOffset": 0,
+    "musicKey": "F",
+    "snapSubtitlesToBeat": false,
+    "showCaptions": false,
+    "showProgress": false,
+    "showWaveform": false
+  },
+  "scenes": [
+    {
+      "id": "cover",
+      "type": "custom",
+      "duration": 2,
+      "transition": "none",
+      "props": {
+        "module": "./scenes/vibe-gps-relativity.mjs",
+        "act": "cover",
+        "fullBleed": true,
+        "hideBg": true,
+        "hideFx": false
+      }
+    }
+  ]
+}

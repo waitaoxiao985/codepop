@@ -1,0 +1,181 @@
+{
+  "meta": {
+    "title": "没有爱因斯坦，你的导航每天会飘走 11 公里",
+    "aspect": "9:16",
+    "fps": 30,
+    "cinema": {
+      "world": "vibe-nocturne",
+      "seriesTag": "VIBE 知识大赏",
+      "monitorHud": true,
+      "halation": 0.55,
+      "grain": 0.045,
+      "vignette": 0.52,
+      "warm": 0.15
+    },
+    "hudStyle": "cinema-monitor",
+    "captionStyle": "cinema-glass",
+    "bgm": "none",
+    "bpm": 112.5,
+    "beatOffset": 0,
+    "musicKey": "F",
+    "snapSubtitlesToBeat": true,
+    "motionBlur": { "enabled": true, "samples": 5, "shutterAngle": 180, "transitionsOnly": true },
+    "showCaptions": true,
+    "showProgress": false,
+    "showWaveform": false
+  },
+  "scenes": [
+    {
+      "id": "act1-hook",
+      "type": "custom",
+      "duration": 10.667,
+      "transition": "none",
+      "sfx": [
+        { "atBar": 0, "type": "sub-drop", "gain": 0.7 },
+        { "time": 0.45, "type": "tick", "gain": 0.5, "rotate": true },
+        { "time": 1.0, "type": "tick", "gain": 0.5, "rotate": true },
+        { "time": 1.55, "type": "tick", "gain": 0.52, "rotate": true },
+        { "time": 2.05, "type": "tick", "gain": 0.55, "rotate": true },
+        { "time": 2.45, "type": "spark", "gain": 0.5, "rotate": true },
+        { "time": 2.9, "type": "sub-drop", "gain": 0.68 },
+        { "time": 4.0, "type": "gear", "gain": 0.42, "rotate": true },
+        { "time": 5.6, "type": "gear", "gain": 0.44, "rotate": true },
+        { "time": 8.2, "type": "bell", "note": "C5", "gain": 0.6 },
+        { "time": 8.25, "type": "sub-drop", "gain": 0.5 }
+      ],
+      "subtitles": [
+        { "start": 0.0, "end": 1.6, "text": "没有爱因斯坦，" },
+        { "start": 1.867, "end": 4.8, "text": "你的导航每天会飘走{!十一公里}。", "big": true },
+        { "start": 8.267, "end": 10.4, "text": "每天快{38微秒}。" }
+      ],
+      "props": {
+        "module": "./scenes/vibe-gps-relativity.mjs",
+        "act": "hook",
+        "chapterLabel": "漂移",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    },
+    {
+      "id": "act2-warp",
+      "type": "custom",
+      "duration": 8.533,
+      "transition": "zoom-match",
+      "transitionOptions": { "durationSec": 0.6, "axis": "z", "direction": "in" },
+      "sfx": [
+        { "atBeat": 0, "type": "swell", "gain": 0.5 },
+        { "time": 0.35, "type": "whoosh", "gain": 0.42, "rotate": true },
+        { "time": 1.8, "type": "gear", "gain": 0.4, "rotate": true },
+        { "time": 3.0, "type": "spark", "gain": 0.45, "rotate": true },
+        { "time": 4.4, "type": "sub-drop", "gain": 0.55 },
+        { "time": 5.2, "type": "tick", "gain": 0.45, "rotate": true },
+        { "time": 6.4, "type": "gear", "gain": 0.4, "rotate": true }
+      ],
+      "subtitles": [
+        { "start": 0.8, "end": 3.733, "text": "从手机芯片，拉升到{两万公里}。" },
+        { "start": 5.067, "end": 7.8, "text": "地面和太空，时间流速不同。" }
+      ],
+      "props": {
+        "module": "./scenes/vibe-gps-relativity.mjs",
+        "act": "warp",
+        "chapterLabel": "尺度",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    },
+    {
+      "id": "act3-chalk",
+      "type": "custom",
+      "duration": 11.2,
+      "transition": "vector-whip",
+      "transitionOptions": { "durationSec": 0.7, "axis": "x", "direction": "left" },
+      "world": "vibe-chalk",
+      "sfx": [
+        { "atBeat": 0, "type": "whoosh", "gain": 0.5, "rotate": true },
+        { "time": 0.5, "type": "tick", "gain": 0.42, "rotate": true },
+        { "time": 1.5, "type": "spark", "gain": 0.4, "rotate": true },
+        { "time": 2.0, "type": "tick", "gain": 0.4, "rotate": true },
+        { "time": 3.9, "type": "spark", "gain": 0.45, "rotate": true },
+        { "time": 4.4, "type": "tick", "gain": 0.42, "rotate": true },
+        { "time": 6.1, "type": "gear", "gain": 0.4, "rotate": true },
+        { "time": 7.2, "type": "bell", "note": "C5", "gain": 0.6 },
+        { "time": 7.25, "type": "sub-drop", "gain": 0.5 }
+      ],
+      "subtitles": [
+        { "start": 0.533, "end": 2.0, "text": "谁在拽卫星的钟？" },
+        { "start": 2.4, "end": 4.533, "text": "速度让它慢了{7微秒}。" },
+        { "start": 4.8, "end": 6.933, "text": "引力让它快了{45微秒}。" },
+        { "start": 7.2, "end": 9.867, "text": "两者对冲，净差{38微秒}。" }
+      ],
+      "props": {
+        "module": "./scenes/vibe-gps-relativity.mjs",
+        "act": "chalk",
+        "chapterLabel": "拔河",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    },
+    {
+      "id": "act4-blueprint",
+      "type": "custom",
+      "duration": 10.667,
+      "transition": "zoom-through",
+      "transitionOptions": { "durationSec": 0.7, "axis": "z", "direction": "in" },
+      "world": "vibe-blueprint",
+      "hush": { "timeSec": 5.867, "durationSec": 2.2 },
+      "sfx": [
+        { "atBeat": 0, "type": "whoosh", "gain": 0.5, "rotate": true },
+        { "time": 0.9, "type": "gear", "gain": 0.42, "rotate": true },
+        { "time": 1.6, "type": "tick", "gain": 0.4, "rotate": true },
+        { "time": 2.4, "type": "tick", "gain": 0.36, "rotate": true },
+        { "time": 2.9, "type": "tick", "gain": 0.4, "rotate": true },
+        { "time": 3.4, "type": "tick", "gain": 0.44, "rotate": true },
+        { "time": 3.9, "type": "tick", "gain": 0.48, "rotate": true },
+        { "time": 4.4, "type": "tick", "gain": 0.52, "rotate": true },
+        { "time": 4.9, "type": "tick", "gain": 0.56, "rotate": true },
+        { "time": 5.3, "type": "tick", "gain": 0.6, "rotate": true },
+        { "time": 8.267, "type": "bell", "note": "C5", "gain": 0.62 },
+        { "time": 8.3, "type": "sub-drop", "gain": 0.5 }
+      ],
+      "subtitles": [
+        { "start": 2.667, "end": 5.0, "text": "漂移一圈圈吞没整座城市。" },
+        { "start": 5.867, "end": 7.2, "text": "发射前，工程师" },
+        { "start": 7.467, "end": 10.0, "text": "把卫星钟调慢了{38微秒}。" }
+      ],
+      "props": {
+        "module": "./scenes/vibe-gps-relativity.mjs",
+        "act": "blueprint",
+        "chapterLabel": "校正",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    },
+    {
+      "id": "act5-timeline",
+      "type": "custom",
+      "duration": 9.067,
+      "transition": "dissolve",
+      "transitionOptions": { "durationSec": 0.8 },
+      "sfx": [
+        { "atBeat": 0, "type": "swell", "gain": 0.45 },
+        { "time": 1.5, "type": "tick", "gain": 0.4, "rotate": true },
+        { "time": 2.22, "type": "tick", "gain": 0.42, "rotate": true },
+        { "time": 2.94, "type": "tick", "gain": 0.44, "rotate": true },
+        { "time": 4.0, "type": "spark", "gain": 0.4, "rotate": true },
+        { "time": 6.1, "type": "bell", "note": "F5", "gain": 0.55 },
+        { "time": 6.15, "type": "sub-drop", "gain": 0.45 }
+      ],
+      "subtitles": [
+        { "start": 0.8, "end": 3.0, "text": "一百年前的公式，" },
+        { "start": 3.467, "end": 6.0, "text": "今天正在为你指路。" }
+      ],
+      "props": {
+        "module": "./scenes/vibe-gps-relativity.mjs",
+        "act": "timeline",
+        "chapterLabel": "百年",
+        "fullBleed": true,
+        "hideBg": true
+      }
+    }
+  ]
+}
