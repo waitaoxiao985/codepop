@@ -2,4 +2,4 @@
 2. 改动：新增 src/v2/check.mjs、tests/v2-stage3.test.mjs；render.mjs 增 SSE/预览 meta/模块改写/导出/WC 路径；stage.html 增控制台/检查探针/WC 编码/Studio UI；audit.mjs 增 profile；layout.mjs 增 reels/shorts；CLI 增 check、--profile、--engine；SKILL/stage-contract 同步。
 3. 下一步：Stage 4（Legacy 归档 src/legacy/、2 条高反差样片、文档同步、发版 v2.0.0）。
 4. 卡点：无。
-5. Bug：无（WebCodecs 仅纯 Canvas/WebGL，DOM/SVG 或编码失败显式回退 CDP；hardware GPU 非确定，默认 software）。
+5. Bug：无（WebCodecs 仅纯 Canvas/WebGL，prefer-software 两次渲染逐字节一致；DOM/SVG 或编码失败显式回退 CDP；hardware GPU 非确定，默认 software）。
