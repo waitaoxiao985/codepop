@@ -34,16 +34,16 @@
 - **技术门禁只报客观缺陷**：结构化 `{code, severity, t, times, message, fix}`，不做审美评分。
 - **Audit 分档**：默认 `technical`；`douyin-knowledge` 保留旧强规则；带 `--script` 且未指定 profile 时平滑沿用旧行为。
 - **Legacy 冻结**：v1 只修兼容性，不再加预设；`src/v2/` 对 `src/legacy/` 零依赖。
-- **发版流程**：`npm run release -- 2.0.0` 负责 bump `package.json`、把 Unreleased 下的 v2.0.0 小节盖上 `## [2.0.0] - 日期` 并打 tag；**当前尚未执行**，等待用户验收样片。
+- **发版流程**：`npm run release -- X.Y.Z` 负责跑全量测试、bump `package.json`、把 Unreleased 下的内容盖上 `## [X.Y.Z] - 日期`、提交并打 tag 推送；`v2.0.0` 已于 2026-12-11 发布。
 
 ## 5. 当前真实状态（2026-12-11）
 - **Stage 1–4 全部完成**：Code-First 舞台 + 中性 SDK；Audio-First；技术门禁 / Audit 分档 / Studio v2 / WebCodecs；Legacy 归档 + 两条旗舰样片 + 文档。
 - **样片**：`swiss-editorial` 与 `product-craft` 均有 `brief.md`、`film.mjs`、`styleframes/`、`output/v2-*-sheet.png`、`output/v2-*-mp4`；`codepop check --json` 0 错；`--det` 通过（swiss strict / product visual）。
 - **验证健康度**：`npm test` **110/110**；`npm run validate:examples` **8/8**；`node --check bin/codepop.mjs` 通过；`"dependencies": {}`。
-- **版本**：`package.json` 仍为 `1.6.0`；v2.0.0 说明暂存于 `CHANGELOG.md` 的 `[Unreleased]`；tag `v2.0.0` 未创建，`npm run release` 未执行。
+- **版本**：`package.json` 为 `2.0.0`；`CHANGELOG.md` 已盖章 `## [2.0.0] - 2026-12-11`；tag `v2.0.0` 已创建并推送（发版提交 `ace1cb1`）。
 - **未跟踪文件**：`examples/vibe-gps-relativity-sample.json` 保留，未删除。
 
 ## 6. 下一阶段
-1. 用户验收两条样片（MP4 + 接触表 + 静帧）。
-2. 验收通过后执行 `npm run release -- 2.0.0`（测试 → bump → CHANGELOG 盖章 → commit → tag → push）。
-3. 发版后再评估：扩大 WebCodecs 覆盖、补充更多 v2 样片；Legacy 保持冻结。
+1. 确认 tag `v2.0.0` 触发的 GitHub Release workflow 产物（Release notes/附件）。
+2. 按需扩大 WebCodecs 覆盖、补充更多 v2 样片；Legacy 保持冻结。
+3. 决定 `examples/vibe-gps-relativity-sample.json` 去留。

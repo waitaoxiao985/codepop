@@ -1,12 +1,13 @@
 ## doing
-- [ ] Stage 4 已推送（`079fa48`），等待用户验收 v2.0 两条样片（MP4 + 接触表 + 静帧），通过后发版
+- [ ] 无进行中任务；v2.0.0 已发布，等待确认 GitHub Release workflow 产物
 
 ## todo
-- [ ] 验收通过后执行 `npm run release -- 2.0.0`（bump `package.json`、CHANGELOG 盖章、打 tag、push）
+- [ ] 确认 tag `v2.0.0` 触发的 GitHub Release workflow（Release notes/附件）正常
 - [ ] 发版后评估：扩展 WebCodecs Canvas 覆盖或补更多 v2 样片；Legacy 保持冻结
 - [ ] 确认 `examples/vibe-gps-relativity-sample.json`（Act1+Act2 两幕小样，未跟踪）去留
 
 ## done
+- [x] **发布 v2.0.0**：`npm run release -- 2.0.0` 全量 `npm test` 110/110 通过 → `package.json` 2.0.0、CHANGELOG 盖章 `## [2.0.0] - 2026-12-11`、tag `v2.0.0` 已推送（`ace1cb1`）；发布前清理 CHANGELOG 临时说明（`fa046a3`）
 - [x] **README 展示层（中文默认 + 样片视频）**：`README.md` 改为中文默认主页，英文迁至 `README.en.md`，`README.zh-CN.md` 保留旧链接跳转；首屏由接触表换成两条样片的 GIF 动图预览，并链接完整 MP4、接触表与源码；`assets/` 新增两条成片 MP4 与预览 GIF；`package.json` 描述/关键词、`CONTRIBUTING.md`、`CHANGELOG.md`、`CONTEXT.md` 同步
 - [x] **CodePop v2.0 Stage 4（Legacy 归档 / 旗舰样片 / 发版准备）**：v1 预设、固定世界、物理玩具与 `from-repo` 迁入 `src/legacy/`，旧路径薄 re-export，v1 静态服务器增 `/legacy/` 路由，`src/v2/` 零 legacy 依赖；新增 `examples/v2/swiss-editorial/`（1080×2060 Canvas 印刷：暖纸/墨黑/朱红、四页揭纸、网格/图示/版权页、内置翻页音效）与 `examples/v2/product-craft/`（1920×1080 原生 DOM/SVG：任务应用、弹簧光标、对数相机推拉、命令面板、详情页、音频电平条），各出 `brief.md`、`film.mjs`、`styleframes/`、`output/v2-*-sheet.png`、`output/v2-*-mp4`；两条样片 `codepop check --json` 0 错、`--det` 通过；中英 README 重写为 v2-first（访谈→静帧→写码→看图→门禁→渲染，v1 标注 Legacy），`CONTEXT.md` 更新，`CHANGELOG.md` 增 v2.0.0 小节（暂存 Unreleased，未打 tag/未 release）；`tests/v2-stage4.test.mjs` 7/7；`npm test` 110/110、`validate:examples` 8/8、零依赖
 - [x] **CodePop v2.0 Stage 3（技术门禁 / Audit 分档 / Studio v2 / WebCodecs）**：`src/v2/check.mjs` + `codepop check <film.mjs> [--json] [--samples N] [--det]` 无头抽帧仅报客观故障（JS/console.error、NaN·Infinity、CSS @keyframes/transition、黑帧/空帧/纯色帧、文字裁切/溢出、可选非确定性），结构化 `{code,severity,t,times,message,fix}`；`audit` 默认 `--profile technical`（暗场/冻结/闪帧），`--profile douyin-knowledge`（别名 douyin）保留 FLOOD/HOOK/STATIC_OVER_3S/Seam，带 `--script` 且未指定 profile 时平滑沿用旧行为；Studio v2（`preview film.mjs`）递归监听 film/scenes/assets、SSE + 相对 import nonce 穿透 ESM 缓存、逐帧拖拽/空格播放/方向键、安全区 none/douyin/reels/shorts、cues 时间轴刻度、一键导出 `styleframes/studio-*.png`、实时混音；纯 Canvas/WebGL 在 `--engine auto|webcodecs` 走页内 H.264（prefer-software，两次渲染逐字节一致）+ ffmpeg 无损封装（DOM/SVG 或编码失败显式回退 CDP）；Studio v2 UI 实测安全区/导出/热重载无残留；`tests/v2-stage3.test.mjs` 8/8；`npm test` 103/103、`validate:examples` 8/8、零依赖
