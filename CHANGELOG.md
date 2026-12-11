@@ -5,7 +5,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### v2.0.0 — Code-First (release candidate)
+### Code-First
 
 #### Added
 - **Code-First film contract**: a film is an ESM `film.mjs` exporting `meta`, `mount(root, ctx)`, `render(t, ctx, state)` and optional `audio`. Native DOM, SVG, Canvas 2D and WebGL share one stage; any width/height; 9:16 stays 1080×2060.
@@ -26,9 +26,6 @@ This project follows [Semantic Versioning](https://semver.org/).
 #### Legacy
 - v1 presets, fixed worlds, physics toys and `from-repo` moved to `src/legacy/`; old paths are thin re-exports and the v1 static servers serve `/legacy/`. `src/v2/` has zero dependency on `src/legacy/`.
 - All v1 CLI paths, 8/8 `validate:examples` storyboards and the existing test suite remain green.
-
-#### Release
-- Run `npm run release -- 2.0.0` to bump `package.json`, stamp this section as `## [2.0.0] - <date>` and tag. Not run yet; awaiting sample sign-off.
 
 ## [1.6.0] - 2026-12-10
 
