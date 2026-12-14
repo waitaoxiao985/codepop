@@ -34,7 +34,7 @@
 - **技术门禁只报客观缺陷**：结构化 `{code, severity, t, times, message, fix}`，不做审美评分。
 - **Audit 分档**：默认 `technical`；`douyin-knowledge` 保留旧强规则；带 `--script` 且未指定 profile 时平滑沿用旧行为。
 - **Legacy 冻结**：v1 只修兼容性，不再加预设；`src/v2/` 对 `src/legacy/` 零依赖。
-- **发版流程**：`npm run release -- X.Y.Z` 负责跑全量测试、bump `package.json`、把 Unreleased 下的内容盖上 `## [X.Y.Z] - 日期`、提交并打 tag 推送；`v2.0.0` 已于 2026-12-11 发布。
+- **发版流程**：每次工程升级/修复提交推送后均同步打版——运行 `npm run release -- X.Y.Z` 自动执行全量语法/零依赖/`validate:examples`/`npm pack <2MB`/`npm test` 门禁、bump `package.json`、把 `CHANGELOG.md` `[Unreleased]` 盖章 `## [X.Y.Z] - 日期`、提交并打 tag 推送触发 GitHub Release。
 
 ## 5. 当前真实状态（2026-12-14）
 - **CodePop v2.1 全 4 波次升级全部完成、通过验收并已提交推送至 `origin/main`**（变更已写入 `CHANGELOG.md` `[Unreleased]`，待按需发版 `2.1.0`）：
@@ -43,9 +43,8 @@
   - Wave 3：Studio v2 专业轻量监看台（Browser 实机 `:4321` & `:4322` 全绿）、严格中性 SDK 补强、CLI v2-first 统一与导演 Skill/中英文档同步。
   - Wave 4：`check`/`audit` 统一契约与音频质检、`audit --film` 与 `render --audit`、负向/E2E 单测补全、三端 Node 22 CI（53 文件递归语法 + `<2MB` 门禁 + Ubuntu 真 E2E）与 `release.yml` 门禁。
 - **验证健康度**：`npm test` **171/171**（0 fail / 0 skip）；递归 `.mjs` 语法 **53/53**；`npm run validate:examples` **8/8**；`npm run check:examples` **3/3**；`npm pack` **524 KB**；`"dependencies": {}`；`src/v2/` 零 legacy 引用。
-- **版本**：`package.json` 仍为 `2.0.0`（待确认后可 commit 并 `npm run release -- 2.1.0`）。
+- **版本**：`package.json` 为 `2.1.0`；`CHANGELOG.md` 已盖章 `## [2.1.0] - 2026-12-14`；tag `v2.1.0` 已创建并推送。
 
 ## 6. 下一阶段
-1. 审阅本轮 v2.1 改动并决定 commit / 运行 `npm run release -- 2.1.0`。
-2. 确认 GitHub Actions 三端 CI 与 Release workflow 线上跑绿。
-3. 继续 `productions/` 中的在制片子审片与发布。
+1. 确认 tag `v2.1.0` 触发的 GitHub Actions 三端 CI 与 Release workflow 线上跑绿。
+2. 继续 `productions/` 中的在制片子审片与发布。
