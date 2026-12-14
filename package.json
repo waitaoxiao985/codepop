@@ -14,14 +14,27 @@
     "./renderer": "./src/renderer.mjs",
     "./studio": "./src/studio.mjs",
     "./browser": "./src/browser.mjs",
-    "./from-repo": "./src/from-repo.mjs"
+    "./from-repo": "./src/from-repo.mjs",
+    "./v2/render": "./src/v2/render.mjs",
+    "./v2/check": "./src/v2/check.mjs",
+    "./v2/audio": "./src/v2/audio-timeline.mjs"
   },
   "files": [
     "bin/",
     "src/",
     "skills/",
     "examples/",
-    "assets/",
+    "!examples/assets/",
+    "!examples/**/assets/",
+    "!examples/**/output/",
+    "!examples/**/styleframes/",
+    "!examples/**/cover/",
+    "!examples/**/*.mp4",
+    "!examples/**/*.wav",
+    "!examples/**/*.mp3",
+    "!examples/**/*.gif",
+    "!examples/**/*.png",
+    "!examples/**/*.jpg",
     "README.md",
     "README.en.md",
     "README.zh-CN.md",
@@ -33,8 +46,9 @@
     "test": "node --test tests/*.test.mjs",
     "doctor": "node bin/codepop.mjs doctor",
     "demo:doctor": "node bin/codepop.mjs doctor",
-    "preview:demo": "node bin/codepop.mjs preview examples/agent-continue-douyin.json --audio",
+    "preview:demo": "node bin/codepop.mjs preview examples/v2/product-craft/film.mjs",
     "validate:examples": "node bin/codepop.mjs validate examples/agent-continue-douyin.json && node bin/codepop.mjs validate examples/codepop-showcase.json && node bin/codepop.mjs validate examples/code-explainer-3b1b.json && node bin/codepop.mjs validate examples/transition-lab.json && node bin/codepop.mjs validate examples/rhythm-lab.json && node bin/codepop.mjs validate examples/custom-lab.json && node bin/codepop.mjs validate examples/webcodecs-speed-lab.json && node bin/codepop.mjs validate examples/vibe-paper-fold.json --strict",
+    "check:examples": "node bin/codepop.mjs check examples/v2/one-line/film.mjs && node bin/codepop.mjs check examples/v2/swiss-editorial/film.mjs && node bin/codepop.mjs check examples/v2/product-craft/film.mjs",
     "release": "node scripts/release.mjs"
   },
   "keywords": [
@@ -65,7 +79,7 @@
     "url": "https://github.com/waitaoxiao985/codepop/issues"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "dependencies": {}
 }

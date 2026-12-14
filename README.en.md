@@ -8,7 +8,7 @@ Zero npm dependencies · fully offline · deterministic to the frame · 9:16 108
 [![CI](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml/badge.svg)](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/github/v/release/waitaoxiao985/codepop?label=version&color=60a5fa&style=flat)
 ![License: MIT](https://img.shields.io/badge/License-MIT-ff3b9a.svg)
-![Node >= 20](https://img.shields.io/badge/Node-%3E%3D20-2cf6b3.svg)
+![Node >= 22](https://img.shields.io/badge/Node-%3E%3D22-2cf6b3.svg)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-ffd23f.svg)
 
 [简体中文](./README.md) · [English](./README.en.md)
@@ -57,12 +57,16 @@ A calm task app, a physically sprung cursor, a log-zoom camera push, a command p
 
 ## Quick start
 
-Requirements: **Node.js ≥ 20** (22+ recommended), **Chrome or Edge**, **ffmpeg**; optional **`edge-tts`** for narration.
+Requirements: **Node.js ≥ 22**, **Chrome or Edge**, **ffmpeg**; optional **`edge-tts`** for narration.
 
 ```bash
 git clone https://github.com/waitaoxiao985/codepop.git
 cd codepop
 node bin/codepop.mjs doctor
+
+# 0. Scaffold a new v2 film (film.mjs + brief.md) or install the bundled Director Skill
+node bin/codepop.mjs init my-film
+node bin/codepop.mjs install-skill
 
 # 1. Stills first
 node bin/codepop.mjs styleframe examples/v2/product-craft/film.mjs --times 1.6,5.2,8.6,10.2
@@ -70,9 +74,9 @@ node bin/codepop.mjs styleframe examples/v2/product-craft/film.mjs --times 1.6,5
 # 2. Objective gate
 node bin/codepop.mjs check examples/v2/product-craft/film.mjs --json
 
-# 3. Contact sheet + MP4
+# 3. Contact sheet + MP4 (supports --det / --srt / --audit / --quality / --supersample / --gpu)
 node bin/codepop.mjs render examples/v2/product-craft/film.mjs --sheet 12 --out output/sheet.png
-node bin/codepop.mjs render examples/v2/product-craft/film.mjs --out output/film.mp4
+node bin/codepop.mjs render examples/v2/product-craft/film.mjs --out output/film.mp4 --audit
 
 # 4. Hot-reload Studio v2 (edit film.mjs or scenes/ and the preview reloads)
 node bin/codepop.mjs preview examples/v2/product-craft/film.mjs
@@ -86,14 +90,16 @@ No `npm install` required. The two Stage 4 deliverables are generated locally as
 
 | Command | What it does |
 | --- | --- |
+| `codepop init [dir\|film.mjs] [--aspect 16:9\|9:16\|1:1]` | Scaffold a starter v2 `film.mjs` + `brief.md` (pass `.json` or `--legacy` for v1 storyboard). |
 | `codepop styleframe <film.mjs> [--times …] [--out dir]` | Static PNG stills, milliseconds per frame, no ffmpeg. |
 | `codepop check <film.mjs> [--json] [--samples N] [--det]` | Headless technical gate; exit 1 on errors. |
-| `codepop render <film.mjs> [--out film.mp4] [--sheet N\|times] [--engine auto\|cdp\|webcodecs] [--det]` | MP4, contact sheet, or both. |
+| `codepop render <film.mjs> [--out film.mp4] [--sheet N\|times] [--quality draft\|standard\|delivery] [--supersample 1..2] [--gpu] [--engine auto\|cdp\|webcodecs] [--det] [--srt out.srt] [--audit]` | Render MP4, contact sheet, or both with optional determinism check, SRT export, and post-render audit. |
 | `codepop preview <film.mjs>` | Studio v2: hot reload, scrub, safe zones, cues, styleframe export. |
 | `codepop audit <mp4> [--profile technical\|douyin-knowledge]` | Post-render audit. `technical` checks dark/frozen/pops; `douyin-knowledge` adds hook/static/flood/seam rules. |
-| `codepop validate <storyboard.json>` | Legacy v1 storyboard validation. |
+| `codepop install-skill [--target dir] [--dry-run] [--force]` | Install the bundled Director Skill into detected AI coding agent directories. |
+| `codepop doctor` | Environment check (Node ≥ 22, browser, ffmpeg, edge-tts). |
+| `codepop validate <storyboard.json>` | Legacy v1 storyboard validation (delegates `.mjs` to `check`). |
 | `codepop from-repo [dir]` | Legacy v1 repo-to-storyboard generator. |
-| `codepop doctor` | Environment check (browser, ffmpeg, edge-tts). |
 
 ## The film contract
 
@@ -132,7 +138,7 @@ npm run validate:examples   # 8/8 v1 storyboards
 npm test                    # v1 regression + v2 stages
 ```
 
-Hard rules: `dependencies` stays `{}`; no CDN or external font URLs; no `Date.now()` / `Math.random()` / CSS keyframes in films; 9:16 remains 1080×2060. Release: `npm run release -- 2.0.0` (tags and stamps the changelog; not run yet).
+Hard rules: `dependencies` stays `{}`; Node.js ≥ 22; no CDN or external font URLs; no `Date.now()` / `Math.random()` / CSS keyframes in films; 9:16 remains 1080×2060. See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for the release process.
 
 ## Documentation
 

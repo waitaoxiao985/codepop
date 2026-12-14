@@ -1,50 +1,60 @@
 # Contributing to CodePop
 
-Thanks for helping make **CodePop** faster, livelier, and easier for developers and AI agents to use!
+Thanks for helping make **CodePop** faster, cleaner, and more reliable for developers and AI agents!
 
-## Core Principles
+## Core Invariants (Non-Negotiable)
 
-1. **Zero npm dependencies**: `"dependencies"` in `package.json` must remain `{}`. Use Node.js built-ins and system tools (`Chrome/Edge`, `ffmpeg`, optional `edge-tts`).
-2. **100% deterministic rendering**: every visual animation in `src/web/*` must be a pure function of `timeSec` (never `Date.now()`, `Math.random()`, or CSS `@keyframes`).
-3. **Offline-first**: never add external font/CDN URLs in `player.html` or `studio.html`.
-4. **Cross-aspect & Douyin-safe**: all scenes must look crisp in `9:16` (`1080x2060`), `16:9` (`1920x1080`), and `1:1` (`1080x1080`) without overlapping the beat visualizer or captions.
+1. **Zero npm dependencies**: `"dependencies"` in `package.json` must remain `{}`. Rely strictly on **Node.js ≥ 22** built-ins (ESM + native `WebSocket` / `node:test`) and system tools (`Chrome/Edge`, `ffmpeg`, optional `edge-tts`).
+2. **100% deterministic rendering**: every frame in `src/v2/` and every film `render(timeSec, ctx, state)` must be a pure function of `timeSec` — never `Date.now()`, `Math.random()`, `performance.now()` on capture paths, or CSS `@keyframes` / `transition` / Web Animations API.
+3. **Offline-first**: never introduce external CDN URLs, remote fonts, or network calls in `src/v2/stage.html`, `src/v2/sdk/*`, or bundled examples.
+4. **Zero-legacy-import boundary**: `src/v2/` **must never import** anything from `src/legacy/`. Shared infrastructure (`src/browser.mjs`, `src/utils.mjs`, `src/audio/*`, `src/audit.mjs`, `src/webcodecs.mjs`) lives directly under `src/`.
+5. **Neutral SDK discipline**: `src/v2/sdk/*` contains only style-agnostic atomic primitives (`motion`, `random`, `camera`, `layout`, `optics`, `rhythm`). Never add themes, fixed worlds, HUD widgets, or template bias to the SDK.
+6. **Multi-aspect & safe zones**: `9:16` stays `1080×2060`, `16:9` is `1920×1080`, `1:1` is `1080×1080`. Respect platform safe zones (`douyin-9x16`, `reels-9x16`, `shorts-9x16`, `youtube-16x9`, `action-safe-90`, `title-safe-80`).
 
 ---
 
-## How to Add a New Scene Type
+## v2 Code-First Architecture
 
-1. **Register the type** in `src/schema.mjs` (`VALID_SCENE_TYPES`).
-2. **Implement the renderer** in `src/web/scenes.mjs`:
-   - Add the type name to `SCENE_TYPES`.
-   - Write a pure `renderMyScene(ctx)` function using `spring.mjs` helpers (`spring`, `popScale`, `floatWave`, `wiggle`) and `getSafeFrame(width, height)`.
-   - Wire it into `renderScene(ctx)`.
-3. **Optional canvas FX**: hook celebratory sparkles/confetti into `src/web/player.html` if appropriate.
-4. **Document & test**:
-   - Add a scene coverage assertion in `tests/motion-cdp.test.mjs`.
-   - Document its `props` in `skills/codepop/SKILL.md`, `README.md` (Chinese), and `README.en.md`.
+All new development happens in `src/v2/` and the CLI/skill surface:
 
-## How to Add a New Theme
+- `src/v2/film-loader.mjs` + `src/v2/node-loader.mjs` — ESM module loader & `codepop` specifier resolution (works both inside and outside the repo).
+- `src/v2/stage.html` — isolated browser stage (`#codepop-stage`), objective DOM/SVG/canvas probes (`__CODEPOP_V2_PROBE__`), WebCodecs encoder bridge, and Studio v2 monitor (`?studio=1`).
+- `src/v2/render.mjs` — styleframes, timestamped contact sheets, ordered `image2pipe` CDP video rendering, multi-browser pool, WebCodecs fast path, segmented resume, and Studio v2 hot-reload server.
+- `src/v2/audio-timeline.mjs` — Audio-First multi-track mixing (`voiceover`, `file`, `sfx`), deterministic BS.1770 LUFS mastering (`audio.master`), post-master `silenceWindows`, and SRT export.
+- `src/v2/check.mjs` — headless objective technical gate (`codepop check <film.mjs>`). Never add taste/aesthetic scoring here.
+- `src/v2/sdk/*` — neutral atomic primitives re-exported from `src/v2/sdk/index.mjs`.
+- `skills/codepop/` — bundled Director Skill and reference cards.
 
-1. Add the palette object to `THEMES` in `src/web/themes.mjs` (matching all keys: `bg`, `bgAlt`, `surface`, `surfaceStrong`, `text`, `muted`, `accent`, `accent2`, `accent3`, `danger`, `success`, `grid`, `glow`, `glow2`, `border`, `codeBg`, `shadow`, `confetti`).
-2. Register the theme name in `src/schema.mjs` (`VALID_THEMES`) and `bin/codepop.mjs` (`VALID_THEMES`).
-3. Verify contrast and visual polish in `codepop preview` across dark and light elements.
+### Adding a Neutral SDK Helper
 
-## How to Add a New Procedural BGM Style
+1. Place it in the matching module under `src/v2/sdk/` (`motion`, `random`, `camera`, `layout`, `optics`, `rhythm`) and re-export from `src/v2/sdk/index.mjs`.
+2. Keep it pure, deterministic, zero-dependency, and style-agnostic.
+3. Add unit tests in `tests/v2-sdk.test.mjs` and document it in `skills/codepop/references/stage-contract.md`.
 
-1. Add the style key to `BGM_STYLES` and implement its deterministic synthesis pattern in `src/audio/synth.mjs`.
-2. Register the style name in `src/schema.mjs` (`VALID_BGMS`) and `bin/codepop.mjs` (`VALID_BGMS`).
-3. Verify stereo levels, 30 Hz `beatEnergy` envelope, and synthesis speed in `tests/schema-audio.test.mjs`.
+### Adding a Built-in SFX
 
-## Performance & Encoding
+1. Add the name to `SFX_TYPES` and its deterministic synthesizer in `src/audio/synth.mjs`.
+2. Add a test in `tests/v2-audio.test.mjs` and list it in `skills/codepop/references/stage-contract.md`.
 
-`codepop render` exposes four performance switches. Keep the defaults unless you have a reason:
+---
 
-- `--quality draft|standard|delivery` — `standard` is the default and must keep the current picture quality (`medium` / CRF 16). `draft` (`ultrafast` / CRF 28) is for iteration only; `delivery` (`slow` / CRF 14) is for final exports.
-- `--gpu` — encodes with NVENC / QSV / AMF / VideoToolbox and silently falls back to `libx264` when no hardware encoder is available, so the flag is always safe to pass.
-- `--browser-gpu auto|hardware|software` — `auto` (default) picks hardware on Windows/macOS and software on Linux/CI; a failed `hardware` launch falls back to `software`.
-- `--concurrency auto|1-24` — parallel capture workers; each worker drives its own browser process because a single browser serializes CDP screenshots. `auto` uses about a quarter of the CPU cores, clamped to 2–4. Use `codepop bench <storyboard> --frames 30 --concurrency 1,2,4,6` to measure per-frame capture time before raising it.
+## Legacy v1 Freeze Policy
 
-If you touch encoding or capture parameters, run at least `npm test` (plus the full local verification list below when renderer code changes).
+The v1 JSON storyboard engine (`src/legacy/`, 20 preset scenes, 8 fixed worlds, `from-repo`, `examples/*.json`) is **frozen for backward compatibility**:
+
+- Do **not** add new v1 scene types, themes, worlds, or JSON templates.
+- Keep existing CLI paths (`validate`, `from-repo`, `.json` `render`/`preview`/`audit`) and thin re-exports working without regression.
+- Only critical bug fixes or security/compatibility patches belong in `src/legacy/`.
+
+---
+
+## Performance & Encoding Defaults
+
+- `--quality draft|standard|delivery` — `standard` is the default (`medium` / CRF 16); `draft` (`ultrafast` / CRF 28) is for iteration; `delivery` (`slow` / CRF 14) is for final exports. Use `--jpeg-quality <1-100>` for CDP capture JPEG quality.
+- `--gpu` — hardware H.264 encoder (NVENC / QSV / AMF / VideoToolbox) with automatic `libx264` fallback.
+- `--browser-gpu software|hardware|auto` — v2 capture defaults to `software` (SwiftShader) for byte-level determinism; `hardware` trades determinism for speed.
+- `--concurrency auto|1-6` — multi-browser CDP worker pool; `auto` scales safely from CPU cores and frame count.
+- `--engine auto|cdp|webcodecs` — `auto` picks in-page WebCodecs for pure Canvas/WebGL films (at `--supersample 1`) and explicitly falls back to CDP for DOM/SVG films.
 
 ---
 
@@ -54,14 +64,17 @@ If you touch encoding or capture parameters, run at least `npm test` (plus the f
 # 1. Syntax check CLI
 node --check bin/codepop.mjs
 
-# 2. Validate all bundled storyboards
+# 2. Run objective technical gate on v2 examples
+npm run check:examples
+
+# 3. Validate all legacy v1 storyboards (backward-compatibility check)
 npm run validate:examples
 
-# 3. Run the full test suite
+# 4. Run the full test suite (Node >= 22)
 npm test
 
-# 4. Spot-check keyframes visually when touching scenes or themes
-node bin/codepop.mjs render examples/codepop-showcase.json --stills 1,6,12,18 --out output/pr-stills
+# 5. Visually inspect contact sheets when touching stage/render/SDK
+node bin/codepop.mjs render examples/v2/product-craft/film.mjs --sheet 12 --out output/pr-sheet.png
 ```
 
 ---
@@ -71,10 +84,10 @@ node bin/codepop.mjs render examples/codepop-showcase.json --stills 1,6,12,18 --
 Releases are cut from a clean `main` checkout with one command:
 
 ```bash
-npm run release -- patch    # 1.1.0 -> 1.1.1
-npm run release -- minor    # 1.1.0 -> 1.2.0
-npm run release -- major    # 1.1.0 -> 2.0.0
-npm run release -- 1.2.3    # explicit version, must be greater than the current one
+npm run release -- patch    # 2.0.0 -> 2.0.1
+npm run release -- minor    # 2.0.0 -> 2.1.0
+npm run release -- major    # 2.0.0 -> 3.0.0
+npm run release -- 2.1.0    # explicit version, must be greater than current
 ```
 
 Useful flags:
@@ -84,6 +97,6 @@ Useful flags:
 
 The script refuses to run on a dirty worktree, runs `npm test` (unless skipped), bumps `package.json`, and moves the `## [Unreleased]` content in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` section while leaving a fresh empty `## [Unreleased]`. It then commits `chore(release): vX.Y.Z`, creates an annotated `vX.Y.Z` tag, and pushes `main` with `--follow-tags`.
 
-Tag rule: every release tag is `v` plus the exact `package.json` version (for example `v1.2.3`). Never move or reuse a tag.
+Tag rule: every release tag is `v` plus the exact `package.json` version (for example `v2.1.0`). Never move or reuse a tag.
 
-Pushing the tag triggers `.github/workflows/release.yml`. CI extracts the matching `## [X.Y.Z]` section from `CHANGELOG.md` as the release body (falling back to `See CHANGELOG.md` when no section is found) and creates the GitHub Release named after the tag.
+Pushing the tag triggers `.github/workflows/release.yml`, which extracts the matching `## [X.Y.Z]` section from `CHANGELOG.md` as the GitHub Release body.

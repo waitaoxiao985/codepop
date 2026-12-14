@@ -7,10 +7,11 @@
 <script type="importmap">
 { "imports": { "codepop": "/__codepop__/sdk/index.mjs" } }
 </script>
-<style>
+<style id="codepop-stage-chrome">
   /* Scoped stage reset — film styles live inside #codepop-stage and never leak out. */
+  :root { --studio-h: 108px; }
   html, body { margin: 0; padding: 0; background: #000; }
-  body.studio { padding: 16px 16px 132px; }
+  #codepop-viewport, #codepop-stage-sizer { display: contents; }
   #codepop-stage {
     position: relative;
     overflow: hidden;
@@ -22,76 +23,529 @@
   #codepop-stage canvas { display: block; }
   #codepop-safezone {
     position: absolute; pointer-events: none; z-index: 9999;
-    border: 1px dashed rgba(0, 255, 170, 0.7);
+    border: 1px dashed rgba(0, 255, 170, 0.78);
     box-shadow: 0 0 0 9999px rgba(255, 0, 90, 0.10);
     display: none;
   }
   #codepop-label {
     position: absolute; left: 8px; top: 8px; z-index: 10000; pointer-events: none;
-    display: none; padding: 3px 8px; border-radius: 4px;
+    display: none; padding: 4px 10px; border-radius: 4px;
     font: 600 22px/1.2 ui-monospace, 'Cascadia Mono', Consolas, monospace;
-    color: #eafff6; background: rgba(6, 10, 18, 0.72);
-    border: 1px solid rgba(0, 255, 170, 0.45);
+    color: #eafff6; background: rgba(6, 10, 18, 0.78);
+    border: 1px solid rgba(0, 255, 170, 0.5);
   }
-  /* Studio v2 console (outside the stage, so captures never include it). */
+
+  /* Studio v2 Pro monitor layout (strictly gated to body.studio; headless capture never activates this). */
+  body.studio {
+    height: 100vh;
+    overflow: hidden;
+    background: #070b12;
+    color: #e8f0ff;
+    font: 13px/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  }
+  body.studio #codepop-viewport {
+    display: flex;
+    position: relative;
+    width: 100%;
+    height: calc(100vh - var(--studio-h));
+    overflow: auto;
+    padding: 16px;
+    box-sizing: border-box;
+    background:
+      radial-gradient(circle at 50% 40%, rgba(28, 42, 68, 0.35), rgba(7, 11, 18, 0.95) 75%);
+  }
+  body.studio #codepop-stage-sizer {
+    display: block;
+    position: relative;
+    flex: none;
+    margin: auto;
+    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(92, 225, 255, 0.22);
+  }
+  body.studio #codepop-stage {
+    margin: 0;
+    transform-origin: 0 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Startup / syntax error banner (outside #codepop-stage). */
+  #cp-error-banner {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10004;
+    max-width: min(760px, calc(100vw - 32px));
+    padding: 12px 16px;
+    border-radius: 8px;
+    background: rgba(38, 12, 18, 0.96);
+    border: 1px solid rgba(255, 107, 129, 0.65);
+    color: #ffdce2;
+    font: 13px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.65);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  #cp-error-banner .cp-err-title {
+    font-weight: 700;
+    color: #ff99a8;
+    margin-bottom: 4px;
+  }
+  #cp-error-banner pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: #ffe8ec;
+    font: inherit;
+  }
+  #cp-error-banner .cp-err-hint {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #c7d5f0;
+  }
+
+  /* Studio v2 console dock (outside #codepop-stage). */
   #codepop-studio {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 10001;
-    background: rgba(8, 12, 20, 0.94); color: #dfe9ff;
+    background: rgba(10, 14, 24, 0.96); color: #e8f0ff;
     border-top: 1px solid rgba(92, 225, 255, 0.28);
-    font: 13px/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace;
-    padding: 10px 14px 8px; box-sizing: border-box;
+    font: 12px/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    padding: 8px 14px 7px; box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
   }
-  #codepop-studio .cp-bar { display: flex; align-items: center; gap: 10px; }
-  #codepop-studio button {
-    background: rgba(92, 225, 255, 0.10); color: #dfe9ff; cursor: pointer;
-    border: 1px solid rgba(92, 225, 255, 0.35); border-radius: 6px;
-    padding: 5px 10px; font: inherit;
+  #codepop-studio .cp-bar,
+  #codepop-studio .cp-toolbar,
+  #codepop-studio .cp-statusbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
-  #codepop-studio button:hover { background: rgba(92, 225, 255, 0.22); }
-  #codepop-studio button.active { background: rgba(92, 225, 255, 0.32); border-color: #5ce1ff; }
-  #cp-time { min-width: 132px; color: #9fb4d8; }
-  #codepop-studio .cp-track { position: relative; flex: 1; height: 24px; }
-  #cp-scrub { width: 100%; margin: 4px 0 0; accent-color: #5ce1ff; }
-  #cp-cues { position: absolute; left: 0; right: 0; top: 0; height: 7px; pointer-events: none; }
-  .cp-cue { position: absolute; top: 0; width: 2px; height: 100%; background: #5ce1ff; opacity: 0.8; }
-  #codepop-studio .cp-zones { display: flex; gap: 6px; }
-  #cp-status { display: block; margin-top: 4px; color: #7f93b5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #cp-status.error { color: #ff8a9b; }
-  #cp-fps { float: right; color: #5c7093; }
+  #codepop-studio .cp-toolbar {
+    margin-top: 6px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  #codepop-studio .cp-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  #codepop-studio .cp-group-label {
+    color: #9bb0d4;
+    font-size: 11px;
+    margin-right: 2px;
+  }
+  #codepop-studio button,
+  #codepop-studio select {
+    background: rgba(92, 225, 255, 0.10); color: #e8f0ff; cursor: pointer;
+    border: 1px solid rgba(92, 225, 255, 0.34); border-radius: 5px;
+    padding: 4px 8px; font: inherit; line-height: 1.25;
+  }
+  #codepop-studio select {
+    background: #10192b;
+    padding: 3px 6px;
+  }
+  #codepop-studio button:hover,
+  #codepop-studio select:hover { background: rgba(92, 225, 255, 0.22); }
+  #codepop-studio button.active,
+  #codepop-studio button[aria-pressed="true"] {
+    background: rgba(92, 225, 255, 0.30);
+    border-color: #5ce1ff;
+    color: #ffffff;
+  }
+  #codepop-studio button:focus-visible,
+  #codepop-studio select:focus-visible,
+  #codepop-studio input:focus-visible,
+  #cp-probe-drawer button:focus-visible {
+    outline: 2px solid #5ce1ff;
+    outline-offset: 2px;
+  }
+  #cp-play { min-width: 34px; text-align: center; font-weight: 700; }
+  #cp-time {
+    min-width: 196px;
+    color: #b4c7e7;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  #codepop-studio .cp-track {
+    position: relative;
+    flex: 1;
+    min-width: 140px;
+    height: 30px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  #cp-waveform {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 2px;
+    width: 100%;
+    height: 18px;
+    pointer-events: none;
+    border-radius: 3px;
+    opacity: 0.9;
+  }
+  #cp-cues {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 11px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  #codepop-studio .cp-cue {
+    position: absolute;
+    top: 0;
+    width: 7px;
+    height: 11px;
+    margin-left: -3px;
+    padding: 0;
+    border: 0;
+    border-radius: 1px;
+    background: transparent;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  #codepop-studio .cp-cue::after {
+    content: '';
+    display: block;
+    width: 2px;
+    height: 9px;
+    margin: 1px auto 0;
+    background: #5ce1ff;
+    border-radius: 1px;
+  }
+  #codepop-studio .cp-cue:hover::after {
+    background: #ffffff;
+    width: 3px;
+  }
+  #cp-scrub {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    margin: 0;
+    height: 18px;
+    accent-color: #5ce1ff;
+    background: transparent;
+    cursor: pointer;
+  }
+  #cp-volume {
+    width: 64px;
+    margin: 0;
+    accent-color: #5ce1ff;
+    cursor: pointer;
+  }
+  #cp-probe-badge {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 5px;
+    border-radius: 9px;
+    font-size: 11px;
+    background: rgba(255, 193, 79, 0.22);
+    color: #ffd479;
+    border: 1px solid rgba(255, 193, 79, 0.45);
+  }
+  #cp-probe-badge.err {
+    background: rgba(255, 107, 129, 0.25);
+    color: #ff99a8;
+    border-color: rgba(255, 107, 129, 0.55);
+  }
+  #codepop-studio .cp-statusbar {
+    margin-top: 6px;
+    justify-content: space-between;
+    border-top: 1px solid rgba(92, 225, 255, 0.12);
+    padding-top: 5px;
+  }
+  #codepop-studio .cp-status-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+  }
+  #cp-sse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: #f6b73c;
+  }
+  #cp-sse-dot[data-state="connected"] { background: #38d996; }
+  #cp-sse-dot[data-state="connecting"] { background: #f6b73c; }
+  #cp-sse-dot[data-state="error"] { background: #ff6b81; }
+  #cp-status {
+    color: #9bb0d4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #cp-status.error { color: #ff99a8; }
+  #cp-fps {
+    flex: none;
+    color: #8fa4c8;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Collapsible Live Probe Drawer (outside #codepop-stage). */
+  #cp-probe-drawer {
+    position: fixed;
+    right: 14px;
+    bottom: calc(var(--studio-h) + 10px);
+    z-index: 10002;
+    width: min(370px, calc(100vw - 28px));
+    max-height: min(56vh, calc(100vh - var(--studio-h) - 28px));
+    overflow: auto;
+    background: rgba(10, 14, 24, 0.96);
+    border: 1px solid rgba(92, 225, 255, 0.35);
+    border-radius: 8px;
+    padding: 10px 12px;
+    box-sizing: border-box;
+    box-shadow: 0 10px 36px rgba(0, 0, 0, 0.65);
+    color: #e8f0ff;
+    font: 12px/1.45 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  #cp-probe-drawer .cp-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(92, 225, 255, 0.16);
+    margin-bottom: 8px;
+  }
+  #cp-probe-drawer .cp-drawer-title { font-weight: 700; color: #dfe9ff; }
+  #cp-probe-drawer .cp-drawer-head button {
+    background: rgba(92, 225, 255, 0.10); color: #e8f0ff; cursor: pointer;
+    border: 1px solid rgba(92, 225, 255, 0.34); border-radius: 5px;
+    padding: 2px 7px; font: inherit;
+  }
+  #cp-probe-metrics {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    color: #9bb0d4;
+    margin-bottom: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  #cp-probe-metrics strong { color: #e8f0ff; }
+  #cp-probe-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  #cp-probe-list li {
+    padding: 6px 8px;
+    border-radius: 5px;
+    background: rgba(255, 193, 79, 0.08);
+    border: 1px solid rgba(255, 193, 79, 0.30);
+  }
+  #cp-probe-list li.sev-error {
+    background: rgba(255, 107, 129, 0.10);
+    border-color: rgba(255, 107, 129, 0.42);
+  }
+  #cp-probe-list li.sev-ok {
+    background: rgba(56, 217, 150, 0.08);
+    border-color: rgba(56, 217, 150, 0.30);
+    color: #9ff0cc;
+  }
+  #cp-probe-list .cp-issue-code { font-weight: 700; color: #ffd479; }
+  #cp-probe-list li.sev-error .cp-issue-code { color: #ff99a8; }
+  #cp-probe-list .cp-issue-fix { color: #9bb0d4; font-size: 11px; margin-top: 2px; }
+
+  /* Shortcut Popover (outside #codepop-stage). */
+  #cp-help-popover {
+    position: fixed;
+    right: 14px;
+    bottom: calc(var(--studio-h) + 10px);
+    z-index: 10003;
+    width: 268px;
+    background: rgba(10, 14, 24, 0.98);
+    border: 1px solid rgba(92, 225, 255, 0.38);
+    border-radius: 8px;
+    padding: 10px 12px;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.65);
+    color: #e8f0ff;
+    font: 12px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  }
+  #cp-help-popover .cp-help-title {
+    font-weight: 700;
+    color: #dfe9ff;
+    margin-bottom: 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(92, 225, 255, 0.16);
+  }
+  #cp-help-popover dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
+  #cp-help-popover dt { color: #5ce1ff; font-weight: 700; }
+  #cp-help-popover dd { margin: 0; color: #b4c7e7; }
 </style>
 </head>
 <body>
-<div id="codepop-stage"><div id="codepop-safezone"></div><div id="codepop-label"></div></div>
-<div id="codepop-studio" hidden>
+<div id="codepop-viewport">
+  <div id="codepop-stage-sizer">
+    <div id="codepop-stage"><div id="codepop-safezone"></div><div id="codepop-label"></div></div>
+  </div>
+</div>
+
+<div id="cp-error-banner" role="alert" hidden>
+  <div class="cp-err-title">Film 加载 / 渲染错误</div>
+  <pre id="cp-error-text"></pre>
+  <div class="cp-err-hint">修复并保存文件后，Studio 会通过热重载自动恢复。</div>
+</div>
+
+<aside id="cp-probe-drawer" aria-label="实时探针面板" hidden>
+  <div class="cp-drawer-head">
+    <span class="cp-drawer-title">Live Probe · 当前帧探针</span>
+    <button type="button" id="cp-probe-refresh" aria-label="刷新探针">刷新</button>
+  </div>
+  <div id="cp-probe-metrics">
+    <span>渲染耗时: <strong id="cp-metric-ms">0.0 ms</strong></span>
+    <span>Console 错误: <strong id="cp-metric-err">0</strong></span>
+    <span>文本节点: <strong id="cp-metric-txt">0</strong></span>
+  </div>
+  <ul id="cp-probe-list"></ul>
+</aside>
+
+<div id="cp-help-popover" role="dialog" aria-label="快捷键说明" hidden>
+  <div class="cp-help-title">Studio 快捷键</div>
+  <dl>
+    <dt>Space</dt><dd>播放 / 暂停</dd>
+    <dt>← / →</dt><dd>单帧后退 / 前进</dd>
+    <dt>Shift+←/→</dt><dd>快退 / 快进 1 秒</dd>
+    <dt>L</dt><dd>切换循环播放</dd>
+    <dt>Home / End</dt><dd>跳至首帧 / 尾帧</dd>
+  </dl>
+</div>
+
+<div id="codepop-studio" role="region" aria-label="Studio v2 控制台" hidden>
   <div class="cp-bar">
-    <button id="cp-play" title="播放/暂停 (Space)">▶</button>
-    <span id="cp-time">0.00 / 0.00s</span>
+    <button type="button" id="cp-play" title="播放/暂停 (Space)" aria-label="播放" aria-pressed="false">▶</button>
+    <span id="cp-time">0.00 / 0.00s · f0/0</span>
     <div class="cp-track">
       <div id="cp-cues"></div>
-      <input id="cp-scrub" type="range" min="0" max="10" step="0.001" value="0" />
+      <canvas id="cp-waveform" aria-hidden="true"></canvas>
+      <input id="cp-scrub" type="range" min="0" max="10" step="0.001" value="0" aria-label="时间轴进度" />
     </div>
-    <div class="cp-zones">
-      <button data-zone="none" class="cp-zone active">无</button>
-      <button data-zone="douyin" class="cp-zone">抖音</button>
-      <button data-zone="reels" class="cp-zone">Reels</button>
-      <button data-zone="shorts" class="cp-zone">Shorts</button>
-    </div>
-    <button id="cp-export" title="导出当前帧为 PNG">导出静帧</button>
+    <button type="button" id="cp-loop" title="循环播放 (L)" aria-label="循环播放" aria-pressed="true" class="active">循环</button>
+    <select id="cp-speed" title="播放倍速" aria-label="播放倍速">
+      <option value="0.5">0.5×</option>
+      <option value="1" selected>1×</option>
+      <option value="1.5">1.5×</option>
+      <option value="2">2×</option>
+    </select>
+    <button type="button" id="cp-mute" title="静音切换" aria-label="静音切换" aria-pressed="false">音量</button>
+    <input id="cp-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="音量大小" />
   </div>
-  <span id="cp-status">Studio v2 · 热重载就绪</span><span id="cp-fps"></span>
+  <div class="cp-toolbar">
+    <div class="cp-group">
+      <span class="cp-group-label">安全区</span>
+      <div class="cp-zones" id="cp-zones" role="group" aria-label="安全区预设">
+        <button type="button" data-zone="none" class="cp-zone active" aria-pressed="true">无</button>
+        <button type="button" data-zone="douyin" class="cp-zone" aria-pressed="false">抖音</button>
+        <button type="button" data-zone="reels" class="cp-zone" aria-pressed="false">Reels</button>
+        <button type="button" data-zone="shorts" class="cp-zone" aria-pressed="false">Shorts</button>
+      </div>
+      <span class="cp-group-label" style="margin-left:6px">缩放</span>
+      <div class="cp-zooms" id="cp-zooms" role="group" aria-label="画面缩放">
+        <button type="button" data-zoom="fit" class="cp-zoom active" aria-pressed="true" aria-label="自适应窗口">Fit</button>
+        <button type="button" data-zoom="0.5" class="cp-zoom" aria-pressed="false" aria-label="缩放 50%">50%</button>
+        <button type="button" data-zoom="1" class="cp-zoom" aria-pressed="false" aria-label="缩放 100%">100%</button>
+        <button type="button" data-zoom="fill" class="cp-zoom" aria-pressed="false" aria-label="填满视口">Fill</button>
+      </div>
+    </div>
+    <div class="cp-group">
+      <button type="button" id="cp-probe-btn" title="切换实时探针面板" aria-label="切换实时探针面板" aria-pressed="false" aria-controls="cp-probe-drawer">探针<span id="cp-probe-badge" hidden>0</span></button>
+      <button type="button" id="cp-help-btn" title="快捷键帮助" aria-label="快捷键帮助" aria-pressed="false" aria-controls="cp-help-popover">?</button>
+      <button type="button" id="cp-export" title="导出当前帧为 PNG" aria-label="导出当前帧为 PNG">导出静帧</button>
+    </div>
+  </div>
+  <div class="cp-statusbar">
+    <div class="cp-status-left">
+      <span id="cp-sse-dot" data-state="connecting" aria-hidden="true"></span>
+      <span id="cp-status">Studio v2 · 正在初始化…</span>
+    </div>
+    <span id="cp-fps"></span>
+  </div>
 </div>
+
 <script type="module">
   import { safeArea } from 'codepop';
 
+  const params = new URLSearchParams(location.search);
+  const isStudioMode = params.get('studio') === '1';
+
+  const viewportEl = document.getElementById('codepop-viewport');
+  const sizerEl = document.getElementById('codepop-stage-sizer');
   const stage = document.getElementById('codepop-stage');
   const safeEl = document.getElementById('codepop-safezone');
   const labelEl = document.getElementById('codepop-label');
+  const chromeStyleEl = document.getElementById('codepop-stage-chrome');
   const OVERLAY_IDS = new Set(['codepop-safezone', 'codepop-label']);
-  const ZONE_PLATFORM = { douyin: 'douyin-9x16', reels: 'reels-9x16', shorts: 'shorts-9x16' };
+
+  const ZONE_PRESETS = {
+    douyin: { platform: 'douyin-9x16', label: '抖音 9:16', shortLabel: '抖音' },
+    reels: { platform: 'reels-9x16', label: 'Reels 9:16', shortLabel: 'Reels' },
+    shorts: { platform: 'shorts-9x16', label: 'Shorts 9:16', shortLabel: 'Shorts' },
+    youtube: { platform: 'youtube-16x9', label: 'YouTube 16:9', shortLabel: 'YouTube' },
+    'action-safe-90': {
+      platform: 'action-safe-90',
+      label: 'Action 90%',
+      shortLabel: 'Action 90%',
+      insets: { top: 0.05, right: 0.05, bottom: 0.05, left: 0.05 },
+    },
+    'title-safe-80': {
+      platform: 'title-safe-80',
+      label: 'Title 80%',
+      shortLabel: 'Title 80%',
+      insets: { top: 0.10, right: 0.10, bottom: 0.10, left: 0.10 },
+    },
+  };
+  const ZONE_ALIASES = {
+    'douyin-9x16': 'douyin',
+    'reels-9x16': 'reels',
+    'shorts-9x16': 'shorts',
+    'youtube-16x9': 'youtube',
+    action90: 'action-safe-90',
+    title80: 'title-safe-80',
+  };
+
   let film = null;
   let ctx = null;
   let state = null;
+  let activeSafeZoneMode = 'none';
+  let activeSafeZoneRect = null;
+  let labelOwnedBySafeZone = false;
+  let tearingDown = false;
+  let studioConsoleErrorCount = 0;
+  let lastStudioRenderMs = 0;
+
   window.__CODEPOP_V2_ERROR__ = null;
+
+  // --- WebGL context tracking (for clean teardown + webglcontextlost probe) ---
+  const trackedWebglContexts = new WeakMap();
+  const webglLostHooked = new WeakSet();
+  const webglContextLostEvents = [];
+  const nativeGetContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function patchedGetContext(type, ...rest) {
+    const context = nativeGetContext.call(this, type, ...rest);
+    if (context && (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl')) {
+      trackedWebglContexts.set(this, context);
+      if (!webglLostHooked.has(this)) {
+        webglLostHooked.add(this);
+        this.addEventListener('webglcontextlost', () => {
+          if (tearingDown) return;
+          if (stage.contains(this)) {
+            webglContextLostEvents.push(`WebGL context lost on <canvas> (${this.width}x${this.height})`);
+          }
+        });
+      }
+    }
+    return context;
+  };
 
   // --- console capture (technical check + Studio status) ---
   window.__CODEPOP_V2_CONSOLE__ = [];
@@ -101,19 +555,26 @@
       window.__CODEPOP_V2_CONSOLE__.push(args.map((a) => {
         try { return typeof a === 'string' ? a : (a && a.stack) || JSON.stringify(a); } catch { return String(a); }
       }).join(' '));
+      studioConsoleErrorCount += 1;
     } catch { /* ignore */ }
     nativeConsoleError(...args);
   };
   window.addEventListener('error', (e) => {
     const msg = e.message || (e.error && (e.error.stack || e.error.message));
     if (!msg) return;
-    try { window.__CODEPOP_V2_CONSOLE__.push(`window.error: ${msg}`); } catch { /* ignore */ }
+    try {
+      window.__CODEPOP_V2_CONSOLE__.push(`window.error: ${msg}`);
+      studioConsoleErrorCount += 1;
+    } catch { /* ignore */ }
   });
   window.addEventListener('unhandledrejection', (e) => {
     const r = e.reason;
     const msg = (r && (r.stack || r.message)) || r;
     if (!msg) return;
-    try { window.__CODEPOP_V2_CONSOLE__.push(`unhandledrejection: ${msg}`); } catch { /* ignore */ }
+    try {
+      window.__CODEPOP_V2_CONSOLE__.push(`unhandledrejection: ${msg}`);
+      studioConsoleErrorCount += 1;
+    } catch { /* ignore */ }
   });
   window.__CODEPOP_V2_DRAIN_CONSOLE__ = () => {
     const out = window.__CODEPOP_V2_CONSOLE__.slice();
@@ -121,8 +582,86 @@
     return out;
   };
 
+  function resolveSameOriginUrl(raw, label = 'URL') {
+    const val = String(raw || '').trim();
+    if (!val) throw new Error(`Missing ${label}`);
+    let parsed;
+    try {
+      parsed = new URL(val, location.origin);
+    } catch {
+      throw new Error(`Invalid ${label}: ${val}`);
+    }
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.origin !== location.origin) {
+      throw new Error(`Blocked cross-origin ${label}: ${parsed.href} (expected ${location.origin})`);
+    }
+    return parsed.href;
+  }
+
+  function normalizeZoneKey(mode) {
+    const raw = String(mode || 'none').trim().toLowerCase();
+    if (!raw || raw === 'none') return 'none';
+    const aliased = ZONE_ALIASES[raw] || raw;
+    return ZONE_PRESETS[aliased] ? aliased : 'none';
+  }
+
+  function resolveSafeZoneRect(modeOrRect, width, height) {
+    if (!modeOrRect) return null;
+    if (typeof modeOrRect === 'object') {
+      const x = Number(modeOrRect.x);
+      const y = Number(modeOrRect.y);
+      const w = Number(modeOrRect.w);
+      const h = Number(modeOrRect.h);
+      if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+        return { x, y, w, h };
+      }
+      return null;
+    }
+    const key = normalizeZoneKey(modeOrRect);
+    if (key === 'none') return null;
+    const preset = ZONE_PRESETS[key];
+    return safeArea({
+      width,
+      height,
+      platform: preset.platform,
+      insets: preset.insets || null,
+    });
+  }
+
+  function releaseStageWebGL() {
+    tearingDown = true;
+    try {
+      for (const c of stage.querySelectorAll('canvas')) {
+        const gl = trackedWebglContexts.get(c);
+        if (gl) {
+          try { gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* ignore */ }
+          trackedWebglContexts.delete(c);
+        }
+        try { c.width = 0; c.height = 0; } catch { /* ignore */ }
+      }
+    } finally {
+      tearingDown = false;
+    }
+  }
+
+  async function teardownFilm() {
+    if (film && typeof film.unmount === 'function') {
+      try { await film.unmount(stage, state); } catch { /* ignore unmount error */ }
+    }
+    releaseStageWebGL();
+    for (const child of [...stage.children]) {
+      if (!OVERLAY_IDS.has(child.id)) child.remove();
+    }
+    film = null;
+    ctx = null;
+    state = null;
+    webglContextLostEvents.length = 0;
+  }
+  window.__CODEPOP_V2_UNMOUNT__ = teardownFilm;
+
   function buildCtx(payload) {
     const width = payload.width, height = payload.height;
+    const cues = Array.isArray(payload.cues) ? payload.cues : [];
+    const audioLevel = Array.isArray(payload.audioLevel) ? payload.audioLevel : [];
     return {
       width, height,
       fps: payload.fps,
@@ -131,14 +670,18 @@
       timeSec: 0,
       root: stage,
       safeZone: payload.safeZone || null,
-      // Audio-First: word/sentence cue array + deterministic 30Hz audio level.
-      cues: payload.cues || [],
-      audioLevel: payload.audioLevel || [],
+      // Audio-First: word/sentence cue array + deterministic 30Hz linearly interpolated audio level.
+      cues,
+      audioLevel,
       audioLevelAt(t) {
-        const arr = payload.audioLevel || [];
-        if (!arr.length) return 0;
-        const i = Math.max(0, Math.min(arr.length - 1, Math.floor((Number(t) || 0) * 30)));
-        return arr[i] || 0;
+        if (!audioLevel.length) return 0;
+        const pos = Math.max(0, Math.min(audioLevel.length - 1, (Number(t) || 0) * 30));
+        const i0 = Math.floor(pos);
+        const i1 = Math.min(audioLevel.length - 1, i0 + 1);
+        const frac = pos - i0;
+        const v0 = Number(audioLevel[i0]) || 0;
+        const v1 = Number(audioLevel[i1]) || 0;
+        return v0 + (v1 - v0) * frac;
       },
       // Convenience: a ready 2D canvas sized to the stage (film may ignore it).
       createCanvas(w = width, h = height) {
@@ -150,8 +693,35 @@
     };
   }
 
-  window.__CODEPOP_V2_INIT__ = async (payload) => {
+  async function resolveAudioMetaFallback(payload) {
+    const hasInlineLevel = Array.isArray(payload.audioLevel) && payload.audioLevel.length > 0;
+    const hasInlineCues = Array.isArray(payload.cues) && payload.cues.length > 0;
+    if (hasInlineLevel || hasInlineCues) return payload;
+    const metaPath = payload.audioMetaUrl || '/__codepop__/audio-meta.json';
+    try {
+      const safeUrl = resolveSameOriginUrl(metaPath, 'audioMetaUrl');
+      const res = await fetch(safeUrl, { cache: 'no-store' });
+      if (!res.ok) return payload;
+      const data = await res.json();
+      return {
+        ...payload,
+        cues: Array.isArray(data?.cues) ? data.cues : (payload.cues || []),
+        audioLevel: Array.isArray(data?.audioLevel) ? data.audioLevel : (payload.audioLevel || []),
+        duration: payload.duration || (Number(data?.duration) > 0 ? Number(data.duration) : payload.duration),
+      };
+    } catch {
+      return payload;
+    }
+  }
+
+  window.__CODEPOP_V2_INIT__ = async (rawPayload) => {
     window.__CODEPOP_V2_ERROR__ = null;
+    if (film) await teardownFilm();
+    else webglContextLostEvents.length = 0;
+
+    const payload = await resolveAudioMetaFallback(rawPayload || {});
+    const safeFilmUrl = resolveSameOriginUrl(payload.filmUrl, 'filmUrl');
+
     stage.style.width = payload.width + 'px';
     stage.style.height = payload.height + 'px';
     if (payload.safeZone) {
@@ -161,10 +731,15 @@
       safeEl.style.top = z.y + 'px';
       safeEl.style.width = z.w + 'px';
       safeEl.style.height = z.h + 'px';
+      activeSafeZoneRect = { x: z.x, y: z.y, w: z.w, h: z.h };
+      activeSafeZoneMode = 'custom';
     } else {
       safeEl.style.display = 'none';
+      activeSafeZoneRect = null;
+      activeSafeZoneMode = 'none';
     }
-    const mod = await import(payload.filmUrl);
+
+    const mod = await import(safeFilmUrl);
     if (typeof mod.mount !== 'function' || typeof mod.render !== 'function') {
       throw new Error('Film must export mount(root, ctx) and render(timeSec, ctx, state).');
     }
@@ -173,19 +748,22 @@
     state = {};
     await mod.mount(stage, ctx);
     // Ensure fonts are settled before any capture so text rendering is reproducible.
-    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
+    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch { /* ignore */ } }
     return { ok: true, width: payload.width, height: payload.height };
   };
 
-  window.__CODEPOP_V2_SEEK__ = (t) => {
+  window.__CODEPOP_V2_SEEK__ = async (t) => {
     if (!film || !ctx) throw new Error('Stage not initialized.');
     ctx.timeSec = t;
+    const t0 = isStudioMode ? performance.now() : 0;
     try {
-      film.render(t, ctx, state);
+      await film.render(t, ctx, state);
+      if (isStudioMode) lastStudioRenderMs = performance.now() - t0;
       window.__CODEPOP_V2_ERROR__ = null;
       return { ok: true, t };
     } catch (err) {
-      window.__CODEPOP_V2_ERROR__ = String(err && err.stack || err);
+      if (isStudioMode) lastStudioRenderMs = performance.now() - t0;
+      window.__CODEPOP_V2_ERROR__ = String((err && err.stack) || err);
       throw err;
     }
   };
@@ -193,26 +771,46 @@
   // Burn a precise timestamp into the frame for contact-sheet cells (browser-rendered, offline).
   window.__CODEPOP_V2_SET_LABEL__ = (text) => {
     const s = String(text ?? '');
+    labelOwnedBySafeZone = false;
     labelEl.textContent = s;
     labelEl.style.display = s ? 'block' : 'none';
     return { ok: true };
   };
 
-  // Safe-zone overlay: none | douyin | reels | shorts (Studio v2 + styleframe --safe-zone).
+  // Safe-zone overlay: none | douyin | reels | shorts | youtube | action-safe-90 | title-safe-80.
   window.__CODEPOP_V2_SET_SAFEZONE__ = (mode) => {
-    const key = String(mode || 'none');
-    if (key === 'none' || !ZONE_PLATFORM[key]) { safeEl.style.display = 'none'; return { ok: true, mode: 'none' }; }
-    const z = safeArea({ width: stage.clientWidth, height: stage.clientHeight, platform: ZONE_PLATFORM[key] });
+    const key = normalizeZoneKey(mode);
+    if (key === 'none') {
+      safeEl.style.display = 'none';
+      activeSafeZoneRect = null;
+      activeSafeZoneMode = 'none';
+      if (labelOwnedBySafeZone) {
+        labelEl.textContent = '';
+        labelEl.style.display = 'none';
+        labelOwnedBySafeZone = false;
+      }
+      return { ok: true, mode: 'none', rect: null };
+    }
+    const preset = ZONE_PRESETS[key];
+    const w = stage.clientWidth || (ctx && ctx.width) || 1920;
+    const h = stage.clientHeight || (ctx && ctx.height) || 1080;
+    const z = safeArea({ width: w, height: h, platform: preset.platform, insets: preset.insets || null });
     safeEl.style.display = 'block';
     safeEl.style.left = z.x + 'px';
     safeEl.style.top = z.y + 'px';
     safeEl.style.width = z.w + 'px';
     safeEl.style.height = z.h + 'px';
-    return { ok: true, mode: key, rect: z };
+    activeSafeZoneRect = { x: z.x, y: z.y, w: z.w, h: z.h };
+    activeSafeZoneMode = key;
+    const labelText = `${preset.label} · Safe ${z.w}×${z.h}`;
+    labelEl.textContent = labelText;
+    labelEl.style.display = 'block';
+    labelOwnedBySafeZone = true;
+    return { ok: true, mode: key, rect: z, label: labelText };
   };
 
-  // --- objective technical probe (codepop check) ---
-  window.__CODEPOP_V2_CHECK_STATE__ = () => {
+  // --- Enhanced objective stage probe (Studio Live Probe drawer + codepop check) ---
+  window.__CODEPOP_V2_PROBE__ = (opts = {}) => {
     const issues = [];
     const tag = (el) => `<${String(el.tagName || '?').toLowerCase()}>`;
     const isOverlay = (el) => OVERLAY_IDS.has(el.id);
@@ -220,13 +818,42 @@
     const hasVisualBackground = stageCs.backgroundImage !== 'none'
       || (stageCs.backgroundColor !== 'rgba(0, 0, 0, 0)' && stageCs.backgroundColor !== 'rgb(0, 0, 0)');
 
+    const sr = stage.getBoundingClientRect();
+    const stageW = stage.clientWidth || sr.width || (ctx && ctx.width) || 1;
+    const stageH = stage.clientHeight || sr.height || (ctx && ctx.height) || 1;
+    const scaleX = sr.width > 0 ? stageW / sr.width : 1;
+    const scaleY = sr.height > 0 ? stageH / sr.height : 1;
+    const toStageRect = (r) => ({
+      left: (r.left - sr.left) * scaleX,
+      top: (r.top - sr.top) * scaleY,
+      right: (r.right - sr.left) * scaleX,
+      bottom: (r.bottom - sr.top) * scaleY,
+      width: r.width * scaleX,
+      height: r.height * scaleY,
+    });
+
+    const isElementVisible = (el) => {
+      let cur = el;
+      while (cur && cur !== stage && cur !== document.body) {
+        const cs = getComputedStyle(cur);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return false;
+        const op = parseFloat(cs.opacity);
+        if (Number.isFinite(op) && op <= 0.001) return false;
+        cur = cur.parentElement;
+      }
+      return true;
+    };
+
+    const allStageEls = [...stage.querySelectorAll('*')];
+
     // 1) NaN / Infinity leaking into attributes (inline styles, SVG geometry, canvas attrs).
-    for (const el of stage.querySelectorAll('*')) {
+    for (const el of allStageEls) {
       if (isOverlay(el)) continue;
       for (const attr of el.attributes) {
         if (/NaN|Infinity/.test(attr.value)) {
           issues.push({
             code: 'NAN_STYLE',
+            severity: 'warn',
             message: `${tag(el)} ${attr.name}="${String(attr.value).slice(0, 90)}"`,
             fix: 'A computed value is NaN/Infinity; clamp or guard the math that feeds this attribute.',
           });
@@ -234,7 +861,7 @@
       }
     }
 
-    // 2) CSS-driven animation (forbidden in the deterministic capture path).
+    // 2) CSS-driven animations/transitions (including longhands) + Web Animations API.
     const cssHits = [];
     const walkRules = (rules) => {
       for (const rule of rules) {
@@ -253,42 +880,218 @@
       }
     };
     for (const sheet of document.styleSheets) {
+      if (sheet.ownerNode === chromeStyleEl) continue;
       try { walkRules(sheet.cssRules); } catch { /* ignore */ }
     }
-    for (const el of stage.querySelectorAll('*')) {
+    for (const el of allStageEls) {
+      if (isOverlay(el)) continue;
       const inline = el.getAttribute('style') || '';
-      if (/(^|;)\s*(animation|transition)\s*:/i.test(inline)) cssHits.push(`${tag(el)} inline ${inline.slice(0, 60)}`);
+      if (/(^|;)\s*(animation|animation-name)\s*:\s*(?!none\b)/i.test(inline)) {
+        cssHits.push(`${tag(el)} inline ${inline.slice(0, 70)}`);
+      }
+      if (/(^|;)\s*(transition|transition-property)\s*:\s*(?!none\b)/i.test(inline)) {
+        cssHits.push(`${tag(el)} inline ${inline.slice(0, 70)}`);
+      }
+      const cs = getComputedStyle(el);
+      if (cs.animationName && cs.animationName !== 'none') {
+        cssHits.push(`${tag(el)} animation-name:${cs.animationName}`);
+      }
+      const tProp = cs.transitionProperty || '';
+      const tDur = cs.transitionDuration || '0s';
+      const hasNonZeroDur = tDur.split(',').some((d) => parseFloat(d) > 0);
+      if (tProp && tProp !== 'none' && hasNonZeroDur) {
+        cssHits.push(`${tag(el)} transition-property:${tProp} (${tDur})`);
+      }
     }
     for (const hit of [...new Set(cssHits)]) {
       issues.push({
         code: 'CSS_ANIMATION',
+        severity: 'warn',
         message: `CSS-driven animation/transition found: ${hit}`,
         fix: 'Remove @keyframes/transition/animation; drive every visual change from render(timeSec).',
       });
     }
 
-    // 3) Text clipped by its own box or pushed outside the stage.
-    const sr = stage.getBoundingClientRect();
-    for (const el of stage.querySelectorAll('*')) {
-      if (isOverlay(el) || ['CANVAS', 'STYLE', 'SCRIPT'].includes(el.tagName)) continue;
+    if (typeof document.getAnimations === 'function') {
+      try {
+        const waHits = [];
+        for (const anim of document.getAnimations()) {
+          const target = anim?.effect?.target;
+          if (!target || !stage.contains(target) || isOverlay(target)) continue;
+          if (anim.playState === 'idle') continue;
+          waHits.push(`${tag(target)} Web Animation (${anim.playState})`);
+        }
+        for (const hit of [...new Set(waHits)]) {
+          issues.push({
+            code: 'WEB_ANIMATION',
+            severity: 'warn',
+            message: `Active Web Animations API animation detected: ${hit}`,
+            fix: 'Avoid Element.animate(); compute all transforms/opacity deterministically in render(timeSec).',
+          });
+        }
+      } catch { /* ignore */ }
+    }
+
+    // 3) Visible leaf text inspection (HTML + SVG <text>): clipping, stage overflow, overlap, safe zone.
+    const NON_TEXT_TAGS = new Set(['CANVAS', 'STYLE', 'SCRIPT', 'NOSCRIPT', 'DEFS', 'TITLE', 'DESC', 'CLIPPATH', 'MASK']);
+    const leafTextBoxes = [];
+
+    for (const el of allStageEls) {
+      if (isOverlay(el)) continue;
+      const upper = String(el.tagName || '').toUpperCase();
+      if (NON_TEXT_TAGS.has(upper)) continue;
+
+      const isSvg = el instanceof SVGElement;
+      if (isSvg) {
+        if (upper !== 'TEXT') continue;
+        if (el.closest('defs, clipPath, mask')) continue;
+        const text = (el.textContent || '').trim();
+        if (!text || !isElementVisible(el)) continue;
+        let bbox = null;
+        try { bbox = el.getBBox(); } catch { bbox = null; }
+        if (!bbox || bbox.width <= 0 || bbox.height <= 0) continue;
+        const domRect = el.getBoundingClientRect();
+        let rect = null;
+        if (domRect.width > 0 && domRect.height > 0) {
+          rect = toStageRect(domRect);
+        } else {
+          // Fallback to SVG user-space bbox if layout rect is unavailable
+          rect = {
+            left: bbox.x,
+            top: bbox.y,
+            right: bbox.x + bbox.width,
+            bottom: bbox.y + bbox.height,
+            width: bbox.width,
+            height: bbox.height,
+          };
+        }
+        leafTextBoxes.push({ el, text, rect, isSvg: true });
+        if (rect.right > stageW + 2 || rect.bottom > stageH + 2 || rect.left < -2 || rect.top < -2) {
+          issues.push({
+            code: 'TEXT_OVERFLOW',
+            severity: 'warn',
+            message: `<text> "${text.slice(0, 40)}" extends outside the stage`,
+            fix: 'Keep SVG text inside stage bounds; adjust coordinates, font-size, or viewBox.',
+          });
+        }
+        continue;
+      }
+
+      // HTML elements: inspect visible leaf text elements only (avoid flagging overflow:hidden mask wrappers).
+      let hasDirectText = false;
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3 && n.nodeValue && n.nodeValue.trim().length > 0) {
+          hasDirectText = true;
+          break;
+        }
+      }
+      if (!hasDirectText) continue;
       const text = (el.textContent || '').trim();
-      if (!text) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) continue;
-      if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2) {
+      if (!text || !isElementVisible(el)) continue;
+
+      const domRect = el.getBoundingClientRect();
+      if (domRect.width <= 0 || domRect.height <= 0) continue;
+      const rect = toStageRect(domRect);
+      leafTextBoxes.push({ el, text, rect, isSvg: false });
+
+      if (el.clientWidth > 0 && el.clientHeight > 0
+        && (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2)) {
         issues.push({
           code: 'TEXT_CLIPPED',
+          severity: 'warn',
           message: `${tag(el)} "${text.slice(0, 40)}" clipped (${el.scrollWidth}x${el.scrollHeight} > ${el.clientWidth}x${el.clientHeight})`,
           fix: 'Give the text more room, reduce its size, or wrap it; clipped glyphs are an objective defect.',
         });
       }
-      if (r.right > sr.right + 2 || r.bottom > sr.bottom + 2 || r.left < sr.left - 2 || r.top < sr.top - 2) {
+      if (rect.right > stageW + 2 || rect.bottom > stageH + 2 || rect.left < -2 || rect.top < -2) {
         issues.push({
           code: 'TEXT_OVERFLOW',
+          severity: 'warn',
           message: `${tag(el)} "${text.slice(0, 40)}" extends outside the stage`,
           fix: 'Keep text inside the frame or the safe zone; non-text bleed is allowed, text bleed is not.',
         });
       }
+    }
+
+    // 4) Pairwise TEXT_OVERLAP (> 25% of smaller rect between non-ancestor visible leaf text nodes).
+    for (let i = 0; i < leafTextBoxes.length; i++) {
+      const a = leafTextBoxes[i];
+      const areaA = a.rect.width * a.rect.height;
+      if (areaA <= 0) continue;
+      for (let j = i + 1; j < leafTextBoxes.length; j++) {
+        const b = leafTextBoxes[j];
+        if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        const areaB = b.rect.width * b.rect.height;
+        if (areaB <= 0) continue;
+        const ix = Math.max(0, Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left));
+        const iy = Math.max(0, Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top));
+        const inter = ix * iy;
+        if (inter <= 0) continue;
+        const ratio = inter / Math.min(areaA, areaB);
+        if (ratio > 0.25) {
+          issues.push({
+            code: 'TEXT_OVERLAP',
+            severity: 'warn',
+            message: `${tag(a.el)} "${a.text.slice(0, 24)}" overlaps ${tag(b.el)} "${b.text.slice(0, 24)}" (${Math.round(ratio * 100)}%)`,
+            fix: 'Increase vertical/horizontal separation or stagger timing so visible text blocks do not collide.',
+          });
+        }
+      }
+    }
+
+    // 5) TEXT_OUTSIDE_SAFEZONE (optional opts.safeZone or active safe zone).
+    const sz = opts && opts.safeZone !== undefined
+      ? resolveSafeZoneRect(opts.safeZone, stageW, stageH)
+      : activeSafeZoneRect;
+    if (sz) {
+      for (const item of leafTextBoxes) {
+        const r = item.rect;
+        if (r.left < sz.x - 2 || r.top < sz.y - 2 || r.right > sz.x + sz.w + 2 || r.bottom > sz.y + sz.h + 2) {
+          issues.push({
+            code: 'TEXT_OUTSIDE_SAFEZONE',
+            severity: 'warn',
+            message: `${tag(item.el)} "${item.text.slice(0, 40)}" crosses safe zone (${sz.x},${sz.y} ${sz.w}×${sz.h})`,
+            fix: 'Keep text inside the active platform safe-zone bounds so platform UI does not cover it.',
+          });
+        }
+      }
+    }
+
+    // 6) Broken <img> elements.
+    for (const img of stage.querySelectorAll('img')) {
+      if (isOverlay(img)) continue;
+      if (img.complete && img.naturalWidth === 0) {
+        issues.push({
+          code: 'BROKEN_IMAGE',
+          severity: 'error',
+          message: `<img> failed to load: ${img.getAttribute('src') || '(no src)'}`,
+          fix: 'Ensure the local image asset exists under the film directory or assets/.',
+        });
+      }
+    }
+
+    // 7) Failed @font-face loads.
+    if (document.fonts) {
+      for (const fontFace of document.fonts) {
+        if (fontFace.status === 'error') {
+          issues.push({
+            code: 'FONT_LOAD_ERROR',
+            severity: 'warn',
+            message: `@font-face "${fontFace.family}" (${fontFace.weight} ${fontFace.style}) failed to load`,
+            fix: 'Serve local font files from the film directory and avoid external URLs.',
+          });
+        }
+      }
+    }
+
+    // 8) WebGL context lost events.
+    for (const msg of [...new Set(webglContextLostEvents)]) {
+      issues.push({
+        code: 'WEBGL_CONTEXT_LOST',
+        severity: 'error',
+        message: msg,
+        fix: 'Reduce GPU memory pressure and release WebGL resources cleanly in unmount().',
+      });
     }
 
     const content = [...stage.children].filter((el) => !isOverlay(el) && !['STYLE', 'SCRIPT'].includes(el.tagName));
@@ -297,8 +1100,14 @@
       contentCount: content.length,
       hasCanvas: Boolean(stage.querySelector('canvas')),
       hasVisualBackground,
+      safeZone: sz || null,
+      textCount: leafTextBoxes.length,
+      webglContextLostCount: webglContextLostEvents.length,
     };
   };
+
+  // Backward-compatible alias used by codepop check.
+  window.__CODEPOP_V2_CHECK_STATE__ = (opts) => window.__CODEPOP_V2_PROBE__(opts);
 
   // --- WebCodecs fast path (pure Canvas/WebGL films only) ---
   let wcCanvas = null;
@@ -355,6 +1164,7 @@
   }
 
   window.__CODEPOP_V2_WC_ENCODE__ = async (opts = {}) => {
+    if (window.__CODEPOP_V2_WC_ABORT__) throw new Error('WebCodecs encode aborted');
     const fps = Number(opts.fps) || ctx.fps;
     const startFrame = Math.max(0, Math.round(Number(opts.startFrame) || 0));
     const endFrame = Math.max(startFrame + 1, Math.round(Number(opts.totalFrames) || ctx.duration * fps));
@@ -376,22 +1186,71 @@
       if (config) break;
     }
     if (!config) throw new Error(`No supported H.264 WebCodecs config for ${width}x${height} @ ${fps}fps`);
+
+    const BATCH_TARGET_BYTES = 1024 * 1024; // ~1 MiB per /__wc_chunk POST
+    const BATCH_HARD_MAX_BYTES = 4 * 1024 * 1024;
     let encodeError = null;
     let pending = Promise.resolve();
+    let inFlightPosts = 0;
+    let batchParts = [];
+    let batchBytes = 0;
+
+    const flushBatch = () => {
+      if (batchBytes <= 0 || batchParts.length === 0) return;
+      const parts = batchParts;
+      const totalLen = batchBytes;
+      batchParts = [];
+      batchBytes = 0;
+      const merged = parts.length === 1 ? parts[0] : new Uint8Array(totalLen);
+      if (parts.length > 1) {
+        let offset = 0;
+        for (const p of parts) {
+          merged.set(p, offset);
+          offset += p.byteLength;
+        }
+      }
+      inFlightPosts += 1;
+      pending = pending.then(async () => {
+        if (encodeError || window.__CODEPOP_V2_WC_ABORT__) return;
+        const res = await fetch('/__wc_chunk', { method: 'POST', body: merged });
+        if (!res.ok) {
+          const detail = await res.text().catch(() => '');
+          throw new Error(`/__wc_chunk HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+        }
+      }).catch((e) => {
+        if (!encodeError) encodeError = e;
+      }).finally(() => {
+        inFlightPosts = Math.max(0, inFlightPosts - 1);
+      });
+    };
+
     const encoder = new VideoEncoder({
       output: (chunk) => {
+        if (encodeError || window.__CODEPOP_V2_WC_ABORT__) return;
         const bytes = new Uint8Array(chunk.byteLength);
         chunk.copyTo(bytes);
-        pending = pending.then(() => fetch('/__wc_chunk', { method: 'POST', body: bytes })).catch((e) => { encodeError = e; });
+        if (batchBytes > 0 && batchBytes + bytes.byteLength > BATCH_HARD_MAX_BYTES) {
+          flushBatch();
+        }
+        batchParts.push(bytes);
+        batchBytes += bytes.byteLength;
+        if (batchBytes >= BATCH_TARGET_BYTES) {
+          flushBatch();
+        }
       },
-      error: (e) => { encodeError = e; window.__CODEPOP_V2_ERROR__ = String((e && e.stack) || e); },
+      error: (e) => {
+        if (!encodeError) encodeError = e;
+        window.__CODEPOP_V2_ERROR__ = String((e && e.stack) || e);
+      },
     });
     encoder.configure(config);
     const total = endFrame - startFrame;
     try {
       for (let i = startFrame; i < endFrame; i++) {
+        if (window.__CODEPOP_V2_WC_ABORT__) throw new Error('WebCodecs encode aborted');
+        if (encodeError) throw encodeError;
         const t = i / fps;
-        window.__CODEPOP_V2_SEEK__(t);
+        await window.__CODEPOP_V2_SEEK__(t);
         const canvas = composeFrameCanvas();
         const frame = new VideoFrame(canvas, {
           timestamp: Math.round((i / fps) * 1e6),
@@ -399,9 +1258,12 @@
         });
         encoder.encode(frame, { keyFrame: (i - startFrame) % 60 === 0 });
         frame.close();
-        if (encoder.encodeQueueSize > 8) {
-          while (encoder.encodeQueueSize > 4) await new Promise((r) => setTimeout(r, 2));
+        if (encoder.encodeQueueSize > 8 || inFlightPosts >= 3) {
+          while ((encoder.encodeQueueSize > 4 || inFlightPosts >= 2) && !encodeError && !window.__CODEPOP_V2_WC_ABORT__) {
+            await new Promise((r) => setTimeout(r, 2));
+          }
         }
+        if (window.__CODEPOP_V2_WC_ABORT__) throw new Error('WebCodecs encode aborted');
         if (encodeError) throw encodeError;
         if ((i - startFrame) % 15 === 0 || i === endFrame - 1) {
           fetch('/__wc_progress', {
@@ -411,7 +1273,9 @@
         }
       }
       await encoder.flush();
+      flushBatch();
       await pending;
+      if (window.__CODEPOP_V2_WC_ABORT__) throw new Error('WebCodecs encode aborted');
       if (encodeError) throw encodeError;
       return { ok: true, frames: total, codec: config.codec };
     } finally {
@@ -419,20 +1283,60 @@
     }
   };
 
-  // --- Studio v2 (live preview only; capture never uses this path) ---
+  // --- Studio v2 Pro (live preview only; headless capture never uses this path) ---
   const studioEl = document.getElementById('codepop-studio');
   const playBtn = document.getElementById('cp-play');
   const timeEl = document.getElementById('cp-time');
   const scrubEl = document.getElementById('cp-scrub');
   const cuesEl = document.getElementById('cp-cues');
-  const statusEl = document.getElementById('cp-status');
+  const waveformEl = document.getElementById('cp-waveform');
+  const loopBtn = document.getElementById('cp-loop');
+  const speedEl = document.getElementById('cp-speed');
+  const muteBtn = document.getElementById('cp-mute');
+  const volumeEl = document.getElementById('cp-volume');
+  const zonesEl = document.getElementById('cp-zones');
+  const zoomsEl = document.getElementById('cp-zooms');
+  const probeBtn = document.getElementById('cp-probe-btn');
+  const probeBadgeEl = document.getElementById('cp-probe-badge');
+  const probeDrawerEl = document.getElementById('cp-probe-drawer');
+  const probeRefreshBtn = document.getElementById('cp-probe-refresh');
+  const probeMetricMsEl = document.getElementById('cp-metric-ms');
+  const probeMetricErrEl = document.getElementById('cp-metric-err');
+  const probeMetricTxtEl = document.getElementById('cp-metric-txt');
+  const probeListEl = document.getElementById('cp-probe-list');
+  const helpBtn = document.getElementById('cp-help-btn');
+  const helpPopoverEl = document.getElementById('cp-help-popover');
   const exportBtn = document.getElementById('cp-export');
+  const statusEl = document.getElementById('cp-status');
+  const sseDotEl = document.getElementById('cp-sse-dot');
   const fpsEl = document.getElementById('cp-fps');
+  const errorBannerEl = document.getElementById('cp-error-banner');
+  const errorTextEl = document.getElementById('cp-error-text');
   let studio = null;
 
   const setStatus = (text, isError = false) => {
     statusEl.textContent = text;
     statusEl.classList.toggle('error', Boolean(isError));
+  };
+
+  const setSseState = (stateName) => {
+    sseDotEl.dataset.state = stateName;
+  };
+
+  const showErrorBanner = (msg) => {
+    if (!msg) {
+      errorBannerEl.hidden = true;
+      errorTextEl.textContent = '';
+      return;
+    }
+    errorTextEl.textContent = String(msg);
+    errorBannerEl.hidden = false;
+  };
+
+  const syncStudioHeightVar = () => {
+    if (!isStudioMode || studioEl.hidden) return;
+    const h = Math.max(72, Math.ceil(studioEl.getBoundingClientRect().height));
+    document.documentElement.style.setProperty('--studio-h', `${h}px`);
   };
 
   const fetchPreviewMeta = async () => {
@@ -441,11 +1345,133 @@
     return res.json();
   };
 
+  function createStudioAudio(meta) {
+    const hasAudio = Boolean(meta && (meta.hasAudio || meta.audioUrl));
+    if (!hasAudio) return null;
+    const base = meta.audioUrl || '/__codepop__/preview-audio.wav';
+    const url = new URL(resolveSameOriginUrl(base, 'audioUrl'));
+    if (meta.revision && !url.searchParams.has('v')) {
+      url.searchParams.set('v', String(meta.revision));
+    }
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = url.href;
+    if (studio) {
+      audio.muted = studio.muted;
+      audio.volume = studio.volume;
+      audio.playbackRate = studio.rate;
+    }
+    return audio;
+  }
+
+  function applyZoom(mode = studio?.zoom || 'fit') {
+    if (!studio) return;
+    studio.zoom = mode;
+    syncStudioHeightVar();
+    const w = Math.max(1, Number(studio.meta?.width) || 1920);
+    const h = Math.max(1, Number(studio.meta?.height) || 1080);
+    const pad = 32;
+    const availW = Math.max(120, viewportEl.clientWidth - pad);
+    const availH = Math.max(120, viewportEl.clientHeight - pad);
+    let scale = 1;
+    if (mode === 'fit') {
+      scale = Math.min(availW / w, availH / h);
+    } else if (mode === 'fill') {
+      scale = Math.max(availW / w, availH / h);
+    } else {
+      const parsed = Number(mode);
+      scale = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    scale = Math.max(0.05, Math.min(4, scale));
+    studio.scale = scale;
+    sizerEl.style.width = `${Math.round(w * scale)}px`;
+    sizerEl.style.height = `${Math.round(h * scale)}px`;
+    stage.style.transform = `scale(${scale})`;
+    for (const btn of zoomsEl.querySelectorAll('.cp-zoom')) {
+      const active = btn.dataset.zoom === mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  function rebuildZoneButtons(width, height) {
+    const isLandscape = Number(width) > Number(height);
+    const list = isLandscape
+      ? [
+        { key: 'none', label: '无' },
+        { key: 'youtube', label: 'YouTube' },
+        { key: 'action-safe-90', label: 'Action 90%' },
+        { key: 'title-safe-80', label: 'Title 80%' },
+      ]
+      : [
+        { key: 'none', label: '无' },
+        { key: 'douyin', label: '抖音' },
+        { key: 'reels', label: 'Reels' },
+        { key: 'shorts', label: 'Shorts' },
+      ];
+    zonesEl.innerHTML = '';
+    for (const item of list) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cp-zone';
+      btn.dataset.zone = item.key;
+      btn.textContent = item.label;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('aria-label', `安全区：${item.label}`);
+      btn.addEventListener('click', (e) => {
+        if (e.detail > 0) btn.blur();
+        applyZone(item.key);
+      });
+      zonesEl.appendChild(btn);
+    }
+    const allowed = new Set(list.map((x) => x.key));
+    if (studio && !allowed.has(studio.zone)) studio.zone = 'none';
+  }
+
   function applyZone(mode) {
+    if (!studio) return;
     const res = window.__CODEPOP_V2_SET_SAFEZONE__(mode);
     studio.zone = res.mode || 'none';
-    for (const btn of studioEl.querySelectorAll('.cp-zone')) {
-      btn.classList.toggle('active', btn.dataset.zone === studio.zone);
+    for (const btn of zonesEl.querySelectorAll('.cp-zone')) {
+      const active = btn.dataset.zone === studio.zone;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (studio.probeOpen) updateProbeDrawer();
+  }
+
+  function renderWaveform(audioLevel) {
+    const arr = Array.isArray(audioLevel) ? audioLevel : [];
+    const rect = waveformEl.getBoundingClientRect();
+    const cssW = Math.max(1, Math.round(rect.width || waveformEl.parentElement?.clientWidth || 300));
+    const cssH = Math.max(1, Math.round(rect.height || 18));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    waveformEl.width = Math.round(cssW * dpr);
+    waveformEl.height = Math.round(cssH * dpr);
+    const g = waveformEl.getContext('2d');
+    if (!g) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, cssW, cssH);
+    let maxVal = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const v = Number(arr[i]) || 0;
+      if (v > maxVal) maxVal = v;
+    }
+    if (arr.length === 0 || maxVal <= 1e-4) return;
+    const bars = Math.max(24, Math.min(cssW, Math.floor(cssW / 3)));
+    const barW = cssW / bars;
+    g.fillStyle = 'rgba(92, 225, 255, 0.34)';
+    for (let i = 0; i < bars; i++) {
+      const start = Math.floor((i / bars) * arr.length);
+      const end = Math.max(start + 1, Math.floor(((i + 1) / bars) * arr.length));
+      let peak = 0;
+      for (let j = start; j < end && j < arr.length; j++) {
+        const v = Number(arr[j]) || 0;
+        if (v > peak) peak = v;
+      }
+      const norm = peak / maxVal;
+      const h = Math.max(1, Math.round(norm * (cssH - 2)));
+      g.fillRect(i * barW, cssH - h, Math.max(1, barW - 1), h);
     }
   }
 
@@ -454,28 +1480,114 @@
     const dur = studio.meta.duration || 1;
     for (const cue of cues || []) {
       const start = Math.max(0, Math.min(dur, Number(cue.start) || 0));
-      const tick = document.createElement('span');
+      const label = `${start.toFixed(2)}s · ${cue.text || 'Cue'}`.trim();
+      const tick = document.createElement('button');
+      tick.type = 'button';
       tick.className = 'cp-cue';
       tick.style.left = `${(start / dur) * 100}%`;
-      tick.title = `${start.toFixed(2)}s ${cue.text || ''}`.trim();
+      tick.title = label;
+      tick.setAttribute('aria-label', `跳至 ${label}`);
+      tick.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (e.detail > 0) tick.blur();
+        if (studio.playing) {
+          studio.base = start;
+          studio.wall = performance.now();
+        }
+        seekStudio(start, { syncAudio: true });
+      });
       cuesEl.appendChild(tick);
     }
   }
 
   function setTimeLabel(t) {
-    const dur = studio.meta.duration || 0;
-    timeEl.textContent = `${t.toFixed(2)} / ${dur.toFixed(2)}s`;
+    const dur = Number(studio.meta?.duration) || 0;
+    const fps = Number(studio.meta?.fps) || 30;
+    const totalFrames = Math.max(1, Math.round(dur * fps));
+    const curFrame = Math.min(totalFrames, Math.max(0, Math.round(t * fps)));
+    timeEl.textContent = `${t.toFixed(2)} / ${dur.toFixed(2)}s · f${curFrame}/${totalFrames}`;
     scrubEl.value = String(t);
   }
 
-  function seekStudio(t, { syncAudio = true } = {}) {
-    const dur = studio.meta.duration || 0;
+  function updateProbeDrawer() {
+    if (!studio) return;
+    probeMetricMsEl.textContent = `${lastStudioRenderMs.toFixed(1)} ms`;
+    probeMetricErrEl.textContent = String(studioConsoleErrorCount);
+    if (!film || !ctx) {
+      probeMetricTxtEl.textContent = '0';
+      probeListEl.innerHTML = '<li class="sev-error"><span class="cp-issue-code">[NOT_LOADED]</span> Film 尚未就绪</li>';
+      return;
+    }
+    const res = window.__CODEPOP_V2_PROBE__();
+    const issues = res.issues || [];
+    probeMetricTxtEl.textContent = String(res.textCount || 0);
+    const errCount = issues.filter((it) => it.severity === 'error').length + studioConsoleErrorCount;
+    const totalCount = issues.length;
+    if (totalCount > 0) {
+      probeBadgeEl.textContent = String(totalCount);
+      probeBadgeEl.classList.toggle('err', errCount > 0);
+      probeBadgeEl.hidden = false;
+    } else {
+      probeBadgeEl.hidden = true;
+    }
+    if (!studio.probeOpen) return;
+    probeListEl.innerHTML = '';
+    if (issues.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'sev-ok';
+      li.textContent = '✓ 当前帧未检测到客观缺陷';
+      probeListEl.appendChild(li);
+      return;
+    }
+    for (const it of issues) {
+      const li = document.createElement('li');
+      li.className = it.severity === 'error' ? 'sev-error' : 'sev-warn';
+      const head = document.createElement('div');
+      const codeSpan = document.createElement('span');
+      codeSpan.className = 'cp-issue-code';
+      codeSpan.textContent = `[${it.code}] `;
+      head.appendChild(codeSpan);
+      head.appendChild(document.createTextNode(it.message || ''));
+      li.appendChild(head);
+      if (it.fix) {
+        const fix = document.createElement('div');
+        fix.className = 'cp-issue-fix';
+        fix.textContent = it.fix;
+        li.appendChild(fix);
+      }
+      probeListEl.appendChild(li);
+    }
+  }
+
+  async function seekStudio(t, { syncAudio = true, forcePlayAudio = false } = {}) {
+    if (!studio) return;
+    const dur = Number(studio.meta?.duration) || 0;
     const tt = Math.max(0, Math.min(Math.max(0, dur - 1e-4), Number(t) || 0));
     studio.time = tt;
-    try { window.__CODEPOP_V2_SEEK__(tt); } catch (e) { setStatus(`渲染失败：${e.message}`, true); }
     setTimeLabel(tt);
     if (syncAudio && studio.audio) {
-      try { studio.audio.currentTime = Math.min(tt, studio.audio.duration || dur); } catch { /* not ready */ }
+      try {
+        const audioDur = Number.isFinite(studio.audio.duration) ? studio.audio.duration : dur;
+        studio.audio.currentTime = Math.min(tt, audioDur);
+        if (forcePlayAudio && studio.playing) {
+          studio.audio.play().catch(() => {});
+        }
+      } catch { /* not ready */ }
+    }
+    if (!film || !ctx) return;
+    const seq = ++studio.seekSeq;
+    try {
+      await window.__CODEPOP_V2_SEEK__(tt);
+      if (seq !== studio.seekSeq) return;
+      showErrorBanner(null);
+      const now = performance.now();
+      if (!studio.playing || now - studio.lastProbeAt > 250) {
+        studio.lastProbeAt = now;
+        updateProbeDrawer();
+      }
+    } catch (e) {
+      setStatus(`渲染失败：${e.message}`, true);
+      showErrorBanner(e.stack || e.message);
     }
   }
 
@@ -483,15 +1595,28 @@
     if (!studio) return;
     studio.playing = false;
     playBtn.textContent = '▶';
+    playBtn.setAttribute('aria-label', '播放');
+    playBtn.setAttribute('aria-pressed', 'false');
     cancelAnimationFrame(studio.raf);
     if (studio.audio) studio.audio.pause();
+    if (studio.probeOpen) updateProbeDrawer();
   }
 
   function playStudio() {
-    if (!studio || studio.playing) return;
+    if (!studio || studio.playing || !film) return;
+    const dur = Number(studio.meta?.duration) || 1;
+    const fps = Number(studio.meta?.fps) || 30;
+    if (studio.time >= dur - 1.5 / fps) {
+      studio.time = 0;
+    }
     studio.playing = true;
     playBtn.textContent = '⏸';
+    playBtn.setAttribute('aria-label', '暂停');
+    playBtn.setAttribute('aria-pressed', 'true');
     if (studio.audio) {
+      studio.audio.playbackRate = studio.rate;
+      studio.audio.muted = studio.muted;
+      studio.audio.volume = studio.volume;
       try { studio.audio.currentTime = studio.time; } catch { /* ignore */ }
       studio.audio.play().catch(() => {});
     }
@@ -499,13 +1624,104 @@
     studio.wall = performance.now();
     const loop = () => {
       if (!studio || !studio.playing) return;
-      const dur = studio.meta.duration || 1;
-      const t = (studio.base + (performance.now() - studio.wall) / 1000) % dur;
-      const drift = studio.audio ? Math.abs((studio.audio.currentTime || 0) - t) : 0;
-      seekStudio(t, { syncAudio: drift > 0.25 });
+      const d = Number(studio.meta?.duration) || 1;
+      const elapsed = ((performance.now() - studio.wall) / 1000) * studio.rate;
+      const rawT = studio.base + elapsed;
+      if (rawT >= d) {
+        if (studio.loop) {
+          const wrappedT = rawT % d;
+          studio.base = wrappedT;
+          studio.wall = performance.now();
+          seekStudio(wrappedT, { syncAudio: true, forcePlayAudio: true });
+        } else {
+          const endT = Math.max(0, d - 1 / (studio.meta?.fps || 30));
+          seekStudio(endT, { syncAudio: false });
+          pauseStudio();
+          return;
+        }
+      } else {
+        const audio = studio.audio;
+        let needSync = false;
+        let forcePlay = false;
+        if (audio) {
+          const audioDur = Number.isFinite(audio.duration) ? audio.duration : d;
+          if (audio.ended && rawT < audioDur - 0.1) {
+            needSync = true;
+            forcePlay = true;
+          } else if (!audio.paused && !audio.ended) {
+            needSync = Math.abs((audio.currentTime || 0) - rawT) > 0.25;
+          }
+        }
+        seekStudio(rawT, { syncAudio: needSync, forcePlayAudio: forcePlay });
+      }
       studio.raf = requestAnimationFrame(loop);
     };
     studio.raf = requestAnimationFrame(loop);
+  }
+
+  function toggleLoop() {
+    if (!studio) return;
+    studio.loop = !studio.loop;
+    loopBtn.classList.toggle('active', studio.loop);
+    loopBtn.setAttribute('aria-pressed', studio.loop ? 'true' : 'false');
+  }
+
+  function applyAudioVolumeUI() {
+    if (!studio) return;
+    const isMuted = studio.muted || studio.volume <= 0;
+    muteBtn.textContent = isMuted ? '静音' : '音量';
+    muteBtn.classList.toggle('active', isMuted);
+    muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+    volumeEl.value = String(studio.volume);
+    if (studio.audio) {
+      studio.audio.muted = studio.muted;
+      studio.audio.volume = studio.volume;
+    }
+  }
+
+  async function mountStudioMeta(meta, { keepTime = 0, autoPlay = false, reloadLabel = null } = {}) {
+    studio.meta = meta;
+    studioConsoleErrorCount = 0;
+    scrubEl.max = String(meta.duration || 10);
+    scrubEl.step = String(1 / (meta.fps || 30));
+    fpsEl.textContent = `${meta.width}×${meta.height} @ ${meta.fps}fps`;
+    rebuildZoneButtons(meta.width, meta.height);
+    renderCueMarkers(meta.cues || []);
+    renderWaveform(meta.audioLevel || []);
+
+    if (studio.audio) {
+      try { studio.audio.pause(); } catch { /* ignore */ }
+    }
+    studio.audio = createStudioAudio(meta);
+    applyAudioVolumeUI();
+
+    if (meta.error || !meta.filmUrl) {
+      await teardownFilm();
+      stage.style.width = (meta.width || 1920) + 'px';
+      stage.style.height = (meta.height || 1080) + 'px';
+      applyZoom(studio.zoom);
+      setTimeLabel(0);
+      showErrorBanner(meta.error || 'Film failed to load');
+      setStatus(`加载失败：${meta.error || 'Film failed to load'}`, true);
+      updateProbeDrawer();
+      return false;
+    }
+
+    await teardownFilm();
+    for (const node of studio.headAdded) { try { node.remove(); } catch { /* ignore */ } }
+    studio.headAdded = [];
+    const before = new Set(document.head.children);
+    await window.__CODEPOP_V2_INIT__(meta);
+    for (const node of document.head.children) if (!before.has(node)) studio.headAdded.push(node);
+
+    showErrorBanner(null);
+    applyZoom(studio.zoom);
+    applyZone(studio.zone);
+    const targetT = Math.min(keepTime, Math.max(0, (meta.duration || 0) - 1e-4));
+    await seekStudio(targetT, { syncAudio: false });
+    if (reloadLabel) setStatus(reloadLabel);
+    if (autoPlay) playStudio();
+    return true;
   }
 
   async function reloadFromServer(info = {}) {
@@ -516,26 +1732,16 @@
     pauseStudio();
     try {
       const meta = await fetchPreviewMeta();
-      for (const child of [...stage.children]) if (!OVERLAY_IDS.has(child.id)) child.remove();
-      for (const node of studio.headAdded) { try { node.remove(); } catch { /* ignore */ } }
-      studio.headAdded = [];
-      const before = new Set(document.head.children);
-      await window.__CODEPOP_V2_INIT__(meta);
-      for (const node of document.head.children) if (!before.has(node)) studio.headAdded.push(node);
-      studio.meta = meta;
-      scrubEl.max = String(meta.duration);
-      scrubEl.step = String(1 / (meta.fps || 30));
-      renderCueMarkers(meta.cues || []);
-      if (studio.audio) studio.audio.pause();
-      studio.audio = meta.audioUrl ? new Audio(meta.audioUrl) : null;
-      if (studio.audio) studio.audio.preload = 'auto';
-      fpsEl.textContent = `${meta.width}×${meta.height} @ ${meta.fps}fps`;
-      applyZone(studio.zone);
-      seekStudio(Math.min(keepT, meta.duration - 1e-4), { syncAudio: false });
-      setStatus(`已热重载 · ${new Date().toLocaleTimeString()}${info.changed ? ` · ${info.changed}` : ''}`);
-      if (wasPlaying) playStudio();
+      const stamp = new Date().toLocaleTimeString();
+      const changed = info.changed ? ` · ${info.changed}` : '';
+      await mountStudioMeta(meta, {
+        keepTime: keepT,
+        autoPlay: wasPlaying,
+        reloadLabel: `已热重载 · ${stamp}${changed}`,
+      });
     } catch (e) {
       setStatus(`重载失败：${e.message}`, true);
+      showErrorBanner(e.stack || e.message);
     } finally {
       studio.reloading = false;
     }
@@ -544,28 +1750,121 @@
   async function bootStudio() {
     document.body.classList.add('studio');
     studioEl.hidden = false;
-    const meta = await fetchPreviewMeta();
-    const before = new Set(document.head.children);
-    await window.__CODEPOP_V2_INIT__(meta);
-    const headAdded = [...document.head.children].filter((n) => !before.has(n));
-    studio = {
-      meta, time: 0, playing: false, zone: 'none', raf: 0, wall: 0, base: 0,
-      audio: meta.audioUrl ? new Audio(meta.audioUrl) : null, headAdded, reloading: false,
-    };
-    if (studio.audio) studio.audio.preload = 'auto';
-    scrubEl.max = String(meta.duration);
-    scrubEl.step = String(1 / (meta.fps || 30));
-    fpsEl.textContent = `${meta.width}×${meta.height} @ ${meta.fps}fps`;
-    renderCueMarkers(meta.cues || []);
-    setTimeLabel(0);
-    applyZone('none');
+    syncStudioHeightVar();
 
-    playBtn.addEventListener('click', () => (studio.playing ? pauseStudio() : playStudio()));
-    scrubEl.addEventListener('input', () => { pauseStudio(); seekStudio(Number(scrubEl.value)); });
-    for (const btn of studioEl.querySelectorAll('.cp-zone')) {
-      btn.addEventListener('click', () => applyZone(btn.dataset.zone));
+    studio = {
+      meta: { width: 1920, height: 1080, fps: 30, duration: 10, cues: [], audioLevel: [] },
+      time: 0,
+      playing: false,
+      loop: true,
+      rate: 1,
+      muted: false,
+      volume: 1,
+      zone: 'none',
+      zoom: 'fit',
+      scale: 1,
+      probeOpen: false,
+      helpOpen: false,
+      raf: 0,
+      wall: 0,
+      base: 0,
+      seekSeq: 0,
+      lastProbeAt: 0,
+      audio: null,
+      headAdded: [],
+      reloading: false,
+    };
+
+    // Always bind controls and SSE FIRST so startup syntax errors recover automatically on next save.
+    playBtn.addEventListener('click', (e) => {
+      if (e.detail > 0) playBtn.blur();
+      studio.playing ? pauseStudio() : playStudio();
+    });
+    scrubEl.addEventListener('input', () => {
+      pauseStudio();
+      seekStudio(Number(scrubEl.value));
+    });
+    scrubEl.addEventListener('pointerup', () => scrubEl.blur());
+    scrubEl.addEventListener('change', () => scrubEl.blur());
+
+    loopBtn.addEventListener('click', (e) => {
+      if (e.detail > 0) loopBtn.blur();
+      toggleLoop();
+    });
+    speedEl.addEventListener('change', () => {
+      const nextRate = Number(speedEl.value) || 1;
+      if (studio.playing) {
+        studio.base = studio.time;
+        studio.wall = performance.now();
+      }
+      studio.rate = nextRate;
+      if (studio.audio) studio.audio.playbackRate = nextRate;
+      speedEl.blur();
+    });
+    muteBtn.addEventListener('click', (e) => {
+      if (e.detail > 0) muteBtn.blur();
+      studio.muted = !studio.muted;
+      applyAudioVolumeUI();
+    });
+    volumeEl.addEventListener('input', () => {
+      studio.volume = Number(volumeEl.value);
+      if (studio.volume > 0 && studio.muted) studio.muted = false;
+      applyAudioVolumeUI();
+    });
+    volumeEl.addEventListener('pointerup', () => volumeEl.blur());
+    volumeEl.addEventListener('change', () => volumeEl.blur());
+
+    for (const btn of zoomsEl.querySelectorAll('.cp-zoom')) {
+      btn.addEventListener('click', (e) => {
+        if (e.detail > 0) btn.blur();
+        applyZoom(btn.dataset.zoom);
+      });
     }
-    exportBtn.addEventListener('click', async () => {
+
+    const setProbeOpen = (open) => {
+      studio.probeOpen = Boolean(open);
+      probeDrawerEl.hidden = !studio.probeOpen;
+      probeBtn.setAttribute('aria-pressed', studio.probeOpen ? 'true' : 'false');
+      probeBtn.classList.toggle('active', studio.probeOpen);
+      if (studio.probeOpen) {
+        setHelpOpen(false);
+        updateProbeDrawer();
+      }
+    };
+    const setHelpOpen = (open) => {
+      studio.helpOpen = Boolean(open);
+      helpPopoverEl.hidden = !studio.helpOpen;
+      helpBtn.setAttribute('aria-pressed', studio.helpOpen ? 'true' : 'false');
+      helpBtn.classList.toggle('active', studio.helpOpen);
+      if (studio.helpOpen) {
+        studio.probeOpen = false;
+        probeDrawerEl.hidden = true;
+        probeBtn.setAttribute('aria-pressed', 'false');
+        probeBtn.classList.remove('active');
+      }
+    };
+
+    probeBtn.addEventListener('click', (e) => {
+      if (e.detail > 0) probeBtn.blur();
+      setProbeOpen(!studio.probeOpen);
+    });
+    probeRefreshBtn.addEventListener('click', (e) => {
+      if (e.detail > 0) probeRefreshBtn.blur();
+      updateProbeDrawer();
+    });
+    helpBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (e.detail > 0) helpBtn.blur();
+      setHelpOpen(!studio.helpOpen);
+    });
+    document.addEventListener('click', (e) => {
+      if (studio.helpOpen && !helpPopoverEl.contains(e.target) && e.target !== helpBtn) {
+        setHelpOpen(false);
+      }
+    });
+
+    exportBtn.addEventListener('click', async (e) => {
+      if (e.detail > 0) exportBtn.blur();
       pauseStudio();
       setStatus('正在导出静帧…');
       try {
@@ -577,15 +1876,37 @@
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || 'export failed');
         setStatus(`已导出：${data.path}`);
-      } catch (e) {
-        setStatus(`导出失败：${e.message}`, true);
+      } catch (err) {
+        setStatus(`导出失败：${err.message}`, true);
       }
     });
+
     document.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && studio.helpOpen) {
+        e.preventDefault();
+        setHelpOpen(false);
+        return;
+      }
       const target = e.target;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName)) return;
-      if (e.code === 'Space') { e.preventDefault(); studio.playing ? pauseStudio() : playStudio(); }
-      else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (target && target.tagName === 'BUTTON' && e.code === 'Space') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        studio.playing ? pauseStudio() : playStudio();
+      } else if (e.code === 'KeyL') {
+        e.preventDefault();
+        toggleLoop();
+      } else if (e.code === 'Home') {
+        e.preventDefault();
+        pauseStudio();
+        seekStudio(0);
+      } else if (e.code === 'End') {
+        e.preventDefault();
+        pauseStudio();
+        const dur = Number(studio.meta?.duration) || 0;
+        const fps = Number(studio.meta?.fps) || 30;
+        seekStudio(Math.max(0, dur - 1 / fps));
+      } else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
         e.preventDefault();
         pauseStudio();
         const step = (e.shiftKey ? 1 : 1 / (studio.meta.fps || 30)) * (e.code === 'ArrowRight' ? 1 : -1);
@@ -593,51 +1914,103 @@
       }
     });
 
+    window.addEventListener('resize', () => {
+      syncStudioHeightVar();
+      applyZoom(studio.zoom);
+      renderWaveform(studio.meta?.audioLevel || []);
+    });
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(() => {
+        syncStudioHeightVar();
+        applyZoom(studio.zoom);
+        renderWaveform(studio.meta?.audioLevel || []);
+      });
+      ro.observe(studioEl);
+    }
+
+    // Register SSE BEFORE initial film mount so startup syntax errors auto-recover on save.
     const es = new EventSource('/__codepop__/events');
     es.addEventListener('reload', (ev) => {
       let data = {};
       try { data = JSON.parse(ev.data || '{}'); } catch { /* ignore */ }
+      setSseState('connected');
       reloadFromServer(data);
     });
     es.addEventListener('reload-error', (ev) => {
       let data = {};
       try { data = JSON.parse(ev.data || '{}'); } catch { /* ignore */ }
-      setStatus(`重载失败：${data.error || 'unknown error'}`, true);
+      setSseState('connected');
+      const errMsg = data.error || 'unknown error';
+      setStatus(`重载失败：${errMsg}`, true);
+      showErrorBanner(errMsg);
     });
-    es.onopen = () => setStatus('Studio v2 · 热重载已连接');
-    es.onerror = () => setStatus('Studio 连接断开，等待重连…', true);
-    seekStudio(0, { syncAudio: false });
+    es.onopen = () => {
+      setSseState('connected');
+      if (!errorBannerEl.hidden) return;
+      setStatus('Studio v2 · 热重载已连接');
+    };
+    es.onerror = () => {
+      setSseState('error');
+      setStatus('Studio 连接断开，等待重连…', true);
+    };
+
+    try {
+      const meta = await fetchPreviewMeta();
+      const ok = await mountStudioMeta(meta, { keepTime: 0, autoPlay: false });
+      if (ok) setStatus('Studio v2 · 热重载就绪');
+    } catch (err) {
+      setStatus(`Studio 启动失败：${err.message}`, true);
+      showErrorBanner(err.stack || err.message);
+    }
   }
 
   // Live-preview bootstrap. `?studio=1` = Studio v2 console; `?film=` = legacy quick look.
-  const params = new URLSearchParams(location.search);
-  if (params.get('studio') === '1') {
+  if (isStudioMode) {
     bootStudio().catch((e) => {
       studioEl.hidden = false;
+      setSseState('error');
       setStatus(`Studio 启动失败：${e.message}`, true);
+      showErrorBanner(e.stack || e.message);
     });
   } else if (params.has('film')) {
-    const payload = {
-      filmUrl: new URL(params.get('film'), location.origin).href,
-      width: Number(params.get('w')) || 1920,
-      height: Number(params.get('h')) || 1080,
-      fps: Number(params.get('fps')) || 30,
-      duration: Number(params.get('duration')) || 10,
-      title: params.get('title') || '',
-      safeZone: null,
-    };
-    window.__CODEPOP_V2_INIT__(payload).then(() => {
-      window.__CODEPOP_V2_SEEK__(0);
-      if (params.get('play') === '1') {
-        const start = performance.now();
-        const loop = () => {
-          const t = ((performance.now() - start) / 1000) % payload.duration;
-          try { window.__CODEPOP_V2_SEEK__(t); } catch (e) { /* preview only */ }
+    let safeFilmUrl;
+    try {
+      safeFilmUrl = resolveSameOriginUrl(params.get('film'), 'film');
+    } catch (e) {
+      window.__CODEPOP_V2_ERROR__ = String((e && e.message) || e);
+      showErrorBanner(window.__CODEPOP_V2_ERROR__);
+      safeFilmUrl = null;
+    }
+    if (safeFilmUrl) {
+      const payload = {
+        filmUrl: safeFilmUrl,
+        width: Number(params.get('w')) || 1920,
+        height: Number(params.get('h')) || 1080,
+        fps: Number(params.get('fps')) || 30,
+        duration: Number(params.get('duration')) || 10,
+        title: params.get('title') || '',
+        safeZone: null,
+      };
+      window.__CODEPOP_V2_INIT__(payload).then(async () => {
+        await window.__CODEPOP_V2_SEEK__(0);
+        if (params.get('play') === '1') {
+          const start = performance.now();
+          let busy = false;
+          const loop = async () => {
+            if (!busy) {
+              busy = true;
+              const t = ((performance.now() - start) / 1000) % payload.duration;
+              try { await window.__CODEPOP_V2_SEEK__(t); } catch { /* preview only */ }
+              busy = false;
+            }
+            requestAnimationFrame(loop);
+          };
           requestAnimationFrame(loop);
-        };
-        requestAnimationFrame(loop);
-      }
-    }).catch((e) => { window.__CODEPOP_V2_ERROR__ = String(e && e.stack || e); });
+        }
+      }).catch((e) => {
+        window.__CODEPOP_V2_ERROR__ = String((e && e.stack) || e);
+      });
+    }
   }
 </script>
 </body>

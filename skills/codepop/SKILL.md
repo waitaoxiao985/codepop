@@ -21,45 +21,53 @@ CodePop 把**任意代码作品**渲染成确定性视频。你不是在"填 JSO
 3. **锁定 `brief.md`**：把共识写成自包含简报（立意/隐喻/调性/画幅/节奏/红线/事实出处）。
 4. **静态 Styleframe 签收**：先写最小视觉骨架，`codepop styleframe film.mjs --count 3` 出 2–3 张静帧给用户**一眼确认质感**。点头后再写完整动效。这是最省 token 的返工点。
 5. **写完整作品**：自由编写动效；先做最难的一镜，截图自检，再铺其余。
-6. **看图返工**：`codepop render film.mjs --sheet 12` 出带时间戳接触表，**亲自看图**找问题（重叠/裁切/静止/塑料感），逐轮修。判例见 `references/vibe-craft.md`。
-7. **渲染 + 技术门禁**：先 `codepop check film.mjs` —— 只报客观技术故障（JS 报错 / `console.error` / NaN·Infinity、黑屏空帧、文字裁切溢出、非法 CSS 动画、可选 `--det` 非确定性），**不干涉审美**；通过后 `codepop render film.mjs --out output/film.mp4`。
+6. **看图返工**：`codepop render film.mjs --sheet t1,t2,...` 出带时间戳接触表，**亲自看图**找问题（重叠/裁切/静止/塑料感），逐轮修。判例见 `references/vibe-craft.md`。
+7. **门禁 + 渲染**：先 `codepop check film.mjs --det` —— 只报客观技术故障（JS 报错 / `console.error` / NaN·Infinity、黑屏空帧、文字裁切溢出、非法 CSS 动画、非确定性），**不干涉审美**；通过后 `codepop render film.mjs --out output/<slug>.mp4 --audit`（可附加 `--srt` 同步出字幕）。
+8. **交付闭环（Delivery）**：
+   - **终审与响度核验**：确认 `codepop audit output/<slug>.mp4`（`--profile technical`，或 `--audit` 一键随渲染执行）无异常，并用 `audio.master: { targetLufs: -16, truePeakDb: -1.5 }` 或 `ffmpeg ebur128` 确认配音/音乐响度达标、峰值不削波。
+   - **多画幅封面**：用 `codepop styleframe film.mjs --times <t> --width W --height H --out cover/<ratio>` 生成 16:9 / 9:16 / 3:4 等静态封面。
+   - **交付清单 `publish.md`**：记录终版 MP4 规格、封面路径、字幕 `.srt` 与发布标题/简介/标签。
 
 ## 2. 舞台契约速览
 ```js
 import { spring, easeInOutCubic, createLogCamera, applyHalation } from 'codepop';
 export const meta = { width: 1920, height: 1080, fps: 30, duration: 8, title: 'my-film' };
 export function mount(root, ctx) { /* 建一次 DOM/Canvas；ctx.createCanvas() 可用 */ }
-export function render(t, ctx, state) { /* 仅为 t 的纯函数；state 跨帧持久但不得引入随机 */ }
+export function render(t, ctx, state) { /* 仅为 t 的纯函数（可 async）；state 跨帧持久但不得引入随机 */ }
+export function unmount(root, state) { /* 可选：热重载前清理资源/WebGL 上下文 */ }
 ```
 - `ctx`：`{ width, height, fps, duration, timeSec, root, safeZone, cues, audioLevel, audioLevelAt(t), createCanvas() }`。
-- 任意 `width/height`（9:16 预设仍为 `1080×2060`）；安全区叠加可选（`generic / douyin-9x16 / reels-9x16 / shorts-9x16 / youtube-16x9`）。
+- 任意 `width/height`（9:16 预设仍为 `1080×2060`）；安全区叠加可选（`generic / douyin-9x16 / reels-9x16 / shorts-9x16 / youtube-16x9 / action-safe-90 / title-safe-80`）。
 
 ## 3. 中性原子 SDK（`import ... from 'codepop'`）
-- **motion**：`clamp/lerp/remap/easeOutCubic/easeInOutCubic/easeOutBack/spring/stepFps/stepJitter/wave/noise1D`
+- **motion**：`clamp/lerp/remap/smoothstep/progress/envelope/easeOutCubic/easeInOutCubic/easeOutBack/spring/stepFps/stepJitter/wave/noise1D/createTimeline/createWaypointTrack`
 - **random**：`seededRandom/createRng`（确定性 PRNG，替代 Math.random）
-- **camera**：`createLogCamera`（对数缩放 + 1/s 焦点权重，跨数量级不漂移）
-- **layout**：`opticalCenter/safeArea/typeScale/measureText/fitFontSize/wrapText`
-- **optics**：`applyHalation/applyFilmGrainAndVignette/drawPaperTexture/drawChalkStroke`
+- **camera**：`createLogCamera/createCameraTrack/toCssTransform`（对数缩放 + 多段轨道 + DOM 相机对齐）
+- **layout**：`opticalCenter/safeArea/typeScale/measureText/fitFontSize/wrapText`（支持 CJK 与避头尾）/`measureTrackedText/fillTrackedText`
+- **optics**：`parseColor/mixColor/withAlpha/applyHalation/applyFilmGrainAndVignette/drawPaperTexture/drawChalkStroke`
 - **rhythm**：`createBeatGrid/beatProgress/beatPulse/phraseProgress/quantizeToBeatGrid/activeCue/activeWord/wordProgress`（任意 BPM，无默认偏见；cues 来自音频词级时间戳）
 
 ## 4. 命令
 ```bash
-codepop styleframe film.mjs [--times 0,2.5,5 | --count 3] [--out dir] [--safe-zone [platform]]   # 毫秒级静帧，无 ffmpeg
-codepop check film.mjs [--json] [--samples 12] [--det]                                          # 纯技术门禁，零审美评分
-codepop render film.mjs --sheet 12 [--cols 4] [--out sheet.png]                                  # 每格烧录精确时间戳
-codepop render film.mjs [--out output/film.mp4] [--concurrency 4] [--width N --height N --fps N --duration S] [--engine auto|cdp|webcodecs]
-codepop preview film.mjs [--port 4321]                                                          # Studio v2：递归热重载 + 安全区 + cues 时间轴 + 导出静帧
-codepop audit output/film.mp4 [--profile technical|douyin-knowledge]                            # 默认 technical；douyin 档才含 FLOOD/HOOK/STATIC_OVER_3S/Seam
+codepop init [dir] [--aspect 16:9|9:16|1:1]                                                       # 创建 v2 film.mjs + brief.md 骨架
+codepop styleframe film.mjs [--times 0,2.5,5 | --count 3] [--out dir] [--safe-zone [platform]]    # 毫秒级静帧，无 ffmpeg
+codepop check film.mjs [--json] [--samples 12] [--det]                                            # 纯技术门禁，零审美评分
+codepop render film.mjs --sheet 12 [--cols 4] [--out sheet.png]                                   # 每格烧录精确时间戳（同传 --out *.mp4 可双产）
+codepop render film.mjs [--out output/name.mp4] [--quality draft|standard|delivery] [--concurrency auto|N] [--supersample 1..2] [--gpu] [--engine auto|cdp|webcodecs] [--det] [--srt out.srt] [--audit]
+codepop preview film.mjs [--port 4321] [--no-audio]                                               # Studio v2：递归热重载 + 安全区 + cues 时间轴 + 导出静帧
+codepop audit output/name.mp4 [--profile technical|douyin-knowledge]                              # 默认 technical；douyin 档才含 FLOOD/HOOK/STATIC_OVER_3S/Seam
 ```
 - v2 捕获默认 **software 渲染**以保证逐字节确定性；`--browser-gpu hardware` 可提速但放弃确定性保证。
 - 纯 Canvas/WebGL 作品在 `--engine auto|webcodecs` 下自动走 WebCodecs 加速；含可见 DOM/SVG 或编码失败会**显式**回退 CDP，不静默丢帧。
+- 长片 CDP 渲染支持 `--resume-dir <dir> --segment-sec <sec>` 分段断点续传。
 - 旧 `.json` 分镜仍走 v1 兼容路径（`render/validate/audit` 不变）。
 
-## 5. 确定性底线（不可违背）
-- `render(t)` 纯函数；随机用 `seededRandom/createRng`；时间用传入 `t`。
-- 全离线：无外部字体 / CDN / 网络请求。
-- 零 npm 依赖：`package.json` 的 `dependencies` 恒为 `{}`。
-- 验证：同作品渲染两次应逐字节一致（software 模式）。
+## 5. 确定性底线与实战避坑
+- **确定性硬线**：`render(t)` 纯函数；随机用 `seededRandom/createRng`；时间用传入 `t`；全离线无外链字体/CDN；`dependencies` 恒为 `{}`。
+- **接触表显式挑时间点**：优先用 `--sheet t1,t2,...` 主动避开幕间黑场/转场淡出点（dip-to-black），别让等距抽帧恰好落黑屏而误判。
+- **区分有意停顿与卡死**：刻意留白或标题定格超过 1.5s 可能触发 `freezedetect` 提示；核对是有意节奏呼吸还是动画失效，切忌为消警报乱加无意义抖动。
+- **DOM 缩放与裁切边界**：对 DOM 舞台做推镜缩放优先使用 `toCssTransform(cam, W, H)`（配 `transform-origin: 0 0`），并留意父容器 `overflow: hidden` 遮挡与 `check` 的文字裁切/溢出告警。
+- **确认成片与最新源码同步**：每次修改 `film.mjs` / `scenes/` 后务必重新 `render` 并核对输出文件时间戳与接触表，防止误交旧版 MP4。
 
 ## 6. 审美：原则而非红线
 - 反 AI 塑料感靠**判例**（症状→可能原因→建议），见 `references/vibe-craft.md`。保留的高价值原则：遮字幕三问、具象隐喻梯、对数相机、光先于声、母题贯穿、颜色即词汇。
@@ -70,11 +78,13 @@ codepop audit output/film.mp4 [--profile technical|douyin-knowledge]            
 ```
 my-film/
   brief.md          # 访谈共识简报
-  film.mjs          # 作品入口（mount/render/meta）
+  film.mjs          # 作品入口（mount/render/meta/audio）
   scenes/           # 可选拆分
   assets/           # 本地素材
   styleframes/      # styleframe 签收帧
-  output/           # 成片 / 接触表
+  cover/            # 多画幅发布封面（16:9 / 9:16 / 3:4）
+  output/           # 成片 MP4 / 接触表 / .srt 字幕
+  publish.md        # 交付规格与发布文案
 ```
 
 ## 8. 参考短卡

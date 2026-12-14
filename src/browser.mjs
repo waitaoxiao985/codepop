@@ -3,7 +3,7 @@ import fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { findInPath, safeRemoveDir } from './utils.mjs';
+import { findInPath } from './utils.mjs';
 
 const BROWSER_PATHS = {
   win32: ['Program Files (x86)', 'Program Files'].flatMap((pf) => [
@@ -16,6 +16,10 @@ const BROWSER_PATHS = {
 export const BROWSER_GPU_MODES = ['auto', 'hardware', 'software'];
 
 const ANGLE_BACKENDS = { win32: 'd3d11', darwin: 'metal', linux: 'gl' };
+const SOFTWARE_GPU_ARGS = [
+  '--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+];
+const RETRYABLE_RM_CODES = new Set(['EBUSY', 'EPERM', 'ENOTEMPTY', 'EACCES']);
 const CHROME_ARGS = [
   '--headless=new', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
   '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
@@ -35,7 +39,7 @@ export function buildBrowserArgs({ browserGpu = 'auto', width, height, userDataD
       '--enable-gpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--enable-zero-copy',
       '--use-gl=angle', `--use-angle=${ANGLE_BACKENDS[platform] || ANGLE_BACKENDS.linux}`,
     ]
-    : ['--disable-gpu'];
+    : [...SOFTWARE_GPU_ARGS];
   return [
     ...(platform === 'linux' ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
     ...CHROME_ARGS, ...gpuArgs,
@@ -87,30 +91,161 @@ function waitForWebSocketOpen(ws, timeoutMs = 15000) {
   });
 }
 
-function terminateChildProcess(proc) {
+export function buildWindowsTaskkillCommand(pid) {
+  const numPid = Number(pid);
+  if (!Number.isInteger(numPid) || numPid <= 0) return null;
+  return {
+    command: 'taskkill',
+    args: ['/PID', String(numPid), '/T', '/F'],
+    options: { stdio: 'ignore', windowsHide: true },
+  };
+}
+
+export async function removeUserDataDir(
+  dirPath,
+  { platform = process.platform, rmFn = fsPromises.rm, maxAttempts = platform === 'win32' ? 6 : 2, retryDelayMs = 150 } = {},
+) {
+  if (!dirPath) return;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await rmFn(dirPath, { recursive: true, force: true, maxRetries: 2, retryDelay: 80 });
+      return;
+    } catch (err) {
+      if (!RETRYABLE_RM_CODES.has(err?.code) || attempt === maxAttempts) return;
+      await new Promise((r) => setTimeout(r, retryDelayMs * attempt));
+    }
+  }
+}
+
+export function terminateChildProcess(
+  proc,
+  { platform = process.platform, spawnFn = spawn, gracefulMs = 800, timeoutMs = 4000 } = {},
+) {
   if (!proc || proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve();
   return new Promise((resolve) => {
-    const sigkill = () => { try { proc.kill('SIGKILL'); } catch {} };
+    let settled = false;
+    let killTimer = null;
+    let killer = null;
+    let procExited = false;
+    let killerDone = false;
+
+    const fallbackKill = (signal) => {
+      try {
+        if (signal) proc.kill(signal);
+        else proc.kill();
+      } catch {}
+    };
+
     const done = () => {
+      if (settled) return;
+      settled = true;
       clearTimeout(killTimer);
       clearTimeout(giveUpTimer);
-      proc.off('exit', done);
+      proc.off?.('exit', onProcExit);
+      killer?.off?.('error', onKillerError);
+      killer?.off?.('exit', onKillerDone);
+      killer?.off?.('close', onKillerDone);
       resolve();
     };
-    proc.once('exit', done);
-    try { proc.kill('SIGTERM'); } catch {}
-    const killTimer = setTimeout(() => {
-      if (proc.exitCode !== null || proc.signalCode !== null) return;
-      if (process.platform === 'win32' && proc.pid) {
+
+    const maybeDoneWin = () => {
+      if ((procExited || proc.exitCode !== null || proc.signalCode !== null) && killerDone) done();
+    };
+
+    const onProcExit = () => {
+      procExited = true;
+      if (platform === 'win32') maybeDoneWin();
+      else done();
+    };
+
+    const onKillerError = () => {
+      if (killerDone) return;
+      killerDone = true;
+      if (!procExited) fallbackKill();
+      maybeDoneWin();
+    };
+
+    const onKillerDone = (code) => {
+      if (killerDone) return;
+      killerDone = true;
+      if (code !== 0 && !procExited) fallbackKill();
+      maybeDoneWin();
+    };
+
+    const giveUpTimer = setTimeout(done, timeoutMs);
+    proc.once?.('exit', onProcExit);
+
+    if (platform === 'win32') {
+      const killCmd = buildWindowsTaskkillCommand(proc.pid);
+      if (killCmd) {
         try {
-          spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', sigkill);
+          killer = spawnFn(killCmd.command, killCmd.args, killCmd.options);
+          killer?.once?.('error', onKillerError);
+          killer?.once?.('exit', onKillerDone);
+          killer?.once?.('close', onKillerDone);
+          if (!killer || typeof killer.once !== 'function') {
+            killerDone = true;
+            maybeDoneWin();
+          }
           return;
-        } catch {}
+        } catch {
+          killerDone = true;
+          fallbackKill();
+          maybeDoneWin();
+          return;
+        }
       }
-      sigkill();
-    }, 800);
-    const giveUpTimer = setTimeout(done, 4000);
+      killerDone = true;
+      fallbackKill();
+      maybeDoneWin();
+      return;
+    }
+
+    fallbackKill('SIGTERM');
+    killTimer = setTimeout(() => {
+      if (proc.exitCode !== null || proc.signalCode !== null) return;
+      fallbackKill('SIGKILL');
+    }, gracefulMs);
   });
+}
+
+const activeBrowsers = new Set();
+const registeredShutdownTargets = new WeakMap();
+
+export function getActiveBrowserCount() {
+  return activeBrowsers.size;
+}
+
+export async function closeAllBrowsers() {
+  const browsers = [...activeBrowsers];
+  if (browsers.length === 0) return;
+  await Promise.allSettled(browsers.map((browser) => browser.close()));
+}
+
+export function registerShutdownHooks({ target = process, exit = (code) => process.exit(code) } = {}) {
+  if (registeredShutdownTargets.has(target)) {
+    return registeredShutdownTargets.get(target);
+  }
+  let shuttingDown = false;
+  const makeHandler = (signal, exitCode) => () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    Promise.resolve()
+      .then(() => closeAllBrowsers())
+      .catch(() => {})
+      .finally(() => exit(exitCode, signal));
+  };
+  const onSigInt = makeHandler('SIGINT', 130);
+  const onSigTerm = makeHandler('SIGTERM', 143);
+  target.on('SIGINT', onSigInt);
+  target.on('SIGTERM', onSigTerm);
+  const unregister = () => {
+    target.off('SIGINT', onSigInt);
+    target.off('SIGTERM', onSigTerm);
+    registeredShutdownTargets.delete(target);
+  };
+  registeredShutdownTargets.set(target, unregister);
+  return unregister;
 }
 
 function waitForDevToolsUrl(proc, execPath, timeoutMs) {
@@ -150,6 +285,7 @@ export class CdpBrowser {
     const onClose = () => this._rejectPending(new Error('CDP WebSocket connection closed'));
     this._wsHandlers = [['message', (e) => this._handleMessage(e.data)], ['close', onClose], ['error', onClose]];
     for (const [ev, fn] of this._wsHandlers) ws.addEventListener(ev, fn);
+    activeBrowsers.add(this);
   }
 
   _handleMessage(raw) {
@@ -194,15 +330,27 @@ export class CdpBrowser {
     const args = [...buildBrowserArgs({ browserGpu: mode, width, height, userDataDir }), 'about:blank'];
     const proc = spawn(execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let ws;
+    let pendingClosePromise = null;
+    const pendingEntry = {
+      close: () => {
+        if (pendingClosePromise) return pendingClosePromise;
+        pendingClosePromise = (async () => {
+          try { if (ws && ws.readyState < WebSocket.CLOSED) ws.close(); } catch {}
+          await terminateChildProcess(proc);
+          await removeUserDataDir(userDataDir);
+        })().finally(() => { activeBrowsers.delete(pendingEntry); });
+        return pendingClosePromise;
+      },
+    };
+    activeBrowsers.add(pendingEntry);
     try {
       const wsUrl = await waitForDevToolsUrl(proc, execPath, launchTimeoutMs);
       ws = new WebSocket(wsUrl);
       await waitForWebSocketOpen(ws, launchTimeoutMs);
+      activeBrowsers.delete(pendingEntry);
       return new CdpBrowser({ proc, ws, userDataDir, wsUrl });
     } catch (err) {
-      try { if (ws && ws.readyState < WebSocket.CLOSED) ws.close(); } catch {}
-      await terminateChildProcess(proc);
-      await safeRemoveDir(userDataDir);
+      await pendingEntry.close();
       throw err;
     }
   }
@@ -308,16 +456,20 @@ export class CdpBrowser {
   async close() {
     if (this._closePromise) return this._closePromise;
     this._closePromise = (async () => {
-      if (this._ws.readyState === WebSocket.OPEN) await this.send('Browser.close', {}, undefined, { timeoutMs: 1200 }).catch(() => {});
-      this._closed = true;
       try {
-        for (const [ev, fn] of this._wsHandlers) this._ws.removeEventListener(ev, fn);
-        if (this._ws.readyState <= WebSocket.OPEN) this._ws.close();
-      } catch {}
-      this._rejectPending(new Error('Browser closed'));
-      this._sessionListeners.clear();
-      await terminateChildProcess(this._proc);
-      await safeRemoveDir(this._userDataDir);
+        if (this._ws.readyState === WebSocket.OPEN) await this.send('Browser.close', {}, undefined, { timeoutMs: 1200 }).catch(() => {});
+        this._closed = true;
+        try {
+          for (const [ev, fn] of this._wsHandlers) this._ws.removeEventListener(ev, fn);
+          if (this._ws.readyState <= WebSocket.OPEN) this._ws.close();
+        } catch {}
+        this._rejectPending(new Error('Browser closed'));
+        this._sessionListeners.clear();
+        await terminateChildProcess(this._proc);
+        await removeUserDataDir(this._userDataDir);
+      } finally {
+        activeBrowsers.delete(this);
+      }
     })();
     return this._closePromise;
   }

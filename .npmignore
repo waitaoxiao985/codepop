@@ -1,0 +1,19 @@
+# Exclude heavy example renders, styleframes, covers, and media from npm package
+examples/assets/
+examples/**/output/
+examples/**/styleframes/
+examples/**/cover/
+examples/**/assets/
+examples/**/*.mp4
+examples/**/*.wav
+examples/**/*.mp3
+examples/**/*.gif
+examples/**/*.png
+examples/**/*.jpg
+
+# Exclude personal productions, temp files, and local outputs
+productions/
+.tmp-*
+.tmp/
+.codepop-cache/
+output/

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import zlib from 'node:zlib';
+import { makePng } from './helpers/png.mjs';
 
 import { resolveAuditProfile, AUDIT_PROFILES } from '../src/audit.mjs';
 import {
@@ -28,42 +28,6 @@ test('resolveAuditProfile defaults: bare MP4 = technical, storyboard = douyin-kn
 });
 
 // --- PNG stats (hand-built PNGs, no browser) ---
-
-const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (const byte of buf) {
-    c ^= byte;
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-function chunk(type, data) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const typed = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(typed));
-  return Buffer.concat([len, typed, crc]);
-}
-function makePng(width, height, pixelAt) {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  const stride = width * 4;
-  const raw = Buffer.alloc((stride + 1) * height);
-  for (let y = 0; y < height; y++) {
-    raw[y * (stride + 1)] = 0;
-    for (let x = 0; x < width; x++) {
-      const [r, g, b, a] = pixelAt(x, y);
-      const i = y * (stride + 1) + 1 + x * 4;
-      raw[i] = r; raw[i + 1] = g; raw[i + 2] = b; raw[i + 3] = a;
-    }
-  }
-  return Buffer.concat([PNG_SIG, chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
-}
 
 test('decodePng + analyzeFramePng classify black, flat, and structured frames', () => {
   const black = makePng(8, 8, () => [0, 0, 0, 255]);
@@ -192,6 +156,12 @@ test('safeArea exposes reels/shorts presets and Studio zone mapping', () => {
     assert.ok(z.w < base.width && z.h < base.height);
   }
   assert.deepEqual(SAFE_ZONE_PLATFORMS, {
-    none: null, douyin: 'douyin-9x16', reels: 'reels-9x16', shorts: 'shorts-9x16',
+    none: null,
+    douyin: 'douyin-9x16',
+    reels: 'reels-9x16',
+    shorts: 'shorts-9x16',
+    youtube: 'youtube-16x9',
+    'action-safe-90': 'action-safe-90',
+    'title-safe-80': 'title-safe-80',
   });
 });

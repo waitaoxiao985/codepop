@@ -13,3 +13,6 @@ Thumbs.db
 # v2 Code-First generated artifacts (keep source film.mjs/brief.md, ignore renders)
 examples/v2/**/styleframes/
 examples/v2/**/output/
+examples/v2/**/cover/
+productions/
+.codepop-cache/

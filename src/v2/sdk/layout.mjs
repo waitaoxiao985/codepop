@@ -14,6 +14,8 @@ const SAFE_PRESETS = Object.freeze({
   'reels-9x16': Object.freeze({ top: 0.13, right: 0.16, bottom: 0.25, left: 0.12 }),
   'shorts-9x16': Object.freeze({ top: 0.11, right: 0.15, bottom: 0.22, left: 0.11 }),
   'youtube-16x9': Object.freeze({ top: 0.08, right: 0.06, bottom: 0.12, left: 0.06 }),
+  'action-safe-90': Object.freeze({ top: 0.05, right: 0.05, bottom: 0.05, left: 0.05 }),
+  'title-safe-80': Object.freeze({ top: 0.1, right: 0.1, bottom: 0.1, left: 0.1 }),
 });
 
 /** Studio v2 safe-zone toggle names → platform preset ids (none = off). */
@@ -22,6 +24,9 @@ export const SAFE_ZONE_PLATFORMS = Object.freeze({
   douyin: 'douyin-9x16',
   reels: 'reels-9x16',
   shorts: 'shorts-9x16',
+  youtube: 'youtube-16x9',
+  'action-safe-90': 'action-safe-90',
+  'title-safe-80': 'title-safe-80',
 });
 
 /**
@@ -31,12 +36,22 @@ export const SAFE_ZONE_PLATFORMS = Object.freeze({
 export function safeArea({ width = 1920, height = 1080, platform = 'generic', insets = null } = {}) {
   const W = Math.max(1, Number(width) || 1920);
   const H = Math.max(1, Number(height) || 1080);
-  const f = insets || SAFE_PRESETS[platform] || SAFE_PRESETS.generic;
+  const resolvedKey = SAFE_PRESETS[platform] ? platform : SAFE_ZONE_PLATFORMS[platform];
+  const f = insets || SAFE_PRESETS[resolvedKey] || SAFE_PRESETS.generic;
   const top = Math.round(H * clamp(Number(f.top) || 0, 0, 0.45));
   const right = Math.round(W * clamp(Number(f.right) || 0, 0, 0.45));
   const bottom = Math.round(H * clamp(Number(f.bottom) || 0, 0, 0.45));
   const left = Math.round(W * clamp(Number(f.left) || 0, 0, 0.45));
   return { top, right, bottom, left, x: left, y: top, w: Math.max(1, W - left - right), h: Math.max(1, H - top - bottom) };
+}
+
+/**
+ * Positional shorthand for `safeArea`: `safeZone(width, height, platform = 'generic', insets = null)`.
+ * Also accepts a `safeArea` options object as the first argument.
+ */
+export function safeZone(width, height, platform = 'generic', insets = null) {
+  if (width && typeof width === 'object') return safeArea(width);
+  return safeArea({ width, height, platform, insets });
 }
 
 /** Modular type scale (neutral ratio; agent picks base & ratio). */
@@ -72,26 +87,244 @@ export function fitFontSize(ctx, text, maxWidth, { family = 'sans-serif', weight
   return lo;
 }
 
-/** Greedy word/character wrap into lines that fit `maxWidth`. */
+// CJK ideographs, kana, hangul, bopomofo, CJK punctuation, and fullwidth forms.
+const CJK_CHAR_RE = /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3100-\u312F\u3130-\u318F\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/;
+
+// Basic kinsoku line-start prohibited (closing/trailing) punctuation.
+const KINSOKU_NO_START = new Set([
+  '。', '，', '、', '！', '？', '：', '；', '》', '）', '】', '」', '』', '〕', '〗', '〙', '〛', '〉',
+  '.', ',', '!', '?', ':', ';', ')', ']', '}', '…', '—', '·', '～', '％', '%', '‰', '℃', '℉',
+]);
+
+// Basic kinsoku line-end prohibited (opening) punctuation.
+const KINSOKU_NO_END = new Set([
+  '（', '【', '《', '「', '『', '〔', '〖', '〘', '〚', '〈', '(', '[', '{', '¥', '￥',
+]);
+
+function tokenizeParagraph(para) {
+  const chars = Array.from(para);
+  const tokens = [];
+  let i = 0;
+  while (i < chars.length) {
+    const ch = chars[i];
+    if (/\s/.test(ch)) {
+      let ws = ch;
+      i += 1;
+      while (i < chars.length && /\s/.test(chars[i])) { ws += chars[i]; i += 1; }
+      tokens.push({ text: ws, isSpace: true });
+    } else if (CJK_CHAR_RE.test(ch)) {
+      tokens.push({ text: ch, isSpace: false });
+      i += 1;
+    } else if (KINSOKU_NO_START.has(ch) && (i + 1 >= chars.length || !/[A-Za-z0-9]/.test(chars[i + 1]))) {
+      tokens.push({ text: ch, isSpace: false });
+      i += 1;
+    } else if (KINSOKU_NO_END.has(ch)) {
+      tokens.push({ text: ch, isSpace: false });
+      i += 1;
+    } else {
+      let word = ch;
+      i += 1;
+      while (i < chars.length) {
+        const next = chars[i];
+        if (/\s/.test(next) || CJK_CHAR_RE.test(next) || KINSOKU_NO_END.has(next)) break;
+        if (KINSOKU_NO_START.has(next) && (i + 1 >= chars.length || !/[A-Za-z0-9]/.test(chars[i + 1]))) break;
+        word += next;
+        i += 1;
+      }
+      tokens.push({ text: word, isSpace: false });
+    }
+  }
+  return tokens;
+}
+
+function joinTokens(list) {
+  let out = '';
+  for (let i = 0; i < list.length; i += 1) out += list[i].text;
+  return out;
+}
+
+function trimTrailingSpaceTokens(list) {
+  let end = list.length;
+  while (end > 0 && list[end - 1].isSpace) end -= 1;
+  return end === list.length ? list : list.slice(0, end);
+}
+
+/**
+ * CJK-aware greedy word/character wrap into lines that fit `maxWidth`, with
+ * explicit `\n` paragraph preservation, Latin word preservation (breaking
+ * mid-word only when a single word exceeds `maxWidth`), and basic kinsoku
+ * punctuation rules. Signature is backward-compatible with `(ctx, text, maxWidth, font)`.
+ */
 export function wrapText(ctx, text, maxWidth, font) {
-  if (!ctx) return [String(text ?? '')];
+  const raw = String(text ?? '');
+  const paragraphs = raw.split(/\r\n|\r|\n/);
+  if (!ctx) return paragraphs.length ? paragraphs : [''];
+
   const prev = ctx.font;
   if (font) ctx.font = font;
   const target = Math.max(1, Number(maxWidth) || 1);
-  const tokens = String(text ?? '').split(/(\s+)/).filter((s) => s.length > 0);
-  const lines = [];
-  let line = '';
-  const push = () => { if (line) lines.push(line); line = ''; };
-  for (const tok of tokens) {
-    const candidate = line + tok;
-    if (ctx.measureText(candidate).width <= target || !line) {
-      line = candidate;
-    } else {
-      push();
-      line = tok.trimStart();
+  const measure = (s) => ctx.measureText(s).width;
+  const allLines = [];
+
+  for (const para of paragraphs) {
+    if (para.length === 0) {
+      allLines.push('');
+      continue;
+    }
+    const tokens = tokenizeParagraph(para);
+    const paraLines = [];
+    let lineTokens = [];
+
+    const flush = () => {
+      const trimmed = trimTrailingSpaceTokens(lineTokens);
+      if (trimmed.length > 0) paraLines.push(joinTokens(trimmed));
+      lineTokens = [];
+    };
+
+    const pushOverlongWord = (wordText) => {
+      const glyphs = Array.from(wordText);
+      let chunk = '';
+      for (const ch of glyphs) {
+        const next = chunk + ch;
+        if (!chunk || measure(next) <= target) {
+          chunk = next;
+        } else {
+          paraLines.push(chunk);
+          chunk = ch;
+        }
+      }
+      if (chunk) lineTokens = [{ text: chunk, isSpace: false }];
+    };
+
+    for (const tok of tokens) {
+      if (tok.isSpace) {
+        if (lineTokens.length > 0) lineTokens.push(tok);
+        continue;
+      }
+
+      const candidate = joinTokens(lineTokens) + tok.text;
+      if (measure(candidate) <= target) {
+        lineTokens.push(tok);
+        continue;
+      }
+
+      const trimmed = trimTrailingSpaceTokens(lineTokens);
+      if (trimmed.length === 0) {
+        lineTokens = [];
+        pushOverlongWord(tok.text);
+        continue;
+      }
+
+      if (KINSOKU_NO_START.has(tok.text)) {
+        // Pull the last breakable unit (and any immediately preceding opening
+        // bracket) to the next line so the wrapped line never starts with
+        // closing/prohibited punctuation.
+        let pullStart = trimmed.length - 1;
+        while (pullStart > 0 && KINSOKU_NO_END.has(trimmed[pullStart - 1].text)) {
+          pullStart -= 1;
+        }
+        const head = trimTrailingSpaceTokens(trimmed.slice(0, pullStart));
+        if (head.length > 0) {
+          const pulled = trimmed.slice(pullStart);
+          paraLines.push(joinTokens(head));
+          lineTokens = [...pulled, tok];
+        } else {
+          // Cannot pull without emptying the current line: hang punctuation.
+          lineTokens = [...trimmed, tok];
+        }
+        continue;
+      }
+
+      if (KINSOKU_NO_END.has(trimmed[trimmed.length - 1].text)) {
+        let pullStart = trimmed.length - 1;
+        while (pullStart > 0 && KINSOKU_NO_END.has(trimmed[pullStart - 1].text)) {
+          pullStart -= 1;
+        }
+        const head = trimTrailingSpaceTokens(trimmed.slice(0, pullStart));
+        if (head.length > 0) {
+          const pulled = trimmed.slice(pullStart);
+          paraLines.push(joinTokens(head));
+          const combined = joinTokens(pulled) + tok.text;
+          if (measure(combined) <= target) {
+            lineTokens = [...pulled, tok];
+          } else {
+            lineTokens = pulled;
+            if (measure(tok.text) <= target) {
+              flush();
+              lineTokens = [tok];
+            } else {
+              flush();
+              pushOverlongWord(tok.text);
+            }
+          }
+          continue;
+        }
+      }
+
+      lineTokens = trimmed;
+      flush();
+      if (measure(tok.text) <= target) {
+        lineTokens = [tok];
+      } else {
+        pushOverlongWord(tok.text);
+      }
+    }
+
+    flush();
+    allLines.push(...(paraLines.length ? paraLines : ['']));
+  }
+
+  ctx.font = prev;
+  return allLines.length ? allLines : [''];
+}
+
+/**
+ * Measure the advance width of `text` with extra letter-spacing `tracking` (px)
+ * inserted between adjacent characters.
+ */
+export function measureTrackedText(ctx, text, tracking = 0) {
+  if (!ctx) return 0;
+  const s = String(text ?? '');
+  if (!s) return 0;
+  const tr = Number(tracking) || 0;
+  if (tr === 0) return ctx.measureText(s).width;
+  const chars = Array.from(s);
+  let width = 0;
+  for (let i = 0; i < chars.length; i += 1) {
+    width += ctx.measureText(chars[i]).width;
+  }
+  return width + tr * Math.max(0, chars.length - 1);
+}
+
+/**
+ * Draw `text` onto a 2D canvas context with explicit letter-spacing `tracking` (px)
+ * and horizontal alignment (`'left'`, `'center'`, `'right'`). Restores `ctx.textAlign`
+ * and returns the measured total width.
+ */
+export function fillTrackedText(ctx, text, x, y, tracking = 0, align = 'left') {
+  if (!ctx) return 0;
+  const s = String(text ?? '');
+  if (!s) return 0;
+  const tr = Number(tracking) || 0;
+  const totalWidth = measureTrackedText(ctx, s, tr);
+  const px = Number(x) || 0;
+  const py = Number(y) || 0;
+  let cursorX = px;
+  if (align === 'center') cursorX = px - totalWidth * 0.5;
+  else if (align === 'right' || align === 'end') cursorX = px - totalWidth;
+
+  const prevAlign = ctx.textAlign;
+  ctx.textAlign = 'left';
+  if (tr === 0) {
+    ctx.fillText(s, cursorX, py);
+  } else {
+    const chars = Array.from(s);
+    for (let i = 0; i < chars.length; i += 1) {
+      const ch = chars[i];
+      ctx.fillText(ch, cursorX, py);
+      cursorX += ctx.measureText(ch).width + tr;
     }
   }
-  push();
-  ctx.font = prev;
-  return lines.length ? lines : [''];
+  ctx.textAlign = prevAlign;
+  return totalWidth;
 }

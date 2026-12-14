@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { checkAudioTools } from './audio/voiceover.mjs';
 import * as schemaMod from './schema.mjs';
 import { checkSeamGate } from './seam-gate.mjs';
+import { loadFilmModule } from './v2/film-loader.mjs';
 
 export { checkSeamGate };
 
@@ -160,6 +161,141 @@ export function parseFreezeDetect(stderr, totalDuration = 0) {
     });
   }
   return segments;
+}
+
+export function parseVolumeDetect(stderr) {
+  const text = String(stderr || '');
+  const parseDb = (re) => {
+    const m = text.match(re);
+    if (!m) return null;
+    if (/^-inf$/i.test(m[1])) return -120;
+    const n = Number(m[1]);
+    return Number.isFinite(n) ? round2(n) : null;
+  };
+  return {
+    meanVolumeDb: parseDb(/mean_volume:\s*(-?[0-9.]+|-inf)\s*dB/i),
+    maxVolumeDb: parseDb(/max_volume:\s*(-?[0-9.]+|-inf)\s*dB/i),
+  };
+}
+
+export function parseSilenceDetect(stderr, totalDuration = 0) {
+  const segments = [];
+  let openStart = null;
+  for (const line of String(stderr || '').split(/\r?\n/)) {
+    const mStart = line.match(/silence_start:\s*(-?[0-9.]+)/);
+    if (mStart) {
+      openStart = Math.max(0, Number(mStart[1]));
+      continue;
+    }
+    const mEnd = line.match(/silence_end:\s*([0-9.]+)/);
+    const mDur = line.match(/silence_duration:\s*([0-9.]+)/);
+    if (mEnd) {
+      const end = Number(mEnd[1]);
+      const start = openStart !== null ? openStart : (mDur ? Math.max(0, end - Number(mDur[1])) : end);
+      const duration = mDur ? Number(mDur[1]) : Math.max(0, end - start);
+      if (Number.isFinite(start) && Number.isFinite(end) && duration > 0) {
+        segments.push({ start: round3(start), end: round3(end), duration: round3(duration) });
+      }
+      openStart = null;
+    }
+  }
+  if (openStart !== null && Number.isFinite(totalDuration) && totalDuration > openStart + 0.05) {
+    segments.push({
+      start: round3(openStart),
+      end: round3(totalDuration),
+      duration: round3(totalDuration - openStart),
+    });
+  }
+  return segments;
+}
+
+export function parseAllowRanges(input) {
+  if (!input) return [];
+  if (typeof input === 'string') {
+    const out = [];
+    for (const raw of input.split(',')) {
+      const part = raw.trim();
+      if (!part) continue;
+      const m = part.match(/^(\d+(?:\.\d+)?)\s*[-:]\s*(\d+(?:\.\d+)?)$/);
+      if (!m) {
+        throw new Error(`Invalid allow-ranges entry "${part}". Expected "start-end" (e.g. "0-2.5,10-12").`);
+      }
+      const start = Number(m[1]);
+      const end = Number(m[2]);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+        throw new Error(`Invalid allow-ranges entry "${part}": end must be greater than start.`);
+      }
+      out.push({ start: round3(start), end: round3(end) });
+    }
+    return out;
+  }
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  for (const item of input) {
+    if (Array.isArray(item) && item.length >= 2) {
+      const start = Number(item[0]);
+      const end = Number(item[1]);
+      if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+        out.push({ start: round3(start), end: round3(end) });
+      }
+    } else if (item && typeof item === 'object') {
+      const start = Number(item.start ?? item.from ?? item[0]);
+      const end = Number(item.end ?? item.to ?? item[1]);
+      if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+        out.push({ start: round3(start), end: round3(end) });
+      }
+    }
+  }
+  return out;
+}
+
+function mergeAllowRanges(ranges) {
+  const valid = (Array.isArray(ranges) ? ranges : [])
+    .filter((r) => r && Number.isFinite(r.start) && Number.isFinite(r.end) && r.end > r.start)
+    .map((r) => ({ start: round3(r.start), end: round3(r.end) }))
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged = [];
+  for (const r of valid) {
+    const prev = merged[merged.length - 1];
+    if (prev && r.start <= prev.end + 0.05) {
+      prev.end = round3(Math.max(prev.end, r.end));
+    } else {
+      merged.push({ ...r });
+    }
+  }
+  return merged;
+}
+
+function isSpanCoveredByRanges(start, end, mergedRanges) {
+  if (!mergedRanges || mergedRanges.length === 0) return false;
+  const s = Number(start);
+  const e = Number(end);
+  if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return false;
+  const tol = Math.min(0.12, Math.max(0.02, (e - s) * 0.1));
+  return mergedRanges.some((r) => r.start <= s + tol && r.end >= e - tol);
+}
+
+function filterAllowedSegments(segments, mergedRanges) {
+  if (!Array.isArray(segments) || segments.length === 0) return [];
+  if (!mergedRanges || mergedRanges.length === 0) return segments;
+  return segments.filter((seg) => !isSpanCoveredByRanges(seg.start, seg.end, mergedRanges));
+}
+
+function makeIssue({ code, severity = 'warn', t, times, message, fix, ...extra }) {
+  const rawTimes = Array.isArray(times) && times.length > 0
+    ? times.map((v) => round3(Number(v) || 0))
+    : [round3(Number(t) || 0)];
+  const uniqTimes = [...new Set(rawTimes)].sort((a, b) => a - b);
+  const firstT = Number.isFinite(Number(t)) ? round3(Number(t)) : uniqTimes[0];
+  return {
+    code,
+    severity,
+    t: firstT,
+    times: uniqTimes,
+    message,
+    fix: fix || '',
+    ...extra,
+  };
 }
 
 /**
@@ -666,12 +802,19 @@ async function probeVideoMetadata(mp4Path, ffprobeBin) {
   const vStream = streams.find((s) => s.codec_type === 'video') || {};
   const aStream = streams.find((s) => s.codec_type === 'audio') || null;
   const duration = round3(Number(info.format?.duration) || Number(vStream.duration) || 0);
+  const videoDuration = round3(Number(vStream.duration) || duration || 0);
+  const rawAudioDur = aStream ? Number(aStream.duration) : NaN;
+  const audioDuration = aStream
+    ? (Number.isFinite(rawAudioDur) && rawAudioDur > 0 ? round3(rawAudioDur) : duration)
+    : null;
   const fps = parseFraction(vStream.avg_frame_rate) || parseFraction(vStream.r_frame_rate) || 0;
   return {
     width: Number(vStream.width) || 0,
     height: Number(vStream.height) || 0,
     fps,
     duration,
+    videoDuration,
+    audioDuration,
     videoCodec: vStream.codec_name || 'unknown',
     audioCodec: aStream?.codec_name || null,
     hasAudio: Boolean(aStream),
@@ -681,36 +824,74 @@ async function probeVideoMetadata(mp4Path, ffprobeBin) {
 }
 
 /**
- * Automated Visual QA & Anti-Slop Audit for a rendered MP4.
- * Supports both `auditVideo(mp4Path, opts)` and `auditVideo({ mp4Path, ...opts })`.
- * Probes metadata, detects black/dark segments, frozen segments, 1-2 frame luma pops,
- * accent color FLOOD (>6% dark / >10% paper), 0-3s HOOK quality, and optional script subtitle lint.
+ * Automated Visual & Audio QA Audit for a rendered MP4.
+ * Supports `auditVideo(mp4Path, opts)`, `auditVideo({ mp4Path, ...opts })`, and `auditVideo({ videoPath, filmPath, ...opts })`.
+ * Technical profile (default): objective visual + audio defects only, score: null.
+ * douyin-knowledge profile: adds accent FLOOD (>6% dark / >10% paper), 0-3s HOOK, >3s static hold, Seam Gate & subtitle lint.
  */
 export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
   const opts = typeof mp4PathOrOpts === 'string'
     ? { ...(maybeOpts || {}), mp4Path: mp4PathOrOpts }
     : (mp4PathOrOpts || {});
-  const { mp4Path, ffmpegBin, ffprobeBin, sampleFps, rgbSampleFps, script, profile } = opts;
+  const {
+    mp4Path,
+    videoPath,
+    filmPath,
+    ffmpegBin,
+    ffprobeBin,
+    sampleFps,
+    rgbSampleFps,
+    script,
+    profile,
+    minFreezeSec,
+    blackPixTh,
+    allowRanges,
+    expectAudio = true,
+  } = opts;
 
-  if (!mp4Path || typeof mp4Path !== 'string') {
-    throw new Error('auditVideo requires a valid mp4Path');
+  const targetVideo = mp4Path || videoPath;
+  if (!targetVideo || typeof targetVideo !== 'string') {
+    throw new Error('auditVideo requires a valid mp4Path or videoPath');
   }
-  const absPath = path.resolve(mp4Path);
+  const absPath = path.resolve(targetVideo);
   if (!fs.existsSync(absPath)) {
     throw new Error(`Video file not found: ${absPath}`);
   }
   const auditProfile = resolveAuditProfile(profile, { script });
   const isDouyinProfile = auditProfile === 'douyin-knowledge';
 
+  const effMinFreezeSec = Number.isFinite(Number(minFreezeSec)) && Number(minFreezeSec) > 0
+    ? Number(minFreezeSec)
+    : (isDouyinProfile ? 1.5 : 2.5);
+  const effBlackPixTh = Number.isFinite(Number(blackPixTh)) && Number(blackPixTh) >= 0 && Number(blackPixTh) <= 1
+    ? Number(blackPixTh)
+    : 0.06;
+
+  const userAllowRanges = parseAllowRanges(allowRanges);
+
   const bin = ffmpegBin || checkAudioTools()?.ffmpeg || 'ffmpeg';
   const probeBin = ffprobeBin || resolveFfprobeBin(bin);
-  const metadata = await probeVideoMetadata(absPath, probeBin);
+
+  const [metadata, loadedFilm] = await Promise.all([
+    probeVideoMetadata(absPath, probeBin),
+    filmPath ? loadFilmModule(filmPath) : Promise.resolve(null),
+  ]);
+
+  const filmRawMeta = loadedFilm?.module?.meta && typeof loadedFilm.module.meta === 'object'
+    ? loadedFilm.module.meta
+    : {};
+  const filmAudio = loadedFilm?.module?.audio && typeof loadedFilm.module.audio === 'object'
+    ? loadedFilm.module.audio
+    : null;
+  const filmAllowStatic = parseAllowRanges(filmRawMeta.allowStaticRanges);
+  const filmSilenceWindows = parseAllowRanges(filmAudio?.silenceWindows);
+
+  const visualAllowRanges = mergeAllowRanges([...userAllowRanges, ...filmAllowStatic]);
+  const audioAllowRanges = mergeAllowRanges([...userAllowRanges, ...filmSilenceWindows]);
 
   const effSampleFps = Number.isFinite(Number(sampleFps)) && Number(sampleFps) > 0
     ? Number(sampleFps)
-    : metadata.duration > 0 && metadata.duration <= 20
-      ? Math.min(30, Math.max(10, Math.round(metadata.fps || 30)))
-      : 15;
+    : Math.min(60, Math.max(1, Math.round(metadata.fps || 30)));
   const sw = 64;
   const sh = 36;
   const frameBytes = sw * sh;
@@ -740,11 +921,27 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     })()
     : Promise.resolve(null);
 
-  const [detectRes, grayRes, rgbRes, scriptAnalysis] = await Promise.all([
+  const rgbPromise = isDouyinProfile
+    ? runProcess(bin, [
+      '-hide_banner', '-loglevel', 'error', '-i', absPath,
+      '-vf', `fps=${effRgbFps},scale=${rgbWidth}:${rgbHeight}:flags=area,format=rgb24`,
+      '-an', '-f', 'rawvideo', 'pipe:1',
+    ], { collectStdoutBuffer: true })
+    : Promise.resolve(null);
+
+  const audioPromise = metadata.hasAudio
+    ? runProcess(bin, [
+      '-hide_banner', '-i', absPath,
+      '-vn', '-af', 'volumedetect,silencedetect=n=-50dB:d=1.5',
+      '-f', 'null', '-',
+    ])
+    : Promise.resolve(null);
+
+  const [detectRes, grayRes, rgbRes, audioRes, scriptAnalysis] = await Promise.all([
     // Pass 1: blackdetect + freezedetect
     runProcess(bin, [
       '-hide_banner', '-i', absPath,
-      '-vf', 'blackdetect=d=0.35:pix_th=0.06,freezedetect=n=0.002:d=1.5',
+      '-vf', `blackdetect=d=0.35:pix_th=${effBlackPixTh},freezedetect=n=0.002:d=${effMinFreezeSec}`,
       '-an', '-f', 'null', '-',
     ]),
     // Pass 2: fast 64x36 grayscale sampling for luma stats & single-frame pop detection
@@ -753,17 +950,17 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
       '-vf', `fps=${effSampleFps},scale=${sw}:${sh}:flags=area,format=gray`,
       '-an', '-f', 'rawvideo', 'pipe:1',
     ], { collectStdoutBuffer: true }),
-    // Pass 3: lightweight 2fps RGB24 thumbnail scan for FLOOD & 0-3s HOOK checks
-    runProcess(bin, [
-      '-hide_banner', '-loglevel', 'error', '-i', absPath,
-      '-vf', `fps=${effRgbFps},scale=${rgbWidth}:${rgbHeight}:flags=area,format=rgb24`,
-      '-an', '-f', 'rawvideo', 'pipe:1',
-    ], { collectStdoutBuffer: true }),
+    // Pass 3: lightweight 2fps RGB24 thumbnail scan (douyin-knowledge only)
+    rgbPromise,
+    // Pass 4: lightweight ffmpeg audio QA (volumedetect + silencedetect) when audio exists
+    audioPromise,
     scriptPromise,
   ]);
 
-  const darkSegments = parseBlackDetect(detectRes.stderr);
-  const frozenSegments = parseFreezeDetect(detectRes.stderr, metadata.duration);
+  const rawDarkSegments = parseBlackDetect(detectRes.stderr);
+  const rawFrozenSegments = parseFreezeDetect(detectRes.stderr, metadata.duration);
+  const darkSegments = filterAllowedSegments(rawDarkSegments, visualAllowRanges);
+  const frozenSegments = filterAllowedSegments(rawFrozenSegments, visualAllowRanges);
 
   const rawBuf = grayRes.stdout;
   const sampledFrames = Math.floor(rawBuf.length / frameBytes);
@@ -795,19 +992,47 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
   const scriptLint = scriptAnalysis?.scriptLint || null;
   const seamGate = scriptAnalysis?.seamGate || null;
 
-  // Anti-Slop Pass 3 analysis
-  const floodRes = analyzeFloodFrames(rgbRes.stdout, rgbWidth, rgbHeight, effRgbFps);
-  const hookRes = analyzeHookQuality(rgbRes.stdout, rgbWidth, rgbHeight, effRgbFps);
-  const staticHoldRes = analyzeStaticHold(rgbRes.stdout, rgbWidth, rgbHeight, effRgbFps, {
-    maxStaticSec: 3.0,
-    frozenSegments,
-    totalDuration: metadata.duration,
-  });
-  const { floodFrames } = floodRes;
-  const { hookIssues, hookStats } = hookRes;
-  const staticOver3sSegments = staticHoldRes.staticSegments;
+  // Anti-Slop Pass 3 analysis (douyin-knowledge profile only)
+  const floodRes = isDouyinProfile
+    ? analyzeFloodFrames(rgbRes.stdout, rgbWidth, rgbHeight, effRgbFps)
+    : null;
+  const hookRes = isDouyinProfile
+    ? analyzeHookQuality(rgbRes.stdout, rgbWidth, rgbHeight, effRgbFps)
+    : null;
+  const staticHoldRes = isDouyinProfile
+    ? analyzeStaticHold(rgbRes.stdout, rgbWidth, rgbHeight, effRgbFps, {
+      maxStaticSec: 3.0,
+      frozenSegments,
+      totalDuration: metadata.duration,
+    })
+    : null;
+  const floodFrames = floodRes ? floodRes.floodFrames : [];
+  const hookIssues = hookRes ? hookRes.hookIssues : [];
+  const hookStats = hookRes ? hookRes.hookStats : null;
+  const staticOver3sSegments = staticHoldRes ? staticHoldRes.staticSegments : [];
 
-  // Assemble actionable issues & QA score (0..100)
+  // Audio QA pass metrics
+  let audioMetrics = {
+    hasAudio: false,
+    duration: null,
+    meanVolumeDb: null,
+    maxVolumeDb: null,
+    silentSegments: [],
+  };
+  if (metadata.hasAudio && audioRes) {
+    const vol = parseVolumeDetect(audioRes.stderr);
+    const rawSilent = parseSilenceDetect(audioRes.stderr, metadata.audioDuration || metadata.duration);
+    const silentSegments = filterAllowedSegments(rawSilent, audioAllowRanges);
+    audioMetrics = {
+      hasAudio: true,
+      duration: metadata.audioDuration,
+      meanVolumeDb: vol.meanVolumeDb,
+      maxVolumeDb: vol.maxVolumeDb,
+      silentSegments,
+    };
+  }
+
+  // Assemble standardized issues (and legacy score for douyin-knowledge only)
   const issues = [];
   let penalty = 0;
 
@@ -815,47 +1040,143 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     const totalDark = round3(darkSegments.reduce((acc, s) => acc + s.duration, 0));
     penalty += Math.min(40, darkSegments.length * 15 + Math.round(totalDark * 5));
     const spans = darkSegments.map((s) => `${s.start}s-${s.end}s (${s.duration}s)`).join(', ');
-    issues.push({
+    issues.push(makeIssue({
       code: 'DARK_SEGMENTS',
       severity: totalDark >= 1.5 ? 'error' : 'warn',
+      t: darkSegments[0].start,
+      times: darkSegments.map((s) => s.start),
       message: `Detected ${darkSegments.length} dark/black segment(s) totaling ${totalDark}s: ${spans}`,
+      fix: 'Inspect scene visibility/alpha/background during these dark windows, or allow intentional dark cards via --allow-ranges / meta.allowStaticRanges.',
       segments: darkSegments,
-    });
+    }));
   }
 
   if (frozenSegments.length > 0) {
     const totalFrozen = round3(frozenSegments.reduce((acc, s) => acc + s.duration, 0));
     penalty += Math.min(35, frozenSegments.length * 12 + Math.round(totalFrozen * 3));
     const spans = frozenSegments.map((s) => `${s.start}s-${s.end}s (${s.duration}s)`).join(', ');
-    issues.push({
+    issues.push(makeIssue({
       code: 'FROZEN_SEGMENTS',
       severity: totalFrozen >= 4 ? 'error' : 'warn',
+      t: frozenSegments[0].start,
+      times: frozenSegments.map((s) => s.start),
       message: `Detected ${frozenSegments.length} frozen/static segment(s) totaling ${totalFrozen}s: ${spans}`,
+      fix: 'Add subtle continuous motion or shorten static holds; if intentional (e.g. compliance card), declare meta.allowStaticRanges or pass --allow-ranges.',
       segments: frozenSegments,
-    });
+    }));
   }
 
   if (isDouyinProfile && staticOver3sSegments.length > 0) {
     const maxStatic = round3(Math.max(...staticOver3sSegments.map((s) => s.duration)));
     penalty += Math.min(25, staticOver3sSegments.length * 10 + Math.round(Math.max(0, maxStatic - 3) * 3));
     const spans = staticOver3sSegments.map((s) => `${s.start}s-${s.end}s (${s.duration}s)`).join(', ');
-    issues.push({
+    issues.push(makeIssue({
       code: 'STATIC_OVER_3S',
       severity: maxStatic >= 4.5 ? 'error' : 'warn',
+      t: staticOver3sSegments[0].start,
+      times: staticOver3sSegments.map((s) => s.start),
       message: `Detected ${staticOver3sSegments.length} static hold segment(s) >3s (max ${maxStatic}s): ${spans}`,
+      fix: 'Break static holds exceeding 3s with kinetic motion, camera drift, or a visual cut.',
       segments: staticOver3sSegments,
-    });
+    }));
   }
 
   if (singleFramePops.length > 0) {
     penalty += Math.min(30, singleFramePops.length * 12);
-    const times = singleFramePops.map((p) => `${p.time}s (Δluma ${p.deltaLuma > 0 ? '+' : ''}${p.deltaLuma})`).join(', ');
-    issues.push({
+    const timesStr = singleFramePops.map((p) => `${p.time}s (Δluma ${p.deltaLuma > 0 ? '+' : ''}${p.deltaLuma})`).join(', ');
+    issues.push(makeIssue({
       code: 'SINGLE_FRAME_POPS',
       severity: 'error',
-      message: `Detected ${singleFramePops.length} sudden 1-2 frame luma pop(s): ${times}`,
+      t: singleFramePops[0].time,
+      times: singleFramePops.map((p) => p.time),
+      message: `Detected ${singleFramePops.length} sudden 1-2 frame luma pop(s): ${timesStr}`,
+      fix: 'Inspect render(t) around these timestamps for 1-2 frame flashes, uninitialized elements, or scene-cut boundary glitches.',
       events: singleFramePops,
-    });
+    }));
+  }
+
+  // Objective audio QA issues
+  if (audioMetrics.hasAudio) {
+    if (
+      Number.isFinite(metadata.audioDuration)
+      && Number.isFinite(metadata.videoDuration)
+      && metadata.videoDuration > 0
+      && Math.abs(metadata.audioDuration - metadata.videoDuration) > 0.5
+    ) {
+      const drift = round3(Math.abs(metadata.audioDuration - metadata.videoDuration));
+      const driftT = round3(Math.min(metadata.audioDuration, metadata.videoDuration));
+      issues.push(makeIssue({
+        code: 'AV_DURATION_DRIFT',
+        severity: 'warn',
+        t: driftT,
+        times: [driftT],
+        message: `Audio/video duration drift of ${drift}s (video=${metadata.videoDuration}s, audio=${metadata.audioDuration}s)`,
+        fix: 'Align audio timeline length with video duration so audio and video streams match within 0.5s.',
+      }));
+    }
+
+    if (audioMetrics.maxVolumeDb !== null) {
+      const checkDur = audioMetrics.duration || metadata.duration;
+      if (audioMetrics.maxVolumeDb <= -80) {
+        if (!isSpanCoveredByRanges(0, checkDur, audioAllowRanges)) {
+          issues.push(makeIssue({
+            code: 'AUDIO_ALL_SILENT',
+            severity: 'warn',
+            t: 0,
+            times: [0],
+            message: `Audio stream is effectively silent (max_volume=${audioMetrics.maxVolumeDb} dB <= -80 dB)`,
+            fix: 'Check audio track synthesis/mixing, remove empty audio stream, or declare intentional silence via audio.silenceWindows / --allow-ranges.',
+          }));
+        }
+      } else if (audioMetrics.maxVolumeDb < -24) {
+        issues.push(makeIssue({
+          code: 'AUDIO_UNDER_LEVEL',
+          severity: 'warn',
+          t: 0,
+          times: [0],
+          message: `Audio peak level is under-leveled (max_volume=${audioMetrics.maxVolumeDb} dB < -24 dB)`,
+          fix: 'Increase track gain or configure audio.master.targetLufs so peak audio sits cleanly above -24 dB.',
+        }));
+      } else if (audioMetrics.maxVolumeDb >= -0.1) {
+        issues.push(makeIssue({
+          code: 'AUDIO_CLIPPING',
+          severity: 'warn',
+          t: 0,
+          times: [0],
+          message: `Audio peak is at/near full scale (max_volume=${audioMetrics.maxVolumeDb} dB >= -0.1 dB), risking clipping`,
+          fix: 'Lower track gain or set audio.master.truePeakDb (e.g. -1.0) to keep headroom below 0 dBFS.',
+        }));
+      }
+    }
+  }
+
+  // Film composition checks (when --film <film.mjs> is supplied)
+  if (loadedFilm) {
+    const declaredDuration = filmRawMeta.duration;
+    if (typeof declaredDuration === 'number' && Number.isFinite(declaredDuration) && declaredDuration > 0) {
+      const durDrift = round3(Math.abs(metadata.duration - declaredDuration));
+      if (durDrift > 0.5) {
+        issues.push(makeIssue({
+          code: 'DURATION_MISMATCH',
+          severity: 'warn',
+          t: round3(metadata.duration),
+          times: [round3(metadata.duration)],
+          message: `MP4 duration (${metadata.duration}s) differs from film meta.duration (${declaredDuration}s) by ${durDrift}s`,
+          fix: 'Re-render the MP4 to match film meta.duration, or update meta.duration to match the intended length.',
+        }));
+      }
+    }
+    const declaredTracks = Array.isArray(filmAudio?.tracks) ? filmAudio.tracks : [];
+    if (expectAudio && declaredTracks.length > 0 && !metadata.hasAudio) {
+      issues.push(makeIssue({
+        code: 'MISSING_AUDIO_STREAM',
+        severity: 'error',
+        t: 0,
+        times: [0],
+        message: `Film declares ${declaredTracks.length} audio track(s) but MP4 contains no audio stream`,
+        fix: 'Re-render without --no-audio and verify ffmpeg audio muxing succeeded.',
+      }));
+    }
   }
 
   if (isDouyinProfile && floodFrames.length > 0) {
@@ -865,36 +1186,45 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
       .map((f) => `${f.time}s (${f.percent}%>${f.thresholdPercent}%)`)
       .join(', ');
     const more = floodFrames.length > 6 ? ` (+${floodFrames.length - 6} more)` : '';
-    issues.push({
+    issues.push(makeIssue({
       code: 'FLOOD',
       severity: floodRes.consecutiveMax >= 2 || floodRes.maxSatRatio > 0.15 ? 'error' : 'warn',
+      t: floodFrames[0].time,
+      times: floodFrames.map((f) => f.time),
       message: `Accent saturation flood on ${floodFrames.length}/${floodRes.sampledFrames} frame(s) (peak ${round2(floodRes.maxSatRatio * 100)}%): ${sampleSpans}${more}`,
+      fix: 'Reduce high-saturation accent fill area below threshold (6% dark worlds / 10% paper worlds).',
       frames: floodFrames,
-    });
+    }));
   }
 
   if (isDouyinProfile && hookIssues.length > 0) {
     penalty += Math.min(25, hookIssues.length * 10);
     const hasErr = hookIssues.some((h) => h.severity === 'error') || hookIssues.length >= 2;
-    issues.push({
+    issues.push(makeIssue({
       code: 'HOOK',
       severity: hasErr ? 'error' : 'warn',
+      t: hookIssues[0]?.time ?? 0,
+      times: hookIssues.map((h) => h.time ?? 0),
       message: `First-3s hook issue(s): ${hookIssues.map((h) => h.message).join('; ')}`,
+      fix: 'Ensure the opening 0-3s display immediate visual structure and clear motion.',
       events: hookIssues,
-    });
+    }));
   }
 
   if (isDouyinProfile && scriptLint && scriptLint.warnings.length > 0) {
     penalty += Math.min(20, scriptLint.warnings.length * 4);
     const preview = scriptLint.warnings.slice(0, 3).join('; ');
     const more = scriptLint.warnings.length > 3 ? ` (+${scriptLint.warnings.length - 3} more)` : '';
-    issues.push({
+    issues.push(makeIssue({
       code: 'SUBTITLE_LINT',
       severity: scriptLint.warnings.length >= 3 ? 'error' : 'warn',
+      t: 0,
+      times: [0],
       message: `Subtitle linter reported ${scriptLint.warnings.length} warning(s): ${preview}${more}`,
+      fix: 'Shorten subtitle lines, keep reading speed <= 5.5 chars/s, and eliminate cue overlaps.',
       warnings: scriptLint.warnings,
       stats: scriptLint.stats,
-    });
+    }));
   }
 
   if (isDouyinProfile && seamGate && seamGate.issues.length > 0) {
@@ -902,24 +1232,32 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     penalty += seamPenalty;
     const preview = seamGate.issues.slice(0, 3).map((it) => `${it.code}: ${it.message}`).join('; ');
     const more = seamGate.issues.length > 3 ? ` (+${seamGate.issues.length - 3} more)` : '';
-    issues.push({
+    issues.push(makeIssue({
       code: 'SEAM_GATE',
       severity: !seamGate.passed ? 'error' : 'warn',
+      t: seamGate.issues[0]?.time ?? 0,
+      times: seamGate.issues.map((it) => it.time ?? 0),
       message: `Seam Gate score ${seamGate.score}/100 (${seamGate.issues.length} issue(s)): ${preview}${more}`,
+      fix: 'Resolve Seam Gate continuity errors between consecutive scenes.',
       seamIssues: seamGate.issues,
       score: seamGate.score,
       ledger: seamGate.ledger,
-    });
+    }));
   }
 
-  const score = Math.max(0, Math.min(100, 100 - penalty));
+  const errors = issues.filter((i) => i.severity === 'error').length;
+  const warnings = issues.filter((i) => i.severity === 'warn').length;
+  const score = isDouyinProfile ? Math.max(0, Math.min(100, 100 - penalty)) : null;
 
   return {
     file: absPath,
-    ok: issues.length === 0,
+    film: loadedFilm ? loadedFilm.filmPath : null,
+    ok: errors === 0,
     score,
     profile: auditProfile,
+    summary: { errors, warnings },
     metadata,
+    audioMetrics,
     stats: {
       sampledFrames,
       sampleFps: effSampleFps,
@@ -927,12 +1265,12 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
       minLuma: round3(minLuma),
       maxLuma: round3(maxLuma),
       avgMotion: sampledFrames > 1 ? round3(sumMotion / (sampledFrames - 1)) : 0,
-      rgbSampledFrames: floodRes.sampledFrames,
-      rgbSampleFps: effRgbFps,
-      rgbSize: `${rgbWidth}x${rgbHeight}`,
-      maxAccentRatio: floodRes.maxSatRatio,
-      avgAccentRatio: floodRes.avgSatRatio,
-      maxStaticHoldSec: staticHoldRes.maxStaticHoldSec,
+      rgbSampledFrames: floodRes ? floodRes.sampledFrames : 0,
+      rgbSampleFps: isDouyinProfile ? effRgbFps : 0,
+      rgbSize: isDouyinProfile ? `${rgbWidth}x${rgbHeight}` : null,
+      maxAccentRatio: floodRes ? floodRes.maxSatRatio : null,
+      avgAccentRatio: floodRes ? floodRes.avgSatRatio : null,
+      maxStaticHoldSec: staticHoldRes ? staticHoldRes.maxStaticHoldSec : null,
       hook: hookStats,
     },
     darkSegments,

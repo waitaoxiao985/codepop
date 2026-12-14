@@ -5,6 +5,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **External `import 'codepop'` & Nested Hot Reload** (`src/v2/node-loader.mjs`): zero-dep Node 22 ESM resolve hook so films outside the repo resolve `'codepop'` / `'codepop/sdk'` and reload nested relative sub-modules cleanly.
+- **Audio-First Mastering & TTS Reliability** (`src/v2/audio-timeline.mjs`, `src/audio/voiceover.mjs`, `src/audio/synth.mjs`): declarative `audio.master` (`gainDb`, pure-JS ITU-R BS.1770 `targetLufs`, `truePeakDb`) preserving exact digital zero inside `audio.silenceWindows`, SHA-256 TTS disk cache + 3× backoff retry + 3-worker pool, O(N + M log M) ducking, 64 KB streaming WAV, `file` track `offset`/`loop`/`fadeIn`/`fadeOut`, and `formatSrt(cues)` (`--srt`).
+- **Studio v2 Pro Lightweight Monitor** (`src/v2/stage.html`): auto-fit viewport scaling (`Fit`/`50%`/`100%`/`Fill`), flex bottom bar, aspect-aware safe-zone presets (`youtube-16x9`, `action-safe-90`, `title-safe-80`, `douyin`, `reels`, `shorts`) with visible `#codepop-label`, Loop (`L`), playback speed, frame counter, `?` shortcut legend, mute/volume + audio waveform strip, clickable cues, collapsible Live Probe drawer, `film.unmount?.()` + `WEBGL_lose_context`, and SSE-first startup syntax-error recovery.
+- **Neutral SDK Primitives** (`src/v2/sdk/`): CJK-aware `wrapText` (with kinsoku), `measureTrackedText`/`fillTrackedText`, `smoothstep`/`progress`/`envelope`/`createTimeline`/`createWaypointTrack`, `parseColor`/`mixColor`/`withAlpha`, `createCameraTrack`/`toCssTransform`, and 16:9 safe-zone presets.
+- **Unified Quality Gates & Audio QA** (`src/v2/check.mjs`, `src/audit.mjs`): unified `{ ok: errors === 0, profile, issues, summary }` contract and CLI exit codes, pure-JS PCM audio gates in `check`, ffmpeg audio QA + `audit --film <film.mjs>` + `render --audit` + `--allow-ranges`, plus comprehensive negative/E2E test suites (`171/171`).
+- **Hardened CI & Release Gates** (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/release.mjs`): 3-OS Node 22 matrix, recursive `.mjs` syntax scan, zero-dep + `< 2 MB` `npm pack` assertion, Ubuntu real Chromium/ffmpeg E2E, and v2 mode in `scripts/bench-quality.mjs`.
+
+### Changed
+- **v2 Dual Rendering Engines** (`src/v2/render.mjs`, `src/webcodecs.mjs`, `src/browser.mjs`, `src/utils.mjs`): WebCodecs dynamic timeout + zombie-page teardown + 1 MiB chunk batching + multi-timestamp eligibility probe; CDP `image2pipe` streaming + multi-browser pool + post-`-i` bitexact + BT.709 + unified 48kHz AAC + worker crash respawn + segmented `--resume-dir` checkpointing; HTTP `Range/206` & `realpathSync` symlink guard + loopback 403/413 POST bounds; Windows `taskkill /T /F` child-tree cleanup & SwiftShader software WebGL flags.
+- **v2-First CLI & Packaging** (`bin/codepop.mjs`, `package.json`, `.npmignore`, `skills/codepop/`, docs): `engines.node >= 22.0.0`, `npm pack` shrunk from ~278 MB to ~0.50 MB, `codepop init` defaults to v2 `film.mjs` + `brief.md` (`--legacy`/`.json` preserved), unified `--quality` + `--jpeg-quality` + `--concurrency auto` + `--det`/`--srt`/`--audit`, Director Skill delivery loop & 23-SFX catalog.
+
 ## [2.0.0] - 2026-12-11
 
 ### Code-First

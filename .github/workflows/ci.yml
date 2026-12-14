@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        node-version: [22, 24]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node-version: [22]
 
     steps:
       - name: Checkout repository
@@ -24,24 +24,91 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
-      - name: Syntax check CLI and source modules
-        shell: bash
+      - name: Recursive syntax check (bin, src, scripts)
         run: |
-          node --check bin/codepop.mjs
-          for f in src/*.mjs src/*/*.mjs; do
-            if [ -f "$f" ]; then
-              node --check "$f"
-            fi
-          done
+          node --input-type=module -e "
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { execFileSync } from 'node:child_process';
+          const files = [];
+          for (const root of ['bin', 'src', 'scripts']) {
+            if (!fs.existsSync(root)) continue;
+            for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+              if (entry.isFile() && entry.name.endsWith('.mjs')) {
+                files.push(path.join(entry.parentPath || entry.path, entry.name));
+              }
+            }
+          }
+          files.sort();
+          for (const file of files) {
+            execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
+          }
+          console.log('Syntax-checked ' + files.length + ' .mjs files');
+          "
+
+      - name: Assert zero npm dependencies
+        run: |
+          node --input-type=module -e "
+          import fs from 'node:fs';
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const deps = Object.keys(pkg.dependencies || {});
+          if (deps.length > 0) {
+            throw new Error('Zero-dependency invariant violated: ' + deps.join(', '));
+          }
+          console.log('Verified package.json dependencies: {}');
+          "
+
+      - name: Assert npm pack tarball size < 2 MB
+        run: |
+          node --input-type=module -e "
+          import { spawnSync } from 'node:child_process';
+          const res = spawnSync('npm', ['pack', '--dry-run', '--json'], {
+            encoding: 'utf8',
+            shell: process.platform === 'win32',
+          });
+          if (res.status !== 0) throw new Error('npm pack failed: ' + (res.stderr || res.stdout));
+          const info = JSON.parse(res.stdout);
+          const pack = Array.isArray(info) ? info[0] : info;
+          const limit = 2 * 1024 * 1024;
+          if (!Number.isFinite(pack?.size) || pack.size >= limit) {
+            throw new Error('Tarball size ' + pack?.size + ' exceeds 2 MB limit (' + limit + ')');
+          }
+          console.log('npm pack size: ' + (pack.size / 1024).toFixed(1) + ' KB (< 2048 KB)');
+          "
 
       - name: Validate bundled showcase storyboards
-        run: |
-          node bin/codepop.mjs validate examples/agent-continue-douyin.json
-          node bin/codepop.mjs validate examples/codepop-showcase.json
-          node bin/codepop.mjs validate examples/code-explainer-3b1b.json
+        run: npm run validate:examples
 
       - name: Run CodePop doctor
         run: node bin/codepop.mjs doctor
 
       - name: Run test suite
         run: npm test
+
+  e2e-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install ffmpeg and verify Chromium/Chrome
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1 && ! command -v chromium-browser >/dev/null 2>&1; then
+            sudo apt-get install -y chromium || sudo apt-get install -y chromium-browser
+          fi
+
+      - name: Run CodePop doctor --strict
+        run: node bin/codepop.mjs doctor --strict
+
+      - name: Verify determinism check on one-line film
+        run: node bin/codepop.mjs check examples/v2/one-line/film.mjs --det --json
+
+      - name: Check all v2 example films
+        run: npm run check:examples

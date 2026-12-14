@@ -11,6 +11,18 @@ const BITRATE_MULT = Object.freeze({
   delivery: 1.75,
 });
 
+const QUALITY_AUDIO_BITRATE = Object.freeze({
+  draft: '128k',
+  standard: '192k',
+  delivery: '256k',
+});
+
+export function resolveWebCodecsAudioBitrate(qualityPreset = 'standard', audioBitrate = null) {
+  if (typeof audioBitrate === 'string' && audioBitrate.trim()) return audioBitrate.trim();
+  const key = typeof qualityPreset === 'string' ? qualityPreset.trim().toLowerCase() : 'standard';
+  return QUALITY_AUDIO_BITRATE[key] || QUALITY_AUDIO_BITRATE.standard;
+}
+
 /**
  * Pick an H.264 AVC codec string whose level fits the target frame macroblocks.
  * Level 4.0 (0x28) caps at 8,192 macroblocks/frame (1920x1080 = 8,160 fits; 1350x2400 = 12,750 fails!).
@@ -117,19 +129,21 @@ export function resolveRenderEngine(requested = 'auto', plan = null) {
     : { engine: 'cdp', requested: mode, eligibility, reason: `fallback to cdp (${eligibility.reasons[0] || 'DOM scenes present'})` };
 }
 
-export function muxAnnexBToMp4({
-  ffmpegBin = 'ffmpeg',
+export function buildMuxAnnexBArgs({
   h264Path,
   wavPath = null,
   absOutPath,
   fps = 30,
   totalDuration = null,
-  audioBitrate = '192k',
+  qualityPreset = 'standard',
+  audioBitrate = null,
   audioFilter = null,
 } = {}) {
-  const hasAudio = Boolean(wavPath && fs.existsSync(wavPath));
+  const hasAudio = Boolean(wavPath);
+  const resolvedAudioBitrate = resolveWebCodecsAudioBitrate(qualityPreset, audioBitrate);
+  const resolvedFilter = typeof audioFilter === 'string' && audioFilter.trim() ? audioFilter.trim() : null;
   const durArgs = Number.isFinite(totalDuration) && totalDuration > 0 ? ['-t', String(totalDuration)] : ['-shortest'];
-  const args = [
+  return [
     '-y', '-loglevel', 'error',
     '-fflags', '+genpts',
     '-r', String(fps),
@@ -139,10 +153,34 @@ export function muxAnnexBToMp4({
     '-map', '0:v:0',
     ...(hasAudio ? ['-map', '1:a:0'] : []),
     '-c:v', 'copy',
-    ...(hasAudio ? ['-c:a', 'aac', '-b:a', audioBitrate, '-ar', '48000', ...(audioFilter ? ['-af', audioFilter] : []), ...durArgs] : []),
+    ...(hasAudio ? ['-c:a', 'aac', '-b:a', resolvedAudioBitrate, '-ar', '48000', ...(resolvedFilter ? ['-af', resolvedFilter] : []), ...durArgs] : []),
     '-movflags', '+faststart',
     absOutPath,
   ];
+}
+
+export function muxAnnexBToMp4({
+  ffmpegBin = 'ffmpeg',
+  h264Path,
+  wavPath = null,
+  absOutPath,
+  fps = 30,
+  totalDuration = null,
+  qualityPreset = 'standard',
+  audioBitrate = null,
+  audioFilter = null,
+} = {}) {
+  const effectiveWav = wavPath && fs.existsSync(wavPath) ? wavPath : null;
+  const args = buildMuxAnnexBArgs({
+    h264Path,
+    wavPath: effectiveWav,
+    absOutPath,
+    fps,
+    totalDuration,
+    qualityPreset,
+    audioBitrate,
+    audioFilter,
+  });
 
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegBin, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });

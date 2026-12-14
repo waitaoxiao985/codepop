@@ -37,32 +37,52 @@ function renderFrames(startTime, sr, totalFrames, dur, fn) {
   }
 }
 
-/** Write Float32Array interleaved samples (mono or stereo) as 16-bit PCM WAV. */
+/** Write Float32Array interleaved samples (mono or stereo) as 16-bit PCM WAV in 64 KB chunks. */
 export function writeWav(filePath, samples, channels = 2, sampleRate = 44100) {
   const ch = Math.max(1, Math.floor(channels));
   const sr = Math.max(8000, Math.floor(sampleRate));
-  const dataSize = samples.length * 2;
-  const buf = Buffer.alloc(44 + dataSize);
-  buf.write('RIFF', 0, 4, 'ascii');
-  buf.writeUInt32LE(36 + dataSize, 4);
-  buf.write('WAVEfmt ', 8, 8, 'ascii');
-  buf.writeUInt32LE(16, 16);
-  buf.writeUInt16LE(1, 20);
-  buf.writeUInt16LE(ch, 22);
-  buf.writeUInt32LE(sr, 24);
-  buf.writeUInt32LE(sr * ch * 2, 28);
-  buf.writeUInt16LE(ch * 2, 32);
-  buf.writeUInt16LE(16, 34);
-  buf.write('data', 36, 4, 'ascii');
-  buf.writeUInt32LE(dataSize, 40);
-  for (let i = 0; i < samples.length; i++) {
-    const raw = Number.isFinite(samples[i]) ? clamp(samples[i], -1, 1) : 0;
-    buf.writeInt16LE(clamp(Math.round(raw * (raw < 0 ? 32768 : 32767)), -32768, 32767), 44 + i * 2);
-  }
+  const totalSamples = samples?.length || 0;
+  const dataSize = totalSamples * 2;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 4, 'ascii');
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write('WAVEfmt ', 8, 8, 'ascii');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(ch, 22);
+  header.writeUInt32LE(sr, 24);
+  header.writeUInt32LE(sr * ch * 2, 28);
+  header.writeUInt16LE(ch * 2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36, 4, 'ascii');
+  header.writeUInt32LE(dataSize, 40);
+
   const dir = path.dirname(filePath);
   if (dir && dir !== '.') fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(filePath, buf);
+
+  const CHUNK_SAMPLES = 32768; // 64 KB per write
+  const chunk = Buffer.allocUnsafe(Math.min(CHUNK_SAMPLES, Math.max(1, totalSamples)) * 2);
+  const fd = fs.openSync(filePath, 'w');
+  try {
+    fs.writeSync(fd, header, 0, 44);
+    for (let offset = 0; offset < totalSamples; offset += CHUNK_SAMPLES) {
+      const count = Math.min(CHUNK_SAMPLES, totalSamples - offset);
+      for (let i = 0; i < count; i++) {
+        const s = samples[offset + i];
+        const raw = Number.isFinite(s) ? clamp(s, -1, 1) : 0;
+        chunk.writeInt16LE(clamp(Math.round(raw * (raw < 0 ? 32768 : 32767)), -32768, 32767), i * 2);
+      }
+      fs.writeSync(fd, chunk, 0, count * 2);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
   return filePath;
+}
+
+/** Write interleaved stereo Float32Array samples as 16-bit PCM WAV in 64 KB chunks. */
+export function writeStereoWav(filePath, samples, sampleRate = 44100) {
+  return writeWav(filePath, samples, 2, sampleRate);
 }
 
 const WAV_DECODERS = {
@@ -1394,6 +1414,26 @@ function addSfxEvent(out, event, sr, totalFrames, state) {
   const t0 = Number.isFinite(event.time) ? Math.max(0, event.time)
     : (Number.isFinite(event.timeSec) ? Math.max(0, event.timeSec) : 0);
   SFX_SYNTH[sfxType](out, t0, gain, sr, totalFrames, { ...variation, event, musicKey: state.musicKey });
+}
+
+/**
+ * Render an array of SFX events directly into an existing interleaved stereo Float32Array
+ * in a single pass, preserving per-type rotation state, note/key resolution, and duration.
+ */
+export function renderSfxEventsInto(out, sfxEvents, { sampleRate = 44100, musicKey = 'F' } = {}) {
+  if (!out || !Array.isArray(sfxEvents) || sfxEvents.length === 0) return out;
+  const sr = Number.isFinite(sampleRate) && sampleRate >= 8000 ? Math.floor(sampleRate) : 44100;
+  const totalFrames = Math.floor(out.length / 2);
+  if (totalFrames <= 0) return out;
+  const state = {
+    typeCounts: new Map(),
+    musicKey: typeof musicKey === 'string' && musicKey.trim() ? musicKey.trim() : 'F',
+  };
+  for (const ev of sfxEvents) {
+    if (!ev) continue;
+    addSfxEvent(out, ev, sr, totalFrames, state);
+  }
+  return out;
 }
 
 /* ============================================================================

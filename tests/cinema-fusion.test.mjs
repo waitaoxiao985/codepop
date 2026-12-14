@@ -1541,7 +1541,7 @@ test('4) motionBlur & videoPlate schema validation (incl. traversal guard) and p
   }
 });
 
-test('5) audit.mjs links seamGate and STATIC_OVER_3S static-hold alerts (unit + real ffmpeg auditVideo)', async () => {
+test('5) audit.mjs links seamGate and STATIC_OVER_3S static-hold alerts (unit + real ffmpeg auditVideo)', async (t) => {
   assert.equal(auditCheckSeamGate, checkSeamGate);
 
   // Unit check: analyzeStaticHold detects >3s static RGB24 run at 2fps (8 identical frames => 4.0s)
@@ -1564,7 +1564,7 @@ test('5) audit.mjs links seamGate and STATIC_OVER_3S static-hold alerts (unit + 
 
   // Integration check with real ffmpeg: 3.8s static MP4 + Seam Gate violating storyboard triggers both STATIC_OVER_3S and SEAM_GATE
   const tools = checkAudioTools();
-  if (!tools?.ffmpeg) return;
+  if (!tools?.ffmpeg) { t.skip('ffmpeg not installed'); return; }
 
   const tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'codepop-audit-seam-'));
   try {

@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkFilm, pngsVisuallyEqual } from '../src/v2/check.mjs';
 import { findBrowserExecutable } from '../src/browser.mjs';
+import { makePng } from './helpers/png.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const V2_DIR = path.join(ROOT, 'src', 'v2');
@@ -60,42 +60,6 @@ test('legacy shims preserve the old export surface', async () => {
     assert.deepEqual(keys(shim), keys(target), `${shimRel} no longer mirrors ${targetRel}`);
   }
 });
-
-const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (const byte of buf) {
-    c ^= byte;
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-function chunk(type, data) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const typed = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(typed));
-  return Buffer.concat([len, typed, crc]);
-}
-function makePng(width, height, pixelAt) {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  const stride = width * 4;
-  const raw = Buffer.alloc((stride + 1) * height);
-  for (let y = 0; y < height; y++) {
-    raw[y * (stride + 1)] = 0;
-    for (let x = 0; x < width; x++) {
-      const [r, g, b, a] = pixelAt(x, y);
-      const i = y * (stride + 1) + 1 + x * 4;
-      raw[i] = r; raw[i + 1] = g; raw[i + 2] = b; raw[i + 3] = a;
-    }
-  }
-  return Buffer.concat([PNG_SIG, chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
-}
 
 test('det tolerance accepts compositor noise but rejects real changes', () => {
   const base = makePng(16, 16, (x, y) => [40 + x, 60 + y, 80, 255]);

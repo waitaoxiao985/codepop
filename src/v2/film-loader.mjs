@@ -5,6 +5,9 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { ensureCodePopLoader } from './node-loader.mjs';
+
+ensureCodePopLoader();
 
 export const DEFAULT_META = Object.freeze({ width: 1920, height: 1080, fps: 30 });
 
@@ -47,11 +50,13 @@ export function resolveMeta(mod, overrides = {}, filmPath = '<film>') {
  * Dynamically import a film module and return { module, meta, baseDir, filmPath, filmUrl }.
  * `nonce` busts Node's ESM cache (used by Studio v2 to re-read meta/audio on hot reload).
  */
-export async function loadFilmModule(filmPath, overrides = {}, { nonce = null } = {}) {
+export async function loadFilmModule(filmPath, overrides = {}, options = {}) {
+  ensureCodePopLoader();
   const abs = path.resolve(String(filmPath));
   if (!fs.existsSync(abs)) throw new Error(`Film not found: ${abs}`);
+  const nonce = options?.nonce ?? overrides?.nonce ?? null;
   const baseUrl = pathToFileURL(abs).href;
-  const filmUrl = nonce ? `${baseUrl}?v=${encodeURIComponent(nonce)}` : baseUrl;
+  const filmUrl = nonce != null && nonce !== '' ? `${baseUrl}?v=${encodeURIComponent(String(nonce))}` : baseUrl;
   const mod = await import(filmUrl);
   validateFilmModule(mod, abs);
   const meta = resolveMeta(mod, overrides, abs);

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -115,35 +116,158 @@ async function synthesizeSceneVoiceover({ scene, idx, voDir, voice, rate, tools,
   return { sceneId, idx, wavPath, mp3Path, ...decoded };
 }
 
+const DEFAULT_TTS_RETRY_DELAYS = [250, 750];
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Deterministic SHA-256 cache key for a TTS voiceover cue. */
+export function getTtsCacheKey({ text, voice = 'zh-CN-XiaoxiaoNeural', rate = '+0%', pitch = null, wordsInCue = 1 }) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify({
+      text: clean,
+      voice: String(voice || 'zh-CN-XiaoxiaoNeural'),
+      rate: String(rate || '+0%'),
+      pitch: pitch != null && String(pitch).trim() ? String(pitch).trim() : null,
+      wordsInCue: wordsInCue ?? 1,
+    }))
+    .digest('hex')
+    .slice(0, 24);
+}
+
+function getTtsCacheDir(overrideDir) {
+  return overrideDir || process.env.CODEPOP_TTS_CACHE_DIR || path.join(os.tmpdir(), 'codepop-tts-cache');
+}
+
+function copyIfExists(src, dst) {
+  try {
+    if (!isFile(src)) return false;
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    const tmp = `${dst}.${process.pid}.${Date.now()}.tmp`;
+    fs.copyFileSync(src, tmp);
+    fs.renameSync(tmp, dst);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Stage 2 (Audio-First): synthesize a free voiceover track AND emit word/sentence-level
- * subtitles via `edge-tts --write-subtitles`. Returns decoded mono WAV plus raw subtitle
- * text (VTT) for cue extraction. Throws when edge-tts is unavailable so the caller can
- * gracefully degrade to silence + estimated cues.
+ * subtitles via `edge-tts --write-subtitles`, with SHA-256 disk caching and 3x exponential
+ * backoff retry. Returns decoded mono WAV plus raw subtitle text (VTT) for cue extraction.
+ * Throws when edge-tts is unavailable (and cache misses) so the caller can gracefully
+ * degrade to silence + estimated cues.
  */
 export async function synthesizeVoiceoverTrack({
-  text, slug = 'vo', voice = 'zh-CN-XiaoxiaoNeural', rate = '+0%',
+  text, slug = 'vo', voice = 'zh-CN-XiaoxiaoNeural', rate = '+0%', pitch = undefined,
   outDir, tools, sampleRate = 44100, wordsInCue = 1,
+  noCache = false, cacheDir = undefined, retryDelays = DEFAULT_TTS_RETRY_DELAYS,
 }) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   if (!clean) return null;
-  if (!tools?.edgeTts) throw new Error('edge-tts unavailable');
+
   fs.mkdirSync(outDir, { recursive: true });
   const base = path.join(outDir, String(slug).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || 'vo');
   const mp3Path = `${base}.mp3`;
   const wavPath = `${base}.wav`;
   const subPath = `${base}.vtt`;
-  const args = ['--voice', voice, `--rate=${rate}`, '--text', clean, '--write-media', mp3Path, '--write-subtitles', subPath];
-  if (wordsInCue) args.push('--words-in-cue', String(wordsInCue));
-  await runTool(tools.edgeTts, args, 35000);
-  if (!fs.existsSync(mp3Path) || fs.statSync(mp3Path).size === 0) {
-    throw new Error('edge-tts produced empty voiceover output');
+
+  const resolvedCacheDir = !noCache ? getTtsCacheDir(cacheDir) : null;
+  const cacheKey = resolvedCacheDir ? getTtsCacheKey({ text: clean, voice, rate, pitch, wordsInCue }) : null;
+  const cachedMp3 = cacheKey ? path.join(resolvedCacheDir, `${cacheKey}.mp3`) : null;
+  const cachedVtt = cacheKey ? path.join(resolvedCacheDir, `${cacheKey}.vtt`) : null;
+  const cachedWav = cacheKey ? path.join(resolvedCacheDir, `${cacheKey}-${Math.round(sampleRate)}.wav`) : null;
+
+  // Fast cache hit: decoded WAV already cached for this exact sample rate.
+  if (cachedWav && isFile(cachedWav) && fs.statSync(cachedWav).size > 44) {
+    try {
+      const decoded = readWav(cachedWav);
+      if (decoded.duration > 0) {
+        const subtitleText = cachedVtt && isFile(cachedVtt) ? fs.readFileSync(cachedVtt, 'utf8') : '';
+        return {
+          mp3Path: cachedMp3 && isFile(cachedMp3) ? cachedMp3 : mp3Path,
+          wavPath: cachedWav,
+          subPath: cachedVtt && isFile(cachedVtt) ? cachedVtt : subPath,
+          subtitleText,
+          cached: true,
+          ...decoded,
+        };
+      }
+    } catch { /* corrupt cache entry: fall through to re-synthesize */ }
   }
+
   const comp = 'acompressor=threshold=-18dB:ratio=2.4:attack=8:release=110:makeup=1.5';
-  await runTool(tools.ffmpeg, ['-y', '-hide_banner', '-loglevel', 'error', '-i', mp3Path, '-af', `highpass=f=85,${comp}`, '-ar', String(sampleRate), '-ac', '1', '-c:a', 'pcm_s16le', wavPath], 30000);
-  const decoded = readWav(wavPath);
+  const decodeToWav = async (srcAudio) => {
+    if (!tools?.ffmpeg) throw new Error('ffmpeg unavailable to decode voiceover');
+    await runTool(tools.ffmpeg, [
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-i', srcAudio, '-af', `highpass=f=85,${comp}`,
+      '-ar', String(sampleRate), '-ac', '1', '-c:a', 'pcm_s16le', wavPath,
+    ], 30000);
+    return readWav(wavPath);
+  };
+
+  // Secondary cache hit: cached MP3 + VTT exists (e.g. different sample rate requested).
+  if (cachedMp3 && isFile(cachedMp3) && fs.statSync(cachedMp3).size > 0 && tools?.ffmpeg) {
+    try {
+      const decoded = await decodeToWav(cachedMp3);
+      if (decoded.duration > 0) {
+        if (cachedWav) copyIfExists(wavPath, cachedWav);
+        const subtitleText = cachedVtt && isFile(cachedVtt) ? fs.readFileSync(cachedVtt, 'utf8') : '';
+        return {
+          mp3Path: cachedMp3,
+          wavPath,
+          subPath: cachedVtt && isFile(cachedVtt) ? cachedVtt : subPath,
+          subtitleText,
+          cached: true,
+          ...decoded,
+        };
+      }
+    } catch { /* corrupt cache entry: fall through */ }
+  }
+
+  if (!tools?.edgeTts) throw new Error('edge-tts unavailable');
+  if (!tools?.ffmpeg) throw new Error('ffmpeg unavailable');
+
+  const args = ['--voice', voice, `--rate=${rate}`];
+  if (pitch != null && String(pitch).trim()) args.push(`--pitch=${String(pitch).trim()}`);
+  args.push('--text', clean, '--write-media', mp3Path, '--write-subtitles', subPath);
+  if (wordsInCue) args.push('--words-in-cue', String(wordsInCue));
+
+  const delays = Array.isArray(retryDelays) ? retryDelays : DEFAULT_TTS_RETRY_DELAYS;
+  const maxAttempts = 1 + delays.length;
+  let lastErr = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      await runTool(tools.edgeTts, args, 35000);
+      if (!fs.existsSync(mp3Path) || fs.statSync(mp3Path).size === 0) {
+        throw new Error('edge-tts produced empty voiceover output');
+      }
+      lastErr = null;
+      break;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < delays.length) {
+        await sleepMs(Math.max(0, Number(delays[attempt]) || 0));
+      }
+    }
+  }
+  if (lastErr) throw lastErr;
+
+  const decoded = await decodeToWav(mp3Path);
   const subtitleText = fs.existsSync(subPath) ? fs.readFileSync(subPath, 'utf8') : '';
-  return { mp3Path, wavPath, subPath, subtitleText, ...decoded };
+
+  if (resolvedCacheDir && cacheKey) {
+    copyIfExists(mp3Path, cachedMp3);
+    if (fs.existsSync(subPath)) copyIfExists(subPath, cachedVtt);
+    copyIfExists(wavPath, cachedWav);
+  }
+
+  return { mp3Path, wavPath, subPath, subtitleText, cached: false, ...decoded };
 }
 
 function fallbackReflowTimeline(plan, voDurationMap) {

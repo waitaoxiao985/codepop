@@ -8,7 +8,7 @@
 [![CI](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml/badge.svg)](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/github/v/release/waitaoxiao985/codepop?label=version&color=60a5fa&style=flat)
 ![License: MIT](https://img.shields.io/badge/License-MIT-ff3b9a.svg)
-![Node >= 20](https://img.shields.io/badge/Node-%3E%3D20-2cf6b3.svg)
+![Node >= 22](https://img.shields.io/badge/Node-%3E%3D22-2cf6b3.svg)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-ffd23f.svg)
 
 [简体中文](./README.md) · [English](./README.en.md)
@@ -57,12 +57,16 @@
 
 ## 快速开始
 
-环境：**Node.js ≥ 20**（推荐 22+）、**Chrome 或 Edge**、**ffmpeg**；配音可选 **`edge-tts`**。
+环境：**Node.js ≥ 22**、**Chrome 或 Edge**、**ffmpeg**；配音可选 **`edge-tts`**。
 
 ```bash
 git clone https://github.com/waitaoxiao985/codepop.git
 cd codepop
 node bin/codepop.mjs doctor
+
+# 0. 创建新作品（默认生成 v2 film.mjs + brief.md）或安装内置导演 Skill
+node bin/codepop.mjs init my-film
+node bin/codepop.mjs install-skill
 
 # 1. 先出静帧
 node bin/codepop.mjs styleframe examples/v2/product-craft/film.mjs --times 1.6,5.2,8.6,10.2
@@ -70,9 +74,9 @@ node bin/codepop.mjs styleframe examples/v2/product-craft/film.mjs --times 1.6,5
 # 2. 客观门禁
 node bin/codepop.mjs check examples/v2/product-craft/film.mjs --json
 
-# 3. 接触表 + MP4
+# 3. 接触表 + MP4（支持 --det / --srt / --audit / --quality / --supersample / --gpu）
 node bin/codepop.mjs render examples/v2/product-craft/film.mjs --sheet 12 --out output/sheet.png
-node bin/codepop.mjs render examples/v2/product-craft/film.mjs --out output/film.mp4
+node bin/codepop.mjs render examples/v2/product-craft/film.mjs --out output/film.mp4 --audit
 
 # 4. 热重载 Studio v2（改 film.mjs 或 scenes/，预览自动刷新）
 node bin/codepop.mjs preview examples/v2/product-craft/film.mjs
@@ -86,14 +90,16 @@ node bin/codepop.mjs preview examples/v2/product-craft/film.mjs
 
 | 命令 | 作用 |
 | --- | --- |
+| `codepop init [dir\|film.mjs] [--aspect 16:9\|9:16\|1:1]` | 创建 v2 起步 `film.mjs` + `brief.md`（传 `.json` 或 `--legacy` 创建 v1 分镜）。 |
 | `codepop styleframe <film.mjs> [--times …] [--out dir]` | 静态 PNG 静帧，毫秒级，不跑 ffmpeg。 |
 | `codepop check <film.mjs> [--json] [--samples N] [--det]` | 无头技术门禁；有 error 时退出码 1。 |
-| `codepop render <film.mjs> [--out film.mp4] [--sheet N\|times] [--engine auto\|cdp\|webcodecs] [--det]` | MP4、接触表，或两者。 |
+| `codepop render <film.mjs> [--out film.mp4] [--sheet N\|times] [--quality draft\|standard\|delivery] [--supersample 1..2] [--gpu] [--engine auto\|cdp\|webcodecs] [--det] [--srt out.srt] [--audit]` | 渲染 MP4、接触表或两者，支持确定性校验、字幕导出与一键成片审计。 |
 | `codepop preview <film.mjs>` | Studio v2：热重载、逐帧拖拽、安全区、cues、静帧导出。 |
 | `codepop audit <mp4> [--profile technical\|douyin-knowledge]` | 成片审计。`technical` 查暗场/冻结/闪帧；`douyin-knowledge` 追加钩子/静态/过曝/接缝规则。 |
-| `codepop validate <storyboard.json>` | v1 旧分镜校验。 |
+| `codepop install-skill [--target dir] [--dry-run] [--force]` | 将内置导演 Skill 安装到本地 AI Coding Agent 目录。 |
+| `codepop doctor` | 环境自检（Node ≥ 22、浏览器、ffmpeg、edge-tts）。 |
+| `codepop validate <storyboard.json>` | v1 旧分镜校验（传入 `.mjs` 自动转交 `check`）。 |
 | `codepop from-repo [dir]` | v1 旧仓库转分镜生成器。 |
-| `codepop doctor` | 环境自检（浏览器、ffmpeg、edge-tts）。 |
 
 ## 影片契约
 
@@ -132,7 +138,7 @@ npm run validate:examples   # 8/8 v1 分镜
 npm test                    # v1 回归 + v2 各阶段
 ```
 
-硬规则：`dependencies` 保持 `{}`；禁止 CDN 或外部字体 URL；影片中禁止 `Date.now()` / `Math.random()` / CSS keyframes；9:16 固定 1080×2060。发版：`npm run release -- 2.0.0`（会打 tag 并写入 CHANGELOG；目前尚未执行）。
+硬规则：`dependencies` 保持 `{}`；Node.js ≥ 22；禁止 CDN 或外部字体 URL；影片中禁止 `Date.now()` / `Math.random()` / CSS keyframes；9:16 固定 1080×2060。发版流程见 [`CONTRIBUTING.md`](./CONTRIBUTING.md)。
 
 ## 文档
 

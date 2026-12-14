@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
+
+const MAX_PACK_BYTES = 2 * 1024 * 1024;
 
 const ROOT = process.cwd();
 const PACKAGE_PATH = path.join(ROOT, 'package.json');
@@ -165,14 +167,76 @@ function runGit(args) {
   }
 }
 
-function runTests() {
-  const result = spawnSync('npm', ['test'], {
+function collectMjsFiles(dirs) {
+  const files = [];
+  const walk = (dir) => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && entry.name.endsWith('.mjs')) files.push(full);
+    }
+  };
+  for (const rel of dirs) walk(path.join(ROOT, rel));
+  return files.sort();
+}
+
+function runNpm(args, { captureOutput = false } = {}) {
+  const result = spawnSync('npm', args, {
     cwd: ROOT,
-    stdio: 'inherit',
+    encoding: captureOutput ? 'utf8' : undefined,
+    stdio: captureOutput ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     shell: process.platform === 'win32',
   });
-  if (result.error) fail(`failed to start npm test: ${result.error.message}`);
-  if (result.status !== 0) fail(`npm test failed with exit code ${result.status}.`);
+  if (result.error) fail(`failed to start npm ${args.join(' ')}: ${result.error.message}`);
+  if (result.status !== 0) {
+    const detail = captureOutput ? `: ${(result.stderr || result.stdout || '').trim()}` : '';
+    fail(`npm ${args.join(' ')} failed with exit code ${result.status}${detail}`);
+  }
+  return result;
+}
+
+function runPreReleaseChecks(pkg, { skipTest = false } = {}) {
+  // 1. Recursive syntax check across bin/, src/, scripts/
+  const mjsFiles = collectMjsFiles(['bin', 'src', 'scripts']);
+  for (const file of mjsFiles) {
+    const res = spawnSync(process.execPath, ['--check', file], { cwd: ROOT, stdio: 'inherit' });
+    if (res.error) fail(`failed to syntax-check ${file}: ${res.error.message}`);
+    if (res.status !== 0) fail(`syntax check failed for ${path.relative(ROOT, file)}.`);
+  }
+  log(`      Syntax check passed (${mjsFiles.length} .mjs files).`);
+
+  // 2. Zero npm dependencies invariant
+  const depKeys = Object.keys(pkg.dependencies || {});
+  if (depKeys.length > 0) {
+    fail(`package.json "dependencies" must be {} (found: ${depKeys.join(', ')}).`);
+  }
+  log('      Zero-dependency check passed ("dependencies": {}).');
+
+  // 3. Bundled examples validation
+  runNpm(['run', 'validate:examples']);
+
+  // 4. Tarball size budget (< 2 MB)
+  const packRes = runNpm(['pack', '--dry-run', '--json'], { captureOutput: true });
+  let packInfo;
+  try {
+    const parsed = JSON.parse(packRes.stdout);
+    packInfo = Array.isArray(parsed) ? parsed[0] : parsed;
+  } catch (error) {
+    fail(`could not parse npm pack --dry-run --json output: ${error.message}`);
+  }
+  if (!Number.isFinite(packInfo?.size)) {
+    fail('npm pack --dry-run --json did not report a tarball size.');
+  }
+  if (packInfo.size >= MAX_PACK_BYTES) {
+    fail(`npm pack tarball size ${(packInfo.size / (1024 * 1024)).toFixed(2)} MB exceeds 2 MB limit.`);
+  }
+  log(`      Tarball size check passed (${(packInfo.size / 1024).toFixed(1)} KB < 2048 KB).`);
+
+  // 5. Full test suite
+  if (!skipTest) {
+    runNpm(['test']);
+  }
 }
 
 function today() {
@@ -281,7 +345,7 @@ function main() {
   const nextPackageText = `${JSON.stringify({ ...pkg, version }, null, 2)}\n`;
 
   if (options.dryRun) {
-    log(`[2/7] Would run: npm test${options.skipTest ? ' (skipped by --skip-test)' : ''}`);
+    log(`[2/7] Would run pre-release checks: recursive syntax check, zero-dep check, npm run validate:examples, npm pack < 2 MB, and npm test${options.skipTest ? ' (npm test skipped by --skip-test)' : ''}`);
     log(`[3/7] Would update package.json: ${formatSemver(current)} -> ${version}`);
     log(`[4/7] Would update CHANGELOG.md (${changelog.mode}): add "${`## [${version}] - ${date}`}" and keep an empty "## [Unreleased]".`);
     log('[5/7] Would stage package.json and CHANGELOG.md, then commit:');
@@ -293,8 +357,8 @@ function main() {
     return;
   }
 
-  log(`[2/7] Running npm test${options.skipTest ? ' (skipped)' : ''}...`);
-  if (!options.skipTest) runTests();
+  log(`[2/7] Running pre-release checks${options.skipTest ? ' (skipping npm test)' : ''}...`);
+  runPreReleaseChecks(pkg, { skipTest: options.skipTest });
 
   log(`[3/7] Updating package.json: ${formatSemver(current)} -> ${version}`);
   writeFileSync(PACKAGE_PATH, nextPackageText, 'utf8');

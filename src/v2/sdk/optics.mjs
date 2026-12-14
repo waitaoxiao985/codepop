@@ -18,29 +18,138 @@ function createOffscreenCanvas(w, h) {
   return null;
 }
 
-function parseRgbTuple(color, fallback = [200, 215, 235]) {
-  if (Array.isArray(color) && color.length >= 3) {
-    return [clamp(Math.round(color[0]), 0, 255), clamp(Math.round(color[1]), 0, 255), clamp(Math.round(color[2]), 0, 255)];
+function formatAlpha(alpha) {
+  return Number(clamp(Number.isFinite(Number(alpha)) ? Number(alpha) : 1, 0, 1).toFixed(4));
+}
+
+/**
+ * Parse `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb(...)`, `rgba(...)`,
+ * `[r, g, b, a?]`, `r,g,b` CSV, or `{ r, g, b, a? }` into `{ r, g, b, a }`.
+ * Returns `null` if the input cannot be parsed.
+ */
+export function parseColor(input) {
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    const r = Number(input.r);
+    const g = Number(input.g);
+    const b = Number(input.b);
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+      const a = input.a !== undefined && Number.isFinite(Number(input.a)) ? clamp(Number(input.a), 0, 1) : 1;
+      return {
+        r: clamp(Math.round(r), 0, 255),
+        g: clamp(Math.round(g), 0, 255),
+        b: clamp(Math.round(b), 0, 255),
+        a,
+      };
+    }
+    return null;
   }
-  if (typeof color !== 'string') return fallback;
-  const s = color.trim();
-  if (/^\d+\s*,\s*\d+\s*,\s*\d+$/.test(s)) return s.split(',').map((v) => clamp(Math.round(Number(v)), 0, 255));
+  if (Array.isArray(input) && input.length >= 3) {
+    const r = Number(input[0]);
+    const g = Number(input[1]);
+    const b = Number(input[2]);
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return null;
+    const a = input.length >= 4 && Number.isFinite(Number(input[3])) ? clamp(Number(input[3]), 0, 1) : 1;
+    return {
+      r: clamp(Math.round(r), 0, 255),
+      g: clamp(Math.round(g), 0, 255),
+      b: clamp(Math.round(b), 0, 255),
+      a,
+    };
+  }
+  if (typeof input !== 'string') return null;
+  const s = input.trim();
+  if (!s) return null;
+
+  if (/^\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?(?:\s*,\s*[+-]?\d*\.?\d+)?$/.test(s)) {
+    const parts = s.split(',').map((v) => Number(v.trim()));
+    return {
+      r: clamp(Math.round(parts[0]), 0, 255),
+      g: clamp(Math.round(parts[1]), 0, 255),
+      b: clamp(Math.round(parts[2]), 0, 255),
+      a: parts.length >= 4 && Number.isFinite(parts[3]) ? clamp(parts[3], 0, 1) : 1,
+    };
+  }
+
   if (s.startsWith('#')) {
-    let hex = s.slice(1);
-    if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+    const hex = s.slice(1);
+    if (/^[0-9a-f]{3}$/i.test(hex)) {
+      return {
+        r: parseInt(hex[0] + hex[0], 16),
+        g: parseInt(hex[1] + hex[1], 16),
+        b: parseInt(hex[2] + hex[2], 16),
+        a: 1,
+      };
+    }
+    if (/^[0-9a-f]{4}$/i.test(hex)) {
+      return {
+        r: parseInt(hex[0] + hex[0], 16),
+        g: parseInt(hex[1] + hex[1], 16),
+        b: parseInt(hex[2] + hex[2], 16),
+        a: parseInt(hex[3] + hex[3], 16) / 255,
+      };
+    }
     if (/^[0-9a-f]{6}$/i.test(hex)) {
       const n = parseInt(hex, 16);
-      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255, a: 1 };
     }
+    if (/^[0-9a-f]{8}$/i.test(hex)) {
+      return {
+        r: parseInt(hex.slice(0, 2), 16),
+        g: parseInt(hex.slice(2, 4), 16),
+        b: parseInt(hex.slice(4, 6), 16),
+        a: parseInt(hex.slice(6, 8), 16) / 255,
+      };
+    }
+    return null;
   }
-  const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
-  return fallback;
+
+  const m = s.match(
+    /^rgba?\(\s*([+-]?\d*\.?\d+)\s*[,\s]\s*([+-]?\d*\.?\d+)\s*[,\s]\s*([+-]?\d*\.?\d+)(?:\s*[,/]\s*([+-]?\d*\.?\d+)(%?))?\s*\)$/i,
+  );
+  if (m) {
+    const r = clamp(Math.round(Number(m[1])), 0, 255);
+    const g = clamp(Math.round(Number(m[2])), 0, 255);
+    const b = clamp(Math.round(Number(m[3])), 0, 255);
+    let a = 1;
+    if (m[4] !== undefined) {
+      const rawA = Number(m[4]);
+      a = clamp(m[5] === '%' ? rawA / 100 : rawA, 0, 1);
+    }
+    return { r, g, b, a };
+  }
+
+  return null;
+}
+
+function parseRgbTuple(color, fallback = [200, 215, 235]) {
+  const c = parseColor(color);
+  return c ? [c.r, c.g, c.b] : fallback;
+}
+
+/** Return `rgba(r, g, b, a)` with explicit alpha in [0, 1]. */
+export function withAlpha(color, alpha, fallback = [0, 0, 0]) {
+  const parsed = parseColor(color);
+  const r = parsed ? parsed.r : fallback[0];
+  const g = parsed ? parsed.g : fallback[1];
+  const b = parsed ? parsed.b : fallback[2];
+  const a = formatAlpha(alpha !== undefined && Number.isFinite(Number(alpha)) ? Number(alpha) : (parsed ? parsed.a : 1));
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+/** Linearly interpolate between two colors in sRGB+alpha space; returns `rgb(...)` or `rgba(...)`. */
+export function mixColor(c1, c2, t) {
+  const a1 = parseColor(c1) || { r: 0, g: 0, b: 0, a: 1 };
+  const a2 = parseColor(c2) || { r: 0, g: 0, b: 0, a: 1 };
+  const u = clamp(Number(t) || 0, 0, 1);
+  const r = clamp(Math.round(lerp(a1.r, a2.r, u)), 0, 255);
+  const g = clamp(Math.round(lerp(a1.g, a2.g, u)), 0, 255);
+  const b = clamp(Math.round(lerp(a1.b, a2.b, u)), 0, 255);
+  const a = formatAlpha(lerp(a1.a, a2.a, u));
+  return a >= 0.9999 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
 function rgbStr(color, alpha, fallback = [255, 255, 255]) {
-  const [r, gr, b] = parseRgbTuple(color, fallback);
-  return `rgba(${r},${gr},${b},${clamp(Number.isFinite(alpha) ? alpha : 1, 0, 1).toFixed(4)})`;
+  return withAlpha(color, alpha, fallback);
 }
 
 // --- Halation (cached quarter/eighth-resolution buffers for zero-GC reuse) ---

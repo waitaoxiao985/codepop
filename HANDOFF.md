@@ -1,5 +1,8 @@
-1. 进度：v2.0.0 已发布（提交 `ace1cb1`，tag `v2.0.0` 已推送）；`npm run release -- 2.0.0` 内含全量 `npm test` 110/110 通过，package 升 2.0.0、CHANGELOG 盖章 `## [2.0.0] - 2026-12-11`，仍零依赖。
-2. 改动：Stage 1–4 全部完成——Code-First 舞台/中性 SDK、Audio-First、技术门禁/Audit 分档/Studio v2/WebCodecs、Legacy 归档；README 中文默认主页 + 两条样片 GIF 预览，英文迁 `README.en.md`。
-3. 产物：`assets/v2-swiss-editorial.mp4` + sheet、`assets/v2-product-craft.mp4` + sheet（README 首屏链接）；`output/` 与 `styleframes/` 本地保留（gitignore）。
-4. 下一步：观察 tag 触发的 GitHub Release workflow 出包；后续按需扩展 WebCodecs 覆盖或补 v2 样片，Legacy 保持冻结。
-5. 卡点/Bug：无；`examples/vibe-gps-relativity-sample.json` 保留未跟踪。
+﻿1. CodePop v2.1 全 4 波次升级已完工、全绿验收并 commit/push 至 `origin/main`（53/53 语法、`npm test` 171/171、`validate:examples` 8/8、`check:examples` 3/3、`npm pack` 524 KB、Studio v2 16:9/9:16 实机全通过）。
+2. 核心改动：隔离 `productions/`、外部 `import 'codepop'`、双引擎（WebCodecs/CDP `image2pipe`/续渲）、Audio-First 声明式母带/TTS 缓存、Studio v2 监看台、中性 SDK、CLI/Skill/文档、统一 `check`/`audit`、`CHANGELOG.md` 与三端 CI。
+3. 下一步：检查 GitHub Actions 三端 CI，按需 `npm run release -- 2.1.0`；另 `productions/after-lights-out-ep1/` 待审片。
+4. 阻塞：无。
+5. 个人成片全在 `.gitignore` 的 `productions/`，工作区已洁净。
+
+
+
