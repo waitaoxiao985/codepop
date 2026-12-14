@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-14
+
 ### Added
 - **External `import 'codepop'` & Nested Hot Reload** (`src/v2/node-loader.mjs`): zero-dep Node 22 ESM resolve hook so films outside the repo resolve `'codepop'` / `'codepop/sdk'` and reload nested relative sub-modules cleanly.
 - **Audio-First Mastering & TTS Reliability** (`src/v2/audio-timeline.mjs`, `src/audio/voiceover.mjs`, `src/audio/synth.mjs`): declarative `audio.master` (`gainDb`, pure-JS ITU-R BS.1770 `targetLufs`, `truePeakDb`) preserving exact digital zero inside `audio.silenceWindows`, SHA-256 TTS disk cache + 3× backoff retry + 3-worker pool, O(N + M log M) ducking, 64 KB streaming WAV, `file` track `offset`/`loop`/`fadeIn`/`fadeOut`, and `formatSrt(cues)` (`--srt`).
