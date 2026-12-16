@@ -30,7 +30,7 @@ import {
 } from '../webcodecs.mjs';
 import { resolveSafeFile, resolveAssetPath, sendFile, safeRemoveDir, getMimeType } from '../utils.mjs';
 import { loadFilmModule } from './film-loader.mjs';
-import { safeArea } from './sdk/layout.mjs';
+import { resolveSafeZone } from './sdk/layout.mjs';
 import { buildAudioTimeline } from './audio-timeline.mjs';
 import { writeWav } from '../audio/synth.mjs';
 import { checkAudioTools } from '../audio/voiceover.mjs';
@@ -847,6 +847,9 @@ export async function initV2Page(page, baseUrl, filmPath, meta, safeZone, extra 
     duration: meta.duration,
     title: meta.title,
     safeZone,
+    safeZoneOverlay: Boolean(extra.safeZoneOverlay),
+    recordCanvasText: Boolean(extra.recordCanvasText),
+    settleCapture: extra.settleCapture !== false,
     cues: extra.cues || [],
     audioLevel: extra.audioLevel || [],
     audioMetaUrl: extra.audioMetaUrl || '/__codepop__/audio-meta.json',
@@ -858,9 +861,11 @@ export async function initV2Page(page, baseUrl, filmPath, meta, safeZone, extra 
   await page.evaluate(expr);
 }
 
-async function captureV2Frame(page, t, { label = null, format = 'png', quality = 90 } = {}) {
+async function captureV2Frame(page, t, { label = null, format = 'png', quality = 90, optimizeForSpeed = undefined } = {}) {
   if (label !== null) await page.evaluate(`window.__CODEPOP_V2_SET_LABEL__(${JSON.stringify(label)})`);
-  const shot = format === 'jpeg' ? { format: 'jpeg', quality } : { format: 'png' };
+  const shot = format === 'jpeg'
+    ? { format: 'jpeg', quality, optimizeForSpeed: optimizeForSpeed !== false }
+    : { format: 'png', optimizeForSpeed: false };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       await page.evaluate(`window.__CODEPOP_V2_SEEK__(${t})`);
@@ -1001,6 +1006,7 @@ async function renderCdpRangeToMp4({
   duration,
   imgFormat,
   jpegQuality,
+  optimizeForSpeed = true,
   onProgress,
 }) {
   const rangeFrames = endFrame - startFrame;
@@ -1089,7 +1095,14 @@ async function renderCdpRangeToMp4({
       let lastErr = null;
       for (let attempt = 0; attempt <= 2; attempt++) {
         try {
-          captured = await captureV2Frame(slot.page, t, { format: imgFormat, quality: jpegQuality });
+          if (!slot.warmed) {
+            // Discard one capture per fresh page: the first screenshot after
+            // mount/seek is the one most likely to hold a stale compositor
+            // frame (scene bleed / dark flash / wrong first frame).
+            await captureV2Frame(slot.page, t, { format: imgFormat, quality: jpegQuality, optimizeForSpeed });
+            slot.warmed = true;
+          }
+          captured = await captureV2Frame(slot.page, t, { format: imgFormat, quality: jpegQuality, optimizeForSpeed });
           lastErr = null;
           break;
         } catch (err) {
@@ -1137,7 +1150,8 @@ async function renderCdpRangeToMp4({
  */
 export async function renderV2Styleframes({
   filmPath, times = null, count = 3, outDir = null,
-  width, height, fps, duration, safeZone = false, browserGpu = 'software', noAudio = false, onProgress,
+  width, height, fps, duration, safeZone = undefined, settle = true,
+  browserGpu = 'software', noAudio = false, onProgress,
 } = {}) {
   const loaded = await loadFilmModule(filmPath, { width, height, fps, duration });
   const audio = await resolveFilmAudio(loaded, { noAudio });
@@ -1152,7 +1166,7 @@ export async function renderV2Styleframes({
   }
   const targetDir = path.resolve(outDir || path.join(loaded.baseDir, 'styleframes'));
   await fsPromises.mkdir(targetDir, { recursive: true });
-  const zone = safeZone ? safeArea({ width: meta.width, height: meta.height, platform: safeZone === true ? 'generic' : safeZone }) : null;
+  const zone = resolveSafeZone({ width: meta.width, height: meta.height, safeZone, meta: loaded.meta });
 
   let server = null;
   let browser = null;
@@ -1164,7 +1178,7 @@ export async function renderV2Styleframes({
     });
     browser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width: meta.width, height: meta.height, browserGpu });
     const page = await browser.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: 1 });
-    await initV2Page(page, server.baseUrl, loaded.filmPath, meta, zone, audio);
+    await initV2Page(page, server.baseUrl, loaded.filmPath, meta, zone, { ...audio, safeZoneOverlay: Boolean(zone), settleCapture: settle !== false });
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
       const buf = await captureV2Frame(page, t);
@@ -1178,13 +1192,14 @@ export async function renderV2Styleframes({
     await server?.close().catch(() => {});
     await Promise.resolve(audio?.cleanup?.()).catch(() => {});
   }
-  return { files, meta, outDir: targetDir };
+  return { files, meta, outDir: targetDir, safeZone: zone };
 }
 
 /** Contact sheet whose every cell is burned with its precise timestamp. */
 export async function renderV2Sheet({
   filmPath, sheet = 12, outPath = null, cols = 4, tileWidth = 480,
-  width, height, fps, duration, browserGpu = 'software', ffmpegBin = null, noAudio = false, onProgress,
+  width, height, fps, duration, safeZone = undefined, settle = true,
+  browserGpu = 'software', ffmpegBin = null, noAudio = false, onProgress,
 } = {}) {
   const loaded = await loadFilmModule(filmPath, { width, height, fps, duration });
   const audio = await resolveFilmAudio(loaded, { noAudio });
@@ -1206,7 +1221,8 @@ export async function renderV2Sheet({
     });
     browser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width: meta.width, height: meta.height, browserGpu });
     const page = await browser.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: 1 });
-    await initV2Page(page, server.baseUrl, loaded.filmPath, meta, null, audio);
+    const zone = resolveSafeZone({ width: meta.width, height: meta.height, safeZone, meta: loaded.meta });
+    await initV2Page(page, server.baseUrl, loaded.filmPath, meta, zone, { ...audio, safeZoneOverlay: Boolean(zone), settleCapture: settle !== false });
     const tiles = [];
     for (let i = 0; i < timestamps.length; i++) {
       const t = timestamps[i];
@@ -1250,7 +1266,7 @@ export async function renderV2Video({
   supersample = 1, gpuEncoder = false, verifyDet = false, srtPath = null,
   audioBitrate = null, audioFilter = null, resumeDir = null, segmentSec = null,
   browserGpu = 'software', ffmpegBin = null, noAudio = false,
-  engine = 'auto', onProgress,
+  engine = 'auto', safeZone = undefined, settle = true, onProgress,
 } = {}) {
   const loaded = await loadFilmModule(filmPath, { width, height, fps, duration });
   const audio = await resolveFilmAudio(loaded, { noAudio });
@@ -1259,6 +1275,8 @@ export async function renderV2Video({
     await Promise.resolve(audio?.cleanup?.()).catch(() => {});
     throw new Error('Video render requires a duration (set film meta.duration or pass --duration).');
   }
+  const zone = resolveSafeZone({ width: meta.width, height: meta.height, safeZone, meta: loaded.meta });
+  const pageExtra = { ...audio, settleCapture: settle !== false };
   const totalFrames = Math.max(1, Math.round(meta.duration * meta.fps));
   const targetOut = path.resolve(outPath || path.join(loaded.baseDir, 'output', `${meta.title || 'film'}.mp4`));
   await fsPromises.mkdir(path.dirname(targetOut), { recursive: true });
@@ -1306,7 +1324,7 @@ export async function renderV2Video({
     const primaryBrowser = await CdpBrowser.launch({ executablePath: execPath, width: meta.width, height: meta.height, browserGpu });
     browsers.push(primaryBrowser);
     let probe = await primaryBrowser.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: 1 });
-    await initV2Page(probe, server.baseUrl, loaded.filmPath, meta, null, audio);
+    await initV2Page(probe, server.baseUrl, loaded.filmPath, meta, zone, pageExtra);
 
     let detResult = null;
     if (verifyDet) {
@@ -1378,6 +1396,7 @@ export async function renderV2Video({
           determinism: detResult,
           captureWidth: meta.width,
           captureHeight: meta.height,
+          safeZone: zone,
         };
       } catch (err) {
         wcSink = null;
@@ -1408,19 +1427,15 @@ export async function renderV2Video({
 
     const createInitializedPage = async (browserInstance) => {
       const p = await browserInstance.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: ss });
-      await initV2Page(p, server.baseUrl, loaded.filmPath, meta, null, audio);
+      await initV2Page(p, server.baseUrl, loaded.filmPath, meta, zone, pageExtra);
       return p;
     };
 
-    // Reuse probe page for worker 0 ONLY if it wasn't tainted by WebCodecs AND matches deviceScaleFactor.
-    let worker0Page;
-    if (probe && ss === 1) {
-      worker0Page = probe;
-      probe = null;
-    } else {
-      if (probe) { await probe.close().catch(() => {}); probe = null; }
-      worker0Page = await createInitializedPage(primaryBrowser);
-    }
+    // Never reuse the probe page as a capture worker: det/eligibility seeks
+    // leave it parked mid-film, and its first capture is exactly where stale
+    // compositor frames (wrong first frame / scene bleed) come from.
+    if (probe) { await probe.close().catch(() => {}); probe = null; }
+    const worker0Page = await createInitializedPage(primaryBrowser);
 
     const slots = [{ browser: primaryBrowser, page: worker0Page }];
     if (workerCount > 1) {
@@ -1443,6 +1458,7 @@ export async function renderV2Video({
     }
 
     const respawnWorker = async (slot, workerIdx) => {
+      slot.warmed = false;
       await slot.page?.close().catch(() => {});
       try {
         slot.page = await createInitializedPage(slot.browser);
@@ -1508,6 +1524,7 @@ export async function renderV2Video({
           duration: meta.duration,
           imgFormat,
           jpegQuality: resolvedJpegQuality,
+          optimizeForSpeed: qualityPreset !== 'delivery',
           onProgress,
         });
         await fsPromises.rename(tmpSegPath, segPath);
@@ -1558,6 +1575,7 @@ export async function renderV2Video({
         duration: meta.duration,
         imgFormat,
         jpegQuality: resolvedJpegQuality,
+        optimizeForSpeed: qualityPreset !== 'delivery',
         onProgress,
       });
     }
@@ -1574,6 +1592,7 @@ export async function renderV2Video({
       determinism: detResult,
       captureWidth,
       captureHeight,
+      safeZone: zone,
     };
   } finally {
     await Promise.allSettled(browsers.filter(Boolean).map((b) => b.close()));
@@ -1640,7 +1659,8 @@ export async function startV2Preview({
       executablePath: findBrowserExecutable(), width: meta.width, height: meta.height, browserGpu: 'software',
     });
     capturePage = await captureBrowser.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: 1 });
-    await initV2Page(capturePage, server.baseUrl, absFilm, meta, null, current.audio);
+    const zone = resolveSafeZone({ width: meta.width, height: meta.height, meta: current.loaded.meta });
+    await initV2Page(capturePage, server.baseUrl, absFilm, meta, zone, current.audio);
     return capturePage;
   };
 
@@ -1686,7 +1706,7 @@ export async function startV2Preview({
           fps: current.meta.fps,
           duration: current.meta.duration,
           title: current.meta.title,
-          safeZone: null,
+          safeZone: resolveSafeZone({ width: current.meta.width, height: current.meta.height, meta: current.loaded.meta }),
           cues: current.audio.cues || [],
           audioLevel: current.audio.audioLevel || [],
           audioUrl: current.audioPath ? '/__codepop__/preview-audio.wav' : null,

@@ -12,7 +12,7 @@ import { CdpBrowser, findBrowserExecutable } from '../browser.mjs';
 import { loadFilmModule } from './film-loader.mjs';
 import { startV2StaticServer, initV2Page } from './render.mjs';
 import { buildAudioTimeline } from './audio-timeline.mjs';
-import { safeArea } from './sdk/layout.mjs';
+import { resolveSafeZone } from './sdk/layout.mjs';
 
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const round = (v, n = 2) => Math.round(Number(v) * 10 ** n) / 10 ** n;
@@ -201,6 +201,36 @@ export function resolveCheckTimestamps(duration, samples = 12, fps = 30) {
   return Array.from({ length: n }, (_, i) => round((i / (n - 1)) * last, 3));
 }
 
+/** Merge base samples with explicit times and cue boundaries (deduped, clamped). */
+export function mergeCheckTimestamps(duration, fps, base, extraTimes = [], cues = []) {
+  const dur = Number(duration);
+  if (!Number.isFinite(dur) || dur <= 0) return [0];
+  const step = 1 / Math.max(1, Number(fps) || 30);
+  const last = Math.max(0, dur - step);
+  const all = [...(Array.isArray(base) ? base : [])];
+  for (const t of Array.isArray(extraTimes) ? extraTimes : []) {
+    if (Number.isFinite(Number(t))) all.push(Number(t));
+  }
+  for (const cue of Array.isArray(cues) ? cues : []) {
+    // Scene/subtitle boundaries are where flashes and layout jumps hide;
+    // sample just before and just after each cue edge.
+    for (const edge of [cue?.start, cue?.end]) {
+      if (!Number.isFinite(Number(edge))) continue;
+      all.push(Number(edge) - step, Number(edge), Number(edge) + step);
+    }
+  }
+  const seen = new Set();
+  const out = [];
+  for (const t of all) {
+    const clamped = round(Math.max(0, Math.min(last, Number(t) || 0)), 3);
+    if (seen.has(clamped)) continue;
+    seen.add(clamped);
+    out.push(clamped);
+  }
+  out.sort((a, b) => a - b);
+  return out.slice(0, MAX_CHECK_SAMPLES);
+}
+
 function normalizeDedupeKey(code, message) {
   let norm = String(message || '')
     .replace(/\b(?:at|of)\s+t=-?\d+(?:\.\d+)?s\b/gi, 'at t=*')
@@ -232,32 +262,6 @@ export function dedupeCheckIssues(rawIssues) {
 }
 
 const firstLine = (e) => String((e && (e.message || e.stack)) || e || 'unknown error').split('\n')[0];
-
-const SAFE_ZONE_ALIASES = Object.freeze({
-  'action-safe': 'action-safe-90',
-  action90: 'action-safe-90',
-  'title-safe': 'title-safe-80',
-  title80: 'title-safe-80',
-});
-
-function resolveSafeZoneOption(safeZone, width, height) {
-  if (!safeZone || safeZone === 'none') return null;
-  if (typeof safeZone === 'object') {
-    const x = Number(safeZone.x);
-    const y = Number(safeZone.y);
-    const w = Number(safeZone.w);
-    const h = Number(safeZone.h);
-    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
-      return { x, y, w, h };
-    }
-    return null;
-  }
-  if (safeZone === true) return safeArea({ width, height, platform: 'generic' });
-  const key = String(safeZone).trim().toLowerCase();
-  if (!key || key === 'none') return null;
-  const platform = SAFE_ZONE_ALIASES[key] || key;
-  return safeArea({ width, height, platform });
-}
 
 const PROBE_CODE_MAP = Object.freeze({
   WEB_ANIMATION: 'CSS_ANIMATION',
@@ -442,7 +446,7 @@ function buildDetRevisitPlan(captured, duration, fps) {
   return plan;
 }
 
-function buildReport({ filmPath, meta, timestamps, det, pureCanvas, raw }) {
+function buildReport({ filmPath, meta, timestamps, det, pureCanvas, raw, safeZone = null }) {
   const issues = dedupeCheckIssues(raw);
   const errors = issues.filter((i) => i.severity === 'error').length;
   const warnings = issues.filter((i) => i.severity === 'warn').length;
@@ -457,6 +461,7 @@ function buildReport({ filmPath, meta, timestamps, det, pureCanvas, raw }) {
       duration: meta.duration,
     },
     samples: timestamps,
+    safeZone,
     det: Boolean(det),
     detMode: det ? (pureCanvas ? 'strict' : 'visual') : null,
     issues,
@@ -483,7 +488,8 @@ export async function checkFilm(filmPathOrOpts = {}, maybeOpts = undefined) {
     : (filmPathOrOpts && typeof filmPathOrOpts === 'object' ? filmPathOrOpts : {});
 
   const {
-    filmPath, samples = 12, det = false, safeZone = null, width, height, fps, duration,
+    filmPath, samples = 12, det = false, safeZone = undefined, times = null,
+    width, height, fps, duration, settle = true,
     browserGpu = 'software', noAudio = false, onProgress,
   } = opts;
 
@@ -516,6 +522,7 @@ export async function checkFilm(filmPathOrOpts = {}, maybeOpts = undefined) {
   let server = null;
   let browser = null;
   let pureCanvas = false;
+  let resolvedSafeZone = null;
   let meta = { ...loaded.meta };
   let timestamps = [0];
 
@@ -551,9 +558,14 @@ export async function checkFilm(filmPathOrOpts = {}, maybeOpts = undefined) {
 
     meta = { ...loaded.meta, duration: audio.duration };
     if (!meta.duration) throw new Error('check requires a duration (set film meta.duration or pass --duration).');
-    timestamps = resolveCheckTimestamps(meta.duration, samples, meta.fps);
+    timestamps = mergeCheckTimestamps(
+      meta.duration, meta.fps,
+      resolveCheckTimestamps(meta.duration, samples, meta.fps),
+      Array.isArray(times) ? times : [],
+      audio?.cues || [],
+    );
 
-    const resolvedSafeZone = resolveSafeZoneOption(safeZone, meta.width, meta.height);
+    resolvedSafeZone = resolveSafeZone({ width: meta.width, height: meta.height, safeZone, meta: loaded.meta });
     const probeOpts = resolvedSafeZone ? { safeZone: resolvedSafeZone } : {};
     const probeExpr = `(window.__CODEPOP_V2_PROBE__ || window.__CODEPOP_V2_CHECK_STATE__)(${JSON.stringify(probeOpts)})`;
 
@@ -565,12 +577,9 @@ export async function checkFilm(filmPathOrOpts = {}, maybeOpts = undefined) {
     const page = await browser.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: 1 });
     let mountOk = true;
     try {
-      await initV2Page(page, server.baseUrl, loaded.filmPath, meta, resolvedSafeZone, audio);
-      if (resolvedSafeZone) {
-        // Keep ctx.safeZone & probe activeSafeZoneRect populated, but hide the visual guide
-        // so screenshots measure true film pixels (blank/flat/det).
-        await page.evaluate("const el = document.getElementById('codepop-safezone'); if (el) el.style.display = 'none';").catch(() => {});
-      }
+      await initV2Page(page, server.baseUrl, loaded.filmPath, meta, resolvedSafeZone, {
+        ...audio, recordCanvasText: true, settleCapture: settle !== false,
+      });
       await page.evaluate(WAIT_PENDING_IMAGES_EXPR).catch(() => {});
     } catch (e) {
       mountOk = false;
@@ -751,7 +760,7 @@ export async function checkFilm(filmPathOrOpts = {}, maybeOpts = undefined) {
     await Promise.resolve().then(() => audio?.cleanup?.()).catch(() => {});
   }
 
-  return buildReport({ filmPath: absFilmPath, meta, timestamps, det, pureCanvas, raw });
+  return buildReport({ filmPath: absFilmPath, meta, timestamps, det, pureCanvas, raw, safeZone: resolvedSafeZone });
 }
 
 /** Human-readable report (CLI prints this; --json prints the object instead). */

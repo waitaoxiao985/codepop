@@ -43,7 +43,14 @@ export function resolveMeta(mod, overrides = {}, filmPath = '<film>') {
   const fps = posInt(overrides.fps ?? m.fps, DEFAULT_META.fps);
   const duration = posNum(overrides.duration ?? m.duration, null);
   const title = String(overrides.title ?? m.title ?? path.basename(String(filmPath), '.mjs'));
-  return { width, height, fps, duration, title };
+  const meta = { width, height, fps, duration, title };
+  // Platform physics declarations ride along so check/render/styleframe can
+  // default the safe zone (and audit can honor declared intentional cuts).
+  if (m.platform !== undefined) meta.platform = m.platform;
+  if (m.safeZone !== undefined) meta.safeZone = m.safeZone;
+  if (m.cuts !== undefined) meta.cuts = m.cuts;
+  if (m.allowStaticRanges !== undefined) meta.allowStaticRanges = m.allowStaticRanges;
+  return meta;
 }
 
 /**

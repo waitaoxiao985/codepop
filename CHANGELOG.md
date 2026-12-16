@@ -5,6 +5,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-16
+
+### Fixed
+- **Flash frames (scene bleed / dark flash / wrong first frame)**: CDP capture now waits for compositor settle (double rAF + pending images/fonts, `--no-settle` to opt out), the probe page is never reused as a capture worker, each worker discards one warmup capture, and `delivery` quality disables screenshot `optimizeForSpeed`.
+- **Audit pop detection**: replaced mean-luma spikes with 8x8 block structural MAD on aspect-aware thumbnails — catches same-brightness scene bleed, partial darkening, and first/last-frame flashes; intentional flash cuts declared via `meta.cuts` (or `--allow-ranges`) are exempt. `render --audit` gained `--audit-profile` / `--allow-ranges` passthrough.
+
+### Added
+- **Self-bootstrapping Skill** (`skills/codepop/scripts/`): `bootstrap.mjs` locates the engine (`CODEPOP_HOME` → in-repo → PATH → cached clone pinned to the skill `VERSION`), `codepop.mjs` wrapper forwards the full CLI without a PATH install, and `pipeline.mjs` runs check → render → audit with one JSON summary. `install-skill` now stamps `.codepop-skill.json`, auto-updates stale installs, and detects Muse's `~/workspace/custom-skills`. Skill description gained Chinese triggers + non-goals, workflow split into quick/director/douyin/desktop profiles, plus a QA playbook (flash frames / safe zone / stale deliverables).
+
+### Changed
+- **Safe zone on by default**: `ctx.safeZone` is always populated (CLI `--safe-zone` > `meta.safeZone` > `meta.platform` > frame-shape preset; `--safe-zone none` / `meta.safeZone: false` opts out). Styleframes/contact sheets draw the guide, MP4s never do. `check` probes Canvas-drawn text against the safe zone, accepts `--times`, and auto-samples cue boundaries. `init` gained `--aspect 3:4|4:3` and its starter lays out inside the safe zone.
+
 ## [2.1.0] - 2026-12-14
 
 ### Added

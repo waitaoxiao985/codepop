@@ -357,6 +357,118 @@ export function detectSingleFramePops(lumaSeries, sampleFps = 10, { minJump = 26
 }
 
 /**
+ * Structural 1-2 frame pop detection on raw grayscale thumbnail frames.
+ * Mean-luma detection misses scene bleed with similar brightness and partial
+ * darkening; comparing 8x8 block-mean signatures catches content that appears
+ * for one frame and vanishes, wherever it sits in the frame. Also checks the
+ * first and last frames against their successors (wrong-first-frame flashes
+ * have no predecessor for the interior test). Intentional cuts persist into
+ * the next frame, so they do not trip the return-to-baseline condition.
+ */
+export function detectStructuralPops(grayBuf, width, height, sampleFps = 30, {
+  minJump = 10,
+  maxBaselineDiff = 4.5,
+  cols = 8,
+  rows = 8,
+} = {}) {
+  const w = Math.max(1, Math.round(Number(width) || 0));
+  const h = Math.max(1, Math.round(Number(height) || 0));
+  const frameBytes = w * h;
+  const n = grayBuf && frameBytes > 0 ? Math.floor(grayBuf.length / frameBytes) : 0;
+  if (n < 3) return [];
+  const fps = Math.max(1, Number(sampleFps) || 30);
+  const sigs = new Array(n);
+  const means = new Float64Array(n);
+  for (let f = 0; f < n; f++) {
+    const base = f * frameBytes;
+    const sig = new Float64Array(cols * rows);
+    const counts = new Float64Array(cols * rows);
+    let sum = 0;
+    for (let y = 0; y < h; y++) {
+      const row = Math.min(rows - 1, Math.floor((y / h) * rows));
+      for (let x = 0; x < w; x++) {
+        const col = Math.min(cols - 1, Math.floor((x / w) * cols));
+        const v = grayBuf[base + y * w + x];
+        sig[row * cols + col] += v;
+        counts[row * cols + col] += 1;
+        sum += v;
+      }
+    }
+    for (let i = 0; i < sig.length; i++) sig[i] /= Math.max(1, counts[i]);
+    sigs[f] = sig;
+    means[f] = sum / frameBytes;
+  }
+  const mad = (a, b) => {
+    let d = 0;
+    for (let i = 0; i < sigs[a].length; i++) d += Math.abs(sigs[a][i] - sigs[b][i]);
+    return d / sigs[a].length;
+  };
+  const pops = [];
+  const push = (frame, spanFrames, kind, madIn, madOut, madBase) => {
+    pops.push({
+      frame,
+      time: round3(frame / fps),
+      spanFrames,
+      kind,
+      prevLuma: round3(means[Math.max(0, frame - 1)]),
+      peakLuma: round3(means[frame]),
+      nextLuma: round3(means[Math.min(n - 1, frame + spanFrames)]),
+      deltaLuma: round3(means[frame] - means[Math.max(0, frame - 1)]),
+      madIn: round3(madIn),
+      madOut: round3(madOut),
+      madBase: round3(madBase),
+    });
+  };
+  // First frame: differs from both successors while they agree with each other.
+  if (mad(0, 1) >= minJump && mad(0, 2) >= minJump && mad(1, 2) <= maxBaselineDiff) {
+    push(0, 1, 'first-frame', mad(0, 1), mad(0, 1), mad(1, 2));
+  }
+  for (let k = 1; k < n - 1; k++) {
+    const dIn = mad(k - 1, k);
+    if (dIn < minJump) continue;
+    const dOut = mad(k, k + 1);
+    const dBase = mad(k - 1, k + 1);
+    if (dOut >= minJump && dBase <= maxBaselineDiff && dBase < dIn * 0.5) {
+      push(k, 1, 'pop', dIn, dOut, dBase);
+      k += 1;
+      continue;
+    }
+    if (k + 2 < n) {
+      const plateau = mad(k, k + 1);
+      const dOut2 = mad(k + 1, k + 2);
+      const dBase2 = mad(k - 1, k + 2);
+      if (plateau <= maxBaselineDiff && dOut2 >= minJump && dBase2 <= maxBaselineDiff && dBase2 < dIn * 0.5) {
+        push(k, 2, 'pop', dIn, dOut2, dBase2);
+        k += 2;
+      }
+    }
+  }
+  // Last frame: differs from both predecessors while they agree.
+  const last = n - 1;
+  if (!pops.some((pop) => pop.frame + pop.spanFrames > last - 1)
+    && mad(last - 1, last) >= minJump && mad(last - 2, last) >= minJump
+    && mad(last - 2, last - 1) <= maxBaselineDiff) {
+    push(last, 1, 'last-frame', mad(last - 1, last), mad(last - 1, last), mad(last - 2, last - 1));
+  }
+  return pops;
+}
+
+/** Declared intentional cuts (meta.cuts: seconds or [start,end] pairs) as allow ranges. */
+export function parseCutRanges(cuts) {
+  if (!Array.isArray(cuts)) return [];
+  const out = [];
+  for (const item of cuts) {
+    if (Number.isFinite(Number(item)) && typeof item !== 'object') {
+      const t = Number(item);
+      out.push({ start: round3(Math.max(0, t - 0.05)), end: round3(t + 0.15) });
+    } else {
+      out.push(...parseAllowRanges([item]));
+    }
+  }
+  return mergeAllowRanges(out);
+}
+
+/**
  * Anti-Slop FLOOD detector on raw RGB24 thumbnail frames (default 2fps).
  * Counts high-saturation pixels (max(R,G,B) - min(R,G,B) > 65 && luma > 45),
  * naturally excluding white/gray/deep-black backgrounds.
@@ -893,7 +1005,8 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     ? Number(sampleFps)
     : Math.min(60, Math.max(1, Math.round(metadata.fps || 30)));
   const sw = 64;
-  const sh = 36;
+  const grayAspect = metadata.width > 0 && metadata.height > 0 ? metadata.height / metadata.width : 9 / 16;
+  const sh = Math.max(36, Math.min(128, Math.round(sw * grayAspect)));
   const frameBytes = sw * sh;
 
   const effRgbFps = Number.isFinite(Number(rgbSampleFps)) && Number(rgbSampleFps) > 0 ? Number(rgbSampleFps) : 2;
@@ -944,7 +1057,7 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
       '-vf', `blackdetect=d=0.35:pix_th=${effBlackPixTh},freezedetect=n=0.002:d=${effMinFreezeSec}`,
       '-an', '-f', 'null', '-',
     ]),
-    // Pass 2: fast 64x36 grayscale sampling for luma stats & single-frame pop detection
+    // Pass 2: aspect-aware grayscale sampling for luma stats & structural pop detection
     runProcess(bin, [
       '-hide_banner', '-loglevel', 'error', '-i', absPath,
       '-vf', `fps=${effSampleFps},scale=${sw}:${sh}:flags=area,format=gray`,
@@ -987,7 +1100,12 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
     if (f > 0) sumMotion += diff / frameBytes;
   }
 
-  const singleFramePops = detectSingleFramePops(lumaSeries, effSampleFps);
+  const cutRanges = parseCutRanges(filmRawMeta.cuts);
+  const popAllowRanges = mergeAllowRanges([...visualAllowRanges, ...cutRanges]);
+  const singleFramePops = detectStructuralPops(rawBuf, sw, sh, effSampleFps)
+    .filter((pop) => !popAllowRanges.some(
+      (r) => pop.time >= r.start - 1 / effSampleFps && pop.time <= r.end,
+    ));
 
   const scriptLint = scriptAnalysis?.scriptLint || null;
   const seamGate = scriptAnalysis?.seamGate || null;
@@ -1083,14 +1201,14 @@ export async function auditVideo(mp4PathOrOpts, maybeOpts = {}) {
 
   if (singleFramePops.length > 0) {
     penalty += Math.min(30, singleFramePops.length * 12);
-    const timesStr = singleFramePops.map((p) => `${p.time}s (Δluma ${p.deltaLuma > 0 ? '+' : ''}${p.deltaLuma})`).join(', ');
+    const timesStr = singleFramePops.map((p) => `${p.time}s${p.kind && p.kind !== 'pop' ? ` (${p.kind})` : ''} (Δluma ${p.deltaLuma > 0 ? '+' : ''}${p.deltaLuma}, MAD ${p.madIn ?? '?'})`).join(', ');
     issues.push(makeIssue({
       code: 'SINGLE_FRAME_POPS',
       severity: 'error',
       t: singleFramePops[0].time,
       times: singleFramePops.map((p) => p.time),
-      message: `Detected ${singleFramePops.length} sudden 1-2 frame luma pop(s): ${timesStr}`,
-      fix: 'Inspect render(t) around these timestamps for 1-2 frame flashes, uninitialized elements, or scene-cut boundary glitches.',
+      message: `Detected ${singleFramePops.length} sudden 1-2 frame structural pop(s): ${timesStr}`,
+      fix: 'Inspect render(t) around these timestamps for 1-2 frame flashes, scene bleed, or stale compositor frames. Declare intentional flash cuts via meta.cuts or --allow-ranges.',
       events: singleFramePops,
     }));
   }

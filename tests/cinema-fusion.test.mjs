@@ -692,9 +692,7 @@ test('studio.mjs computeAudioSignature invalidates on bgmFile, musicKey, and hus
 });
 
 test('verifyDeterminism (--det) passes end-to-end with byte-identical shuffled renders', async (t) => {
-  try {
-    findBrowserExecutable();
-  } catch {
+  if (!findBrowserExecutable()) {
     t.skip('No local Chromium/Edge executable available for verifyDeterminism E2E test');
     return;
   }

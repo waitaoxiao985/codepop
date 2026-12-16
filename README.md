@@ -90,13 +90,13 @@ node bin/codepop.mjs preview examples/v2/product-craft/film.mjs
 
 | 命令 | 作用 |
 | --- | --- |
-| `codepop init [dir\|film.mjs] [--aspect 16:9\|9:16\|1:1]` | 创建 v2 起步 `film.mjs` + `brief.md`（传 `.json` 或 `--legacy` 创建 v1 分镜）。 |
-| `codepop styleframe <film.mjs> [--times …] [--out dir]` | 静态 PNG 静帧，毫秒级，不跑 ffmpeg。 |
-| `codepop check <film.mjs> [--json] [--samples N] [--det]` | 无头技术门禁；有 error 时退出码 1。 |
-| `codepop render <film.mjs> [--out film.mp4] [--sheet N\|times] [--quality draft\|standard\|delivery] [--supersample 1..2] [--gpu] [--engine auto\|cdp\|webcodecs] [--det] [--srt out.srt] [--audit]` | 渲染 MP4、接触表或两者，支持确定性校验、字幕导出与一键成片审计。 |
+| `codepop init [dir\|film.mjs] [--aspect 16:9\|9:16\|1:1\|3:4\|4:3]` | 创建 v2 起步 `film.mjs` + `brief.md`（传 `.json` 或 `--legacy` 创建 v1 分镜）；模板默认按 `ctx.safeZone` 布局。 |
+| `codepop styleframe <film.mjs> [--times …] [--out dir] [--safe-zone [platform\|none]]` | 静态 PNG 静帧，毫秒级，不跑 ffmpeg；安全区默认开启并画出引导框。 |
+| `codepop check <film.mjs> [--json] [--samples N] [--times t1,t2] [--det] [--safe-zone [platform\|none]]` | 无头技术门禁（自动加采字幕边界帧，含 Canvas 文字安全区检查）；有 error 时退出码 1。 |
+| `codepop render <film.mjs> [--out film.mp4] [--sheet N\|times] [--quality draft\|standard\|delivery] [--supersample 1..2] [--gpu] [--engine auto\|cdp\|webcodecs] [--det] [--srt out.srt] [--audit [--audit-profile …] [--allow-ranges …]] [--safe-zone [platform\|none]]` | 渲染 MP4、接触表或两者；抓帧默认等合成稳定防闪帧，支持确定性校验、字幕导出与一键成片审计。 |
 | `codepop preview <film.mjs>` | Studio v2：热重载、逐帧拖拽、安全区、cues、静帧导出。 |
-| `codepop audit <mp4> [--profile technical\|douyin-knowledge]` | 成片审计。`technical` 查暗场/冻结/闪帧；`douyin-knowledge` 追加钩子/静态/过曝/接缝规则。 |
-| `codepop install-skill [--target dir] [--dry-run] [--force]` | 将内置导演 Skill 安装到本地 AI Coding Agent 目录。 |
+| `codepop audit <mp4> [--profile technical\|douyin-knowledge] [--film film.mjs] [--allow-ranges …]` | 成片审计。`technical` 查暗场/冻结/结构闪帧（含首尾帧、同亮度串场）；`meta.cuts` 声明有意闪切可豁免；`douyin-knowledge` 追加钩子/静态/过曝/接缝规则。 |
+| `codepop install-skill [--target dir] [--dry-run] [--force]` | 将内置导演 Skill 安装到本地 AI Agent 目录（含 Muse `~/workspace/custom-skills`）；带版本戳，过期自动更新。Skill 可独立自举引擎（`scripts/codepop.mjs` 包装器 + `scripts/pipeline.mjs` 一键流水线），不依赖 PATH。 |
 | `codepop doctor` | 环境自检（Node ≥ 22、浏览器、ffmpeg、edge-tts）。 |
 | `codepop validate <storyboard.json>` | v1 旧分镜校验（传入 `.mjs` 自动转交 `check`）。 |
 | `codepop from-repo [dir]` | v1 旧仓库转分镜生成器。 |

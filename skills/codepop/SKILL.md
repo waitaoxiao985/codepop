@@ -1,6 +1,6 @@
 ---
 name: codepop
-description: CodePop v2 — zero-dependency, offline, 100%-deterministic Code-First video engine for AI agents. Interview the user like a creative director, sign off on static styleframes, then write free native HTML/CSS/SVG + Canvas2D + WebGL films (mount/render contract) with a neutral atomic SDK. No fixed scene slots, no fixed worlds, no formulaic templates. Produces non-formulaic "Opus-grade" vibe films.
+description: CodePop v2 — zero-dependency, offline, 100%-deterministic Code-First video engine for AI agents. Use when the user wants to make a video with code (做视频/生成视频/动画/宣传片/抖音视频/数据面板视频/桌面模拟视频/讲解视频), render an MP4 from HTML/CSS/SVG/Canvas/WebGL, or check/audit a code-rendered film. Interview like a creative director (or quick mode for fast turnaround), sign off on styleframes, then write free native DOM/SVG + Canvas2D + WebGL films (mount/render contract). Not for editing real footage, AI text-to-video generation, or live streaming. Self-bootstrapping via scripts/codepop.mjs — no PATH install required.
 ---
 
 # CodePop v2 — 自由创作视频导演宪法
@@ -15,7 +15,18 @@ CodePop 把**任意代码作品**渲染成确定性视频。你不是在"填 JSO
 - 按需 `import { ... } from 'codepop'` 取**中性原子**（见 §3）。SDK 不带任何固定世界 / HUD / 调色板偏见——风格由你决定。
 - 详见 `references/stage-contract.md`。
 
-## 1. 工作流闭环（顺序不可跳，但每步深度自适应）
+## 0.5 自举（先做这一步）
+本 Skill 可独立安装，不假设 `codepop` 在 PATH。所有命令走包装器，它会自动定位引擎（`CODEPOP_HOME` → 仓库内 → PATH → 缓存克隆固定版本）：
+```bash
+node scripts/bootstrap.mjs --doctor --json   # 定位/克隆引擎 + 环境自检
+node scripts/codepop.mjs check film.mjs --det
+node scripts/pipeline.mjs film.mjs --out output/film.mp4   # check→render→audit 一键 JSON 摘要
+```
+下文 `codepop ...` 均可替换为 `node scripts/codepop.mjs ...`。
+
+## 1. 工作流闭环（先选档，见 references/profiles.md）
+- **quick 快产**（热点/数据播报）：跳过访谈，一句话定题 → 一张 styleframe → pipeline 一键出片。
+- **director 精品**：走下面全流程。**douyin / desktop** 两档见 profiles。
 1. **静默读素材**：先读用户给的代码 / 文案 / 数据 / 参考，不问能自己查到的废话。
 2. **分轮访谈定调**：像创意总监一样分 2–4 轮深挖（立意与受众 → 视觉隐喻与调性 → 节奏/画幅/声画 → 真实素材与红线）。每题附**具体高品味提案**，并允许用户"按推荐快进"。详见 `references/director-interview.md`。
 3. **锁定 `brief.md`**：把共识写成自包含简报（立意/隐喻/调性/画幅/节奏/红线/事实出处）。
@@ -37,7 +48,7 @@ export function render(t, ctx, state) { /* 仅为 t 的纯函数（可 async）�
 export function unmount(root, state) { /* 可选：热重载前清理资源/WebGL 上下文 */ }
 ```
 - `ctx`：`{ width, height, fps, duration, timeSec, root, safeZone, cues, audioLevel, audioLevelAt(t), createCanvas() }`。
-- 任意 `width/height`（9:16 预设仍为 `1080×2060`）；安全区叠加可选（`generic / douyin-9x16 / reels-9x16 / shorts-9x16 / youtube-16x9 / action-safe-90 / title-safe-80`）。
+- 任意 `width/height`（9:16 预设仍为 `1080×2060`，另有 `3:4`=1080×1440、`4:3`=1440×1080）；**安全区默认开启**：`meta.platform` 声明优先，否则按画幅推导（竖屏 douyin / 横屏 youtube / 方形 generic），`ctx.safeZone` 恒为可用矩形，文字一律布局在内；`meta.safeZone: false` 或 `--safe-zone none` 才关闭。
 
 ## 3. 中性原子 SDK（`import ... from 'codepop'`）
 - **motion**：`clamp/lerp/remap/smoothstep/progress/envelope/easeOutCubic/easeInOutCubic/easeOutBack/spring/stepFps/stepJitter/wave/noise1D/createTimeline/createWaypointTrack`
@@ -49,11 +60,11 @@ export function unmount(root, state) { /* 可选：热重载前清理资源/WebG
 
 ## 4. 命令
 ```bash
-codepop init [dir] [--aspect 16:9|9:16|1:1]                                                       # 创建 v2 film.mjs + brief.md 骨架
-codepop styleframe film.mjs [--times 0,2.5,5 | --count 3] [--out dir] [--safe-zone [platform]]    # 毫秒级静帧，无 ffmpeg
-codepop check film.mjs [--json] [--samples 12] [--det]                                            # 纯技术门禁，零审美评分
+codepop init [dir] [--aspect 16:9|9:16|1:1|3:4|4:3]                                                # 创建 v2 film.mjs + brief.md 骨架
+codepop styleframe film.mjs [--times 0,2.5,5 | --count 3] [--out dir] [--safe-zone [platform|none]] # 静帧（安全区引导框默认画）
+codepop check film.mjs [--json] [--samples 12] [--times 0,2.5,5] [--det] [--safe-zone [platform|none]] # 技术门禁（自动加采字幕边界）
 codepop render film.mjs --sheet 12 [--cols 4] [--out sheet.png]                                   # 每格烧录精确时间戳（同传 --out *.mp4 可双产）
-codepop render film.mjs [--out output/name.mp4] [--quality draft|standard|delivery] [--concurrency auto|N] [--supersample 1..2] [--gpu] [--engine auto|cdp|webcodecs] [--det] [--srt out.srt] [--audit]
+codepop render film.mjs [--out output/name.mp4] [--quality draft|standard|delivery] [--concurrency auto|N] [--supersample 1..2] [--gpu] [--engine auto|cdp|webcodecs] [--det] [--srt out.srt] [--audit [--audit-profile technical|douyin-knowledge] [--allow-ranges s-e]]
 codepop preview film.mjs [--port 4321] [--no-audio]                                               # Studio v2：递归热重载 + 安全区 + cues 时间轴 + 导出静帧
 codepop audit output/name.mp4 [--profile technical|douyin-knowledge]                              # 默认 technical；douyin 档才含 FLOOD/HOOK/STATIC_OVER_3S/Seam
 ```
@@ -68,6 +79,7 @@ codepop audit output/name.mp4 [--profile technical|douyin-knowledge]            
 - **区分有意停顿与卡死**：刻意留白或标题定格超过 1.5s 可能触发 `freezedetect` 提示；核对是有意节奏呼吸还是动画失效，切忌为消警报乱加无意义抖动。
 - **DOM 缩放与裁切边界**：对 DOM 舞台做推镜缩放优先使用 `toCssTransform(cam, W, H)`（配 `transform-origin: 0 0`），并留意父容器 `overflow: hidden` 遮挡与 `check` 的文字裁切/溢出告警。
 - **确认成片与最新源码同步**：每次修改 `film.mjs` / `scenes/` 后务必重新 `render` 并核对输出文件时间戳与接触表，防止误交旧版 MP4。
+- **闪帧**：抓帧默认等合成稳定（双 rAF + 图片/字体）并丢弃每页首张预热帧；`audit` 用结构差异抓 1–2 帧闪/串场/首尾帧错误。有意闪切在 `meta.cuts: [秒]` 声明或用 `--allow-ranges` 豁免，不要为消警报改节奏。`--no-settle` 只为赶速度，交付禁用。
 
 ## 6. 审美：原则而非红线
 - 反 AI 塑料感靠**判例**（症状→可能原因→建议），见 `references/vibe-craft.md`。保留的高价值原则：遮字幕三问、具象隐喻梯、对数相机、光先于声、母题贯穿、颜色即词汇。
@@ -88,6 +100,8 @@ my-film/
 ```
 
 ## 8. 参考短卡
+- `references/profiles.md` — quick/director/douyin/desktop 四档打法
+- `references/qa-playbook.md` — 闪帧/安全区/交错文件故障恢复
 - `references/director-interview.md` — 分轮深挖访谈指南
 - `references/vibe-craft.md` — 反 AI 塑料感判例与高价值原则
 - `references/stage-contract.md` — 舞台契约 / ctx / SDK / 确定性禁令

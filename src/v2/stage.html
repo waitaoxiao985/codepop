@@ -582,6 +582,107 @@
     return out;
   };
 
+  // --- Canvas text recording (safe-zone probe for Canvas-drawn text) ---
+  // DOM text is probed via layout boxes, but Canvas fillText/strokeText leaves
+  // no DOM trace. When recording is enabled (codepop check / Studio), wrap the
+  // two text painters and remember each string's stage-space bounding box for
+  // the current seek so the probe can flag text outside the safe zone.
+  let recordCanvasText = false;
+  let settleCapture = true;
+  let canvasTextBoxes = [];
+  const canvasRectCache = new WeakMap();
+  function recordCanvasTextBox(g, text, x, y, maxWidth) {
+    try {
+      const canvas = g.canvas;
+      if (!canvas || !stage.contains(canvas)) return;
+      const str = String(text ?? '');
+      if (!str.trim()) return;
+      if (Number(g.globalAlpha) === 0) return;
+      const metrics = g.measureText(str);
+      let w = metrics.width;
+      if (Number.isFinite(Number(maxWidth)) && Number(maxWidth) > 0) w = Math.min(w, Number(maxWidth));
+      const fontPx = parseFloat((String(g.font || '').match(/([\d.]+)px/) || [])[1]) || 16;
+      const ascent = Number(metrics.actualBoundingBoxAscent);
+      const descent = Number(metrics.actualBoundingBoxDescent);
+      const h = Number.isFinite(ascent) && Number.isFinite(descent) && ascent + descent > 0
+        ? ascent + descent
+        : fontPx * 1.2;
+      let left = x;
+      if (g.textAlign === 'center') left = x - w / 2;
+      else if (g.textAlign === 'right' || g.textAlign === 'end') left = x - w;
+      let top = y - h / 2;
+      if (g.textBaseline === 'top' || g.textBaseline === 'hanging') top = y;
+      else if (g.textBaseline === 'bottom' || g.textBaseline === 'ideographic') top = y - h;
+      else if (g.textBaseline === 'alphabetic') top = y - h * 0.8;
+      const m = typeof g.getTransform === 'function' ? g.getTransform() : null;
+      const corners = [[left, top], [left + w, top], [left, top + h], [left + w, top + h]]
+        .map(([cx, cy]) => (m
+          ? [m.a * cx + m.c * cy + m.e, m.b * cx + m.d * cy + m.f]
+          : [cx, cy]));
+      let rect = canvasRectCache.get(canvas);
+      if (!rect) {
+        const sr = stage.getBoundingClientRect();
+        const cr = canvas.getBoundingClientRect();
+        const stageW = stage.clientWidth || sr.width || 1;
+        const stageH = stage.clientHeight || sr.height || 1;
+        rect = {
+          ox: (cr.left - sr.left) * (stageW / (sr.width || stageW)),
+          oy: (cr.top - sr.top) * (stageH / (sr.height || stageH)),
+          sx: canvas.width > 0 ? (cr.width * (stageW / (sr.width || stageW))) / canvas.width : 1,
+          sy: canvas.height > 0 ? (cr.height * (stageH / (sr.height || stageH))) / canvas.height : 1,
+        };
+        canvasRectCache.set(canvas, rect);
+      }
+      const xs = corners.map(([cx]) => rect.ox + cx * rect.sx);
+      const ys = corners.map(([, cy]) => rect.oy + cy * rect.sy);
+      canvasTextBoxes.push({
+        text: str.slice(0, 60),
+        rect: {
+          left: Math.min(...xs), top: Math.min(...ys),
+          right: Math.max(...xs), bottom: Math.max(...ys),
+        },
+      });
+      if (canvasTextBoxes.length > 400) canvasTextBoxes.splice(0, canvasTextBoxes.length - 400);
+    } catch { /* recording must never break painting */ }
+  }
+  if (typeof CanvasRenderingContext2D !== 'undefined') {
+    for (const method of ['fillText', 'strokeText']) {
+      const native = CanvasRenderingContext2D.prototype[method];
+      if (typeof native !== 'function') continue;
+      CanvasRenderingContext2D.prototype[method] = function patchedText(text, x, y, maxWidth) {
+        if (recordCanvasText) recordCanvasTextBox(this, text, x, y, maxWidth);
+        return native.call(this, text, x, y, maxWidth);
+      };
+    }
+  }
+
+  // Wait until the just-rendered frame is actually composited before capture.
+  // render(t) mutates DOM/Canvas synchronously, but the compositor may still
+  // hold the previous frame (or a half-painted tile) when CDP screenshots
+  // immediately — the classic one-frame flash / scene bleed. Two animation
+  // frames guarantee a paint of the new state; pending images/fonts get a
+  // bounded chance to settle. Timeouts keep a throttled rAF from hanging.
+  async function settleFrameForCapture() {
+    const bounded = (promise, ms) => Promise.race([
+      Promise.resolve(promise).catch(() => {}),
+      new Promise((r) => setTimeout(r, ms)),
+    ]);
+    const pendingImgs = [...stage.querySelectorAll('img')].filter((img) => !img.complete);
+    if (pendingImgs.length) {
+      await bounded(Promise.all(pendingImgs.map((img) => (typeof img.decode === 'function'
+        ? img.decode()
+        : new Promise((r) => {
+          img.addEventListener('load', r, { once: true });
+          img.addEventListener('error', r, { once: true });
+        })))), 1000);
+    }
+    if (document.fonts && document.fonts.ready) await bounded(document.fonts.ready, 500);
+    await bounded(new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    }), 250);
+  }
+  window.__CODEPOP_V2_SETTLE__ = settleFrameForCapture;
+
   function resolveSameOriginUrl(raw, label = 'URL') {
     const val = String(raw || '').trim();
     if (!val) throw new Error(`Missing ${label}`);
@@ -724,9 +825,14 @@
 
     stage.style.width = payload.width + 'px';
     stage.style.height = payload.height + 'px';
+    recordCanvasText = Boolean(payload.recordCanvasText) || isStudioMode;
+    settleCapture = payload.settleCapture !== false;
+    canvasTextBoxes = [];
     if (payload.safeZone) {
       const z = payload.safeZone;
-      safeEl.style.display = 'block';
+      // ctx.safeZone / probe always see the rect; the visual guide only shows
+      // when explicitly requested (styleframe/Studio), never in rendered MP4s.
+      safeEl.style.display = payload.safeZoneOverlay ? 'block' : 'none';
       safeEl.style.left = z.x + 'px';
       safeEl.style.top = z.y + 'px';
       safeEl.style.width = z.w + 'px';
@@ -755,9 +861,11 @@
   window.__CODEPOP_V2_SEEK__ = async (t) => {
     if (!film || !ctx) throw new Error('Stage not initialized.');
     ctx.timeSec = t;
+    canvasTextBoxes = [];
     const t0 = isStudioMode ? performance.now() : 0;
     try {
       await film.render(t, ctx, state);
+      if (!isStudioMode && settleCapture) await settleFrameForCapture();
       if (isStudioMode) lastStudioRenderMs = performance.now() - t0;
       window.__CODEPOP_V2_ERROR__ = null;
       return { ok: true, t };
@@ -1045,6 +1153,7 @@
       : activeSafeZoneRect;
     if (sz) {
       for (const item of leafTextBoxes) {
+        if (item.el.closest && item.el.closest('[data-safe-ignore]')) continue;
         const r = item.rect;
         if (r.left < sz.x - 2 || r.top < sz.y - 2 || r.right > sz.x + sz.w + 2 || r.bottom > sz.y + sz.h + 2) {
           issues.push({
@@ -1054,6 +1163,28 @@
             fix: 'Keep text inside the active platform safe-zone bounds so platform UI does not cover it.',
           });
         }
+      }
+      for (const item of canvasTextBoxes) {
+        const r = item.rect;
+        if (r.left < sz.x - 2 || r.top < sz.y - 2 || r.right > sz.x + sz.w + 2 || r.bottom > sz.y + sz.h + 2) {
+          issues.push({
+            code: 'TEXT_OUTSIDE_SAFEZONE',
+            severity: 'warn',
+            message: `canvas text "${item.text.slice(0, 40)}" crosses safe zone (${sz.x},${sz.y} ${sz.w}×${sz.h})`,
+            fix: 'Keep Canvas text inside ctx.safeZone so platform UI / fullscreen crop does not cover it.',
+          });
+        }
+      }
+    }
+    for (const item of canvasTextBoxes) {
+      const r = item.rect;
+      if (r.left < -2 || r.top < -2 || r.right > stageW + 2 || r.bottom > stageH + 2) {
+        issues.push({
+          code: 'TEXT_OVERFLOW',
+          severity: 'warn',
+          message: `canvas text "${item.text.slice(0, 40)}" overflows the frame (${Math.round(r.left)},${Math.round(r.top)}–${Math.round(r.right)},${Math.round(r.bottom)} of ${stageW}×${stageH})`,
+          fix: 'Keep Canvas text inside the frame; measure with measureText/fitFontSize before painting.',
+        });
       }
     }
 
@@ -1245,6 +1376,8 @@
     });
     encoder.configure(config);
     const total = endFrame - startFrame;
+    const prevSettleCapture = settleCapture;
+    settleCapture = false;
     try {
       for (let i = startFrame; i < endFrame; i++) {
         if (window.__CODEPOP_V2_WC_ABORT__) throw new Error('WebCodecs encode aborted');
@@ -1279,6 +1412,7 @@
       if (encodeError) throw encodeError;
       return { ok: true, frames: total, codec: config.codec };
     } finally {
+      settleCapture = prevSettleCapture;
       try { encoder.close(); } catch { /* already closed */ }
     }
   };

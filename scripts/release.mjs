@@ -348,8 +348,8 @@ function main() {
     log(`[2/7] Would run pre-release checks: recursive syntax check, zero-dep check, npm run validate:examples, npm pack < 2 MB, and npm test${options.skipTest ? ' (npm test skipped by --skip-test)' : ''}`);
     log(`[3/7] Would update package.json: ${formatSemver(current)} -> ${version}`);
     log(`[4/7] Would update CHANGELOG.md (${changelog.mode}): add "${`## [${version}] - ${date}`}" and keep an empty "## [Unreleased]".`);
-    log('[5/7] Would stage package.json and CHANGELOG.md, then commit:');
-    log(`      git add package.json CHANGELOG.md`);
+    log('[5/7] Would stage package.json, CHANGELOG.md and skills/codepop/VERSION, then commit:');
+    log(`      git add package.json CHANGELOG.md skills/codepop/VERSION`);
     log(`      git commit -m "chore(release): ${tag}"`);
     log(`[6/7] Would create annotated tag: git tag -a ${tag} -m "CodePop ${tag}"`);
     log('[7/7] Would push: git push origin main --follow-tags');
@@ -365,9 +365,11 @@ function main() {
 
   log(`[4/7] Updating CHANGELOG.md (${changelog.mode})`);
   writeFileSync(CHANGELOG_PATH, changelog.content, 'utf8');
+  // Keep the bundled skill's pinned engine version in lockstep.
+  writeFileSync(path.join(ROOT, 'skills', 'codepop', 'VERSION'), `${version}\n`, 'utf8');
 
   log('[5/7] Committing release files...');
-  runGit(['add', 'package.json', 'CHANGELOG.md']);
+  runGit(['add', 'package.json', 'CHANGELOG.md', 'skills/codepop/VERSION']);
   runGit(['commit', '-m', `chore(release): ${tag}`]);
 
   log(`[6/7] Creating annotated tag ${tag}...`);

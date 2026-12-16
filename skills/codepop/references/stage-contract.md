@@ -16,7 +16,7 @@ export function unmount(root, state) { /* 可选：热重载或销毁舞台前�
 `{ width, height, fps, duration, timeSec, title, root, safeZone, cues, audioLevel, audioLevelAt(t), createCanvas(w, h) }`
 - `root`：挂载容器（`#codepop-stage`，作用域 CSS，样式不泄漏）。
 - `createCanvas(w, h)`：返回已设好尺寸的 `<canvas>` 元素（可调用 `canvas.getContext('2d')` 或 `'webgl2'`；也可忽略，自由建 DOM/SVG/WebGL）。
-- `safeZone`：开启 `--safe-zone` 时为可用矩形 `{ x, y, w, h, top, right, bottom, left }`，否则 `null`。
+- `safeZone`：**默认开启**的可用矩形 `{ x, y, w, h, top, right, bottom, left, platform }`。优先级：CLI `--safe-zone` > `meta.safeZone`（`false` 关闭 / 字符串预设 / 自定义矩形）> `meta.platform` > 按画幅推导（竖屏 `douyin-9x16`、横屏 `youtube-16x9`、方形 `generic`）。引导框只画在 styleframe/接触表/Studio，永不进 MP4。
 - `cues` / `audioLevel`：Audio-First 注入；`audioLevelAt(t)` 在相邻 30Hz 电平仓之间线性插值；无音频时为空数组 / 零电平。
 
 ## Import Map 与中性原子 SDK
@@ -74,7 +74,7 @@ export const meta = { duration: 'auto' };  // 从音轨推导总时长
 - `JS_ERROR` / `CONSOLE_ERROR`：`mount`/`render` 抛错，或作品调用 `console.error`。
 - `NAN_STYLE`：属性 / 内联样式里出现 `NaN` / `Infinity`。
 - `CSS_ANIMATION`：`@keyframes` / `animation` / `transition` / Web Animations API（违反确定性禁令）。
-- `TEXT_CLIPPED` / `TEXT_OVERFLOW` / `TEXT_OVERLAP` / `TEXT_OUTSIDE_SAFEZONE`：可见文字（含 SVG `<text>`）裁切、越界、重叠或越出激活安全区。
+- `TEXT_CLIPPED` / `TEXT_OVERFLOW` / `TEXT_OVERLAP` / `TEXT_OUTSIDE_SAFEZONE`：可见文字（含 SVG `<text>` 与 Canvas `fillText`/`strokeText`）裁切、越界、重叠或越出安全区（默认开启）。
 - `BLANK_FRAME` / `BLANK_FILM` / `FLAT_FILM`：全黑、全空或纯色异常帧。
 - `NONDETERMINISM`（`--det`）：同一 `t` 两次捕获不一致。
 - `--json` 输出 `{ ok, profile: 'technical', film, meta, samples, issues: [{ code, severity, t, times, message, fix }], summary }`；有 error 时退出码 1。

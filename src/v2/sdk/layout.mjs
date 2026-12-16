@@ -54,6 +54,64 @@ export function safeZone(width, height, platform = 'generic', insets = null) {
   return safeArea({ width, height, platform, insets });
 }
 
+const SAFE_ZONE_ALIASES = Object.freeze({
+  'action-safe': 'action-safe-90',
+  action90: 'action-safe-90',
+  'title-safe': 'title-safe-80',
+  title80: 'title-safe-80',
+});
+
+/** Default platform preset for a frame shape when a film declares none. */
+export function defaultSafeZonePlatform(width, height) {
+  const W = Math.max(1, Number(width) || 1920);
+  const H = Math.max(1, Number(height) || 1080);
+  if (H > W) return 'douyin-9x16';
+  if (W > H) return 'youtube-16x9';
+  return 'generic';
+}
+
+/**
+ * Resolve the effective safe-zone rect for a film. Safe zones are ON by
+ * default: an explicit `safeZone` option wins (`false`/`'none'` disables,
+ * `true` = generic, a string = platform preset, an object = custom rect),
+ * then the film's own `meta.safeZone` / `meta.platform`, then a preset
+ * derived from the frame shape (portrait → Douyin, landscape → YouTube).
+ * Returns `{ x, y, w, h, top, right, bottom, left, platform }` or null.
+ */
+export function resolveSafeZone({ width = 1920, height = 1080, safeZone: option = undefined, meta = null } = {}) {
+  const W = Math.max(1, Number(width) || 1920);
+  const H = Math.max(1, Number(height) || 1080);
+  const declared = option !== undefined ? option : (meta?.safeZone !== undefined ? meta.safeZone : meta?.platform);
+  if (declared === false || declared === null) {
+    // An explicit false/null in meta or options is an opt-out; only a fully
+    // undeclared film falls through to the shape-derived default below.
+    if (option !== undefined || meta?.safeZone !== undefined || meta?.platform !== undefined) return null;
+  }
+  if (declared && typeof declared === 'object') {
+    const x = Number(declared.x);
+    const y = Number(declared.y);
+    const w = Number(declared.w);
+    const h = Number(declared.h);
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+      return {
+        x, y, w, h,
+        left: x, top: y, right: Math.max(0, W - x - w), bottom: Math.max(0, H - y - h),
+        platform: 'custom',
+      };
+    }
+    return null;
+  }
+  if (declared === true) return { ...safeArea({ width: W, height: H, platform: 'generic' }), platform: 'generic' };
+  if (typeof declared === 'string') {
+    const key = declared.trim().toLowerCase();
+    if (!key || key === 'none' || key === 'off') return null;
+    const platform = SAFE_ZONE_ALIASES[key] || SAFE_ZONE_PLATFORMS[key] || key;
+    return { ...safeArea({ width: W, height: H, platform }), platform };
+  }
+  const platform = defaultSafeZonePlatform(W, H);
+  return { ...safeArea({ width: W, height: H, platform }), platform };
+}
+
 /** Modular type scale (neutral ratio; agent picks base & ratio). */
 export function typeScale(base = 32, ratio = 1.25, steps = 6) {
   const b = Math.max(1, Number(base) || 32);

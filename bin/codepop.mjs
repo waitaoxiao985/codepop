@@ -27,10 +27,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_PATH = path.resolve(__dirname, '../package.json');
 const BUNDLED_SKILL_DIR = path.resolve(__dirname, '../skills/codepop');
 const VALID_ASPECTS = Object.freeze(['9:16', '16:9', '1:1']);
+const V2_VALID_ASPECTS = Object.freeze(['9:16', '16:9', '1:1', '3:4', '4:3']);
 const VALID_LANGS = Object.freeze(['en', 'zh', 'auto']);
 const BOOL_FLAGS = new Set([
   'help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full',
-  'dry-run', 'gpu', 'json', 'det', 'motion-blur', 'no-audio', 'legacy', 'audit',
+  'dry-run', 'gpu', 'json', 'det', 'motion-blur', 'no-audio', 'legacy', 'audit', 'no-settle',
 ]);
 const AGENT_SKILL_ROOTS = [['.agents'], ['.claude'], ['.codex'], ['.cursor'], ['.gemini', 'antigravity']];
 
@@ -55,13 +56,14 @@ function printHelp() {
 ${c.bold}USAGE${c.reset}: codepop <command> [options]
 
 ${c.bold}COMMANDS (v2 Code-First)${c.reset}
-  ${c.cyan}init${c.reset} [dir|film.mjs|storyboard.json] [--aspect 9:16|16:9|1:1] [--legacy] [--force]
+  ${c.cyan}init${c.reset} [dir|film.mjs|storyboard.json] [--aspect 9:16|16:9|1:1|3:4|4:3] [--legacy] [--force]
     Create starter v2 film.mjs + brief.md (or legacy v1 JSON if target ends in .json / --legacy)
   ${c.cyan}styleframe${c.reset} <film.mjs> [--times 0,2.5,5 | --count 3] [--out dir]
     Fast static PNG styleframes (no ffmpeg); --width --height --fps --duration --no-audio
-    --safe-zone [generic|douyin-9x16|reels-9x16|shorts-9x16|youtube-16x9|action-safe-90|title-safe-80]
-  ${c.cyan}check${c.reset} <film.mjs> [--json] [--samples 12] [--det] [--strict]
-    Objective technical gate (JS errors, NaN, CSS animation, blank frames, clipping)
+    --safe-zone [generic|douyin-9x16|reels-9x16|shorts-9x16|youtube-16x9|action-safe-90|title-safe-80|none]
+    Safe zone is ON by default (meta.platform / frame shape); guide is drawn on styleframes
+  ${c.cyan}check${c.reset} <film.mjs> [--json] [--samples 12] [--times 0,2.5,5] [--det] [--strict] [--safe-zone [platform|none]]
+    Objective technical gate (JS errors, NaN, CSS animation, blank frames, clipping, safe zone)
   ${c.cyan}preview${c.reset} <film.mjs|storyboard.json> [--port 4321] [--no-audio] [--audio]
     Launch Studio v2 hot-reload preview (or legacy Studio for .json)
   ${c.cyan}render${c.reset} <film.mjs|storyboard.json> [options]
@@ -70,6 +72,8 @@ ${c.bold}COMMANDS (v2 Code-First)${c.reset}
     --engine <auto|cdp|webcodecs>  --quality <draft|standard|delivery>  --jpeg-quality <1-100>  --format <jpeg|png>
     --concurrency <auto|n>  --supersample <1|1.25|1.5|2>  --gpu  --browser-gpu <auto|hardware|software>
     --det  --srt <path.srt>  --sheet <N|t1,t2,...>  --cols <n>  --tile-width <n>  --audit
+    --audit-profile <technical|douyin-knowledge>  --allow-ranges <s1-e1,s2-e2>
+    --safe-zone [platform|none]  --no-settle (skip capture paint-settle; faster, flash-prone)
     --resume-dir <dir>  --segment-sec <sec>
   ${c.cyan}audit${c.reset} <mp4> [--script <storyboard>] [--profile technical|douyin-knowledge] [--json] [--strict]
     technical (default): dark/freeze/pops; douyin-knowledge adds >3s static, FLOOD, HOOK, Seam
@@ -319,13 +323,17 @@ const V2_ASPECT_DIMS = Object.freeze({
   '16:9': { width: 1920, height: 1080 },
   '9:16': { width: 1080, height: 2060 },
   '1:1': { width: 1080, height: 1080 },
+  '3:4': { width: 1080, height: 1440 },
+  '4:3': { width: 1440, height: 1080 },
 });
 
 function createStarterFilmSource({ title = 'my-film', width = 1920, height = 1080 }) {
   const safeTitle = String(title || 'my-film').replace(/['\\]/g, '');
+  const platform = height > width ? 'douyin-9x16' : (width > height ? 'youtube-16x9' : 'generic');
   return `// CodePop v2 Code-First starter film.
 // Pure deterministic render(timeSec, ctx, state) — no Date.now(), Math.random(), or CSS @keyframes.
-import { clamp, easeOutCubic, spring } from 'codepop';
+// Layout inside ctx.safeZone (on by default) so platform UI / fullscreen crop never covers text.
+import { clamp, easeOutCubic, spring, safeArea } from 'codepop';
 
 export const meta = {
   title: '${safeTitle}',
@@ -333,6 +341,7 @@ export const meta = {
   height: ${height},
   fps: 30,
   duration: 6,
+  platform: '${platform}',
 };
 
 export function mount(root, ctx) {
@@ -351,18 +360,18 @@ export function render(t, ctx) {
   g.fillStyle = '#0D1017';
   g.fillRect(0, 0, W, H);
 
-  // Subtle architectural rule lines
+  // Architectural rule lines on the safe-zone boundary
+  const zone = ctx.safeZone || safeArea({ width: W, height: H, platform: meta.platform });
   g.strokeStyle = 'rgba(244, 240, 232, 0.08)';
   g.lineWidth = 1;
-  const pad = Math.round(Math.min(W, H) * 0.08);
-  g.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+  g.strokeRect(zone.x, zone.y, zone.w, zone.h);
 
   g.save();
   g.globalAlpha = clamp(intro * outFade, 0, 1);
   const titleSize = Math.round(Math.min(W, H) * 0.085);
   const subSize = Math.round(titleSize * 0.32);
-  const cx = W * 0.5;
-  const cy = H * 0.48 + (1 - intro) * 28;
+  const cx = zone.x + zone.w * 0.5;
+  const cy = zone.y + zone.h * 0.48 + (1 - intro) * 28;
 
   g.fillStyle = '#F4F0E8';
   g.textAlign = 'center';
@@ -423,7 +432,7 @@ async function cmdInit(positionals, flags) {
     return 0;
   }
 
-  const aspectChoices = resolveChoiceFlags(flags, [['aspect', VALID_ASPECTS, '16:9']], 'Unknown');
+  const aspectChoices = resolveChoiceFlags(flags, [['aspect', V2_VALID_ASPECTS, '16:9']], 'Unknown');
   if (!aspectChoices) return 1;
   const dims = V2_ASPECT_DIMS[aspectChoices.aspect] || V2_ASPECT_DIMS['16:9'];
 
@@ -503,12 +512,17 @@ function detectSkillTargets(explicitTarget) {
     return explicitTarget.split(',').map((s) => s.trim()).filter(Boolean).map((item) => {
       const p = item === '~' ? home : /^~[\\/]/.test(item) ? path.join(home, item.slice(2)) : item;
       const expanded = path.resolve(p);
-      return path.basename(expanded).toLowerCase() === 'skills' ? path.join(expanded, 'codepop') : expanded;
+      return ['skills', 'custom-skills'].includes(path.basename(expanded).toLowerCase())
+        ? path.join(expanded, 'codepop')
+        : expanded;
     });
   }
   const detected = AGENT_SKILL_ROOTS
     .filter((parts) => fs.existsSync(path.join(home, ...parts)))
     .map((parts) => path.join(home, ...parts, 'skills', 'codepop'));
+  // Muse keeps custom skills in ~/workspace/custom-skills/<name>.
+  const museSkills = path.join(home, 'workspace', 'custom-skills');
+  if (fs.existsSync(museSkills)) detected.push(path.join(museSkills, 'codepop'));
   return detected.length > 0 ? detected : [path.join(home, '.agents', 'skills', 'codepop')];
 }
 
@@ -522,29 +536,57 @@ function copyDirRecursive(srcDir, destDir) {
   }
 }
 
+const SKILL_STAMP_FILE = '.codepop-skill.json';
+
+function readSkillStamp(destDir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(destDir, SKILL_STAMP_FILE), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
 async function cmdInstallSkill(_pos, flags) {
   if (!fs.existsSync(path.join(BUNDLED_SKILL_DIR, 'SKILL.md'))) return fail(`Bundled skill not found in ${BUNDLED_SKILL_DIR}`);
   const dryRun = Boolean(flags['dry-run']);
   const force = Boolean(flags.force);
   const targets = detectSkillTargets(typeof flags.target === 'string' ? flags.target : '');
-  console.log(`${c.bold}${c.magenta}CodePop Skill Installer${c.reset}${dryRun ? ` ${c.yellow}(dry-run)${c.reset}` : ''} (${BUNDLED_SKILL_DIR})`);
+  console.log(`${c.bold}${c.magenta}CodePop Skill Installer${c.reset}${dryRun ? ` ${c.yellow}(dry-run)${c.reset}` : ''} v${VERSION} (${BUNDLED_SKILL_DIR})`);
 
   let installed = 0;
+  let updated = 0;
   let skipped = 0;
   for (const destDir of targets) {
-    if (fs.existsSync(path.join(destDir, 'SKILL.md')) && !force) {
+    const exists = fs.existsSync(path.join(destDir, 'SKILL.md'));
+    const stamp = exists ? readSkillStamp(destDir) : null;
+    const upToDate = exists && stamp?.version === VERSION;
+    if (upToDate && !force) {
       skipped += 1;
-      console.log(`  ${c.yellow}[SKIP]${c.reset}      ${destDir}`);
-    } else if (dryRun) {
-      installed += 1;
-      console.log(`  ${c.cyan}[DRY-RUN]${c.reset}   ${destDir}`);
+      console.log(`  ${c.yellow}[SKIP]${c.reset}      ${destDir} (v${VERSION} already installed)`);
+      continue;
+    }
+    const action = exists ? 'UPDATED' : 'INSTALLED';
+    const detail = exists ? ` (${stamp?.version ? `v${stamp.version}` : 'unstamped'} -> v${VERSION})` : '';
+    if (dryRun) {
+      if (exists) updated += 1; else installed += 1;
+      console.log(`  ${c.cyan}[DRY-RUN]${c.reset}   ${destDir} (would ${exists ? 'update' : 'install'}${detail})`);
     } else {
       copyDirRecursive(BUNDLED_SKILL_DIR, destDir);
-      installed += 1;
-      console.log(`  ${c.green}[INSTALLED]${c.reset} ${destDir}`);
+      fs.writeFileSync(
+        path.join(destDir, '.codepop-origin.json'),
+        `${JSON.stringify({ engineDir: path.resolve(BUNDLED_SKILL_DIR, '..', '..'), version: VERSION }, null, 2)}\n`,
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(destDir, SKILL_STAMP_FILE),
+        `${JSON.stringify({ name: 'codepop', version: VERSION, installedAt: new Date().toISOString() }, null, 2)}\n`,
+        'utf8',
+      );
+      if (exists) updated += 1; else installed += 1;
+      console.log(`  ${c.green}[${action}]${c.reset} ${destDir}${detail}`);
     }
   }
-  console.log(`${dryRun ? 'Dry-run complete' : 'Done'}: ${installed} ${dryRun ? 'planned' : 'installed'}, ${skipped} skipped.`);
+  console.log(`${dryRun ? 'Dry-run complete' : 'Done'}: ${installed} ${dryRun ? 'planned' : 'installed'}, ${updated} ${dryRun ? 'updates planned' : 'updated'}, ${skipped} skipped.`);
   return 0;
 }
 
@@ -946,14 +988,15 @@ async function cmdStyleframe(positionals, flags) {
     if (!times.length) return fail('Invalid --times: provide comma-separated seconds (e.g. 0,2.5,5).');
   }
   const count = flags.count !== undefined ? parsePositiveInt(flags.count, 'count') : 3;
-  const safeZone = flags['safe-zone'] === undefined ? false : (flags['safe-zone'] === true ? true : String(flags['safe-zone']));
+  const safeZone = flags['safe-zone'] === undefined ? undefined : (flags['safe-zone'] === true ? true : String(flags['safe-zone']));
   const browserGpu = flags['browser-gpu'] === undefined ? 'software' : String(flags['browser-gpu']);
   if (!BROWSER_GPU_MODES.includes(browserGpu)) return fail(`Invalid --browser-gpu "${browserGpu}".`);
   console.log(`${c.bold}${c.magenta}CodePop Styleframe${c.reset}  ${resolved}`);
   try {
     const res = await renderV2Styleframes({
       filmPath: resolved, times, count, outDir: resolvePathFlag(flags, 'out'),
-      ...v2Overrides(flags), safeZone, browserGpu, noAudio: Boolean(flags['no-audio']), onProgress: v2Progress('styleframe'),
+      ...v2Overrides(flags), safeZone, settle: !flags['no-settle'],
+      browserGpu, noAudio: Boolean(flags['no-audio']), onProgress: v2Progress('styleframe'),
     });
     console.log(`${c.green}✓${c.reset} ${res.files.length} styleframe(s) → ${res.outDir}  (${res.meta.width}×${res.meta.height})`);
     for (const f of res.files) console.log(`  ${f}`);
@@ -966,7 +1009,8 @@ async function cmdStyleframe(positionals, flags) {
 const V2_RENDER_FLAGS = new Set([
   'out', 'width', 'height', 'fps', 'duration', 'concurrency', 'format', 'quality', 'jpeg-quality',
   'supersample', 'gpu', 'browser-gpu', 'engine', 'det', 'srt', 'sheet', 'cols', 'tile-width',
-  'audit', 'resume-dir', 'segment-sec', 'no-audio',
+  'audit', 'audit-profile', 'allow-ranges', 'safe-zone', 'no-settle',
+  'resume-dir', 'segment-sec', 'no-audio',
 ]);
 const V1_ONLY_RENDER_FLAGS = new Set([
   'theme', 'style', 'bgm', 'no-bgm', 'no-vo', 'aspect', 'stills', 'motion',
@@ -1041,6 +1085,14 @@ async function cmdRenderV2(resolved, flags) {
   const cols = flags.cols !== undefined ? parsePositiveInt(flags.cols, 'cols') : 4;
   const tileWidth = flags['tile-width'] !== undefined ? parsePositiveInt(flags['tile-width'], 'tile-width') : 480;
   const noAudio = Boolean(flags['no-audio']);
+  const safeZone = flags['safe-zone'] === undefined
+    ? undefined
+    : (flags['safe-zone'] === true ? true : String(flags['safe-zone']));
+  const settle = !flags['no-settle'];
+  if (flags['audit-profile'] !== undefined
+    && !['technical', 'douyin-knowledge', 'douyin', 'tech'].includes(String(flags['audit-profile']).toLowerCase())) {
+    return fail(`Invalid --audit-profile "${flags['audit-profile']}". Expected: technical, douyin-knowledge`);
+  }
   const ffmpegBin = checkAudioTools()?.ffmpeg || null;
 
   try {
@@ -1059,7 +1111,7 @@ async function cmdRenderV2(resolved, flags) {
       console.log(`${c.bold}${c.magenta}CodePop v2 Sheet${c.reset}  ${resolved} -> ${sheetOut}`);
       const res = await renderV2Sheet({
         filmPath: resolved, sheet, outPath: sheetOut, cols, tileWidth,
-        ...overrides, browserGpu, ffmpegBin, noAudio, onProgress: v2Progress('sheet'),
+        ...overrides, safeZone, settle, browserGpu, ffmpegBin, noAudio, onProgress: v2Progress('sheet'),
       });
       console.log(`${c.green}✓${c.reset} Contact sheet (${res.count} cells, timestamps burned) → ${res.outPath}`);
       return 0;
@@ -1074,7 +1126,7 @@ async function cmdRenderV2(resolved, flags) {
       filmPath: resolved, outPath: mp4Out, ...overrides,
       concurrency, format, quality: jpegQuality, jpegQuality, qualityPreset,
       supersample, gpuEncoder, verifyDet, srtPath: resolvedSrtPath, resumeDir, segmentSec,
-      browserGpu, ffmpegBin, noAudio, engine, onProgress: v2Progress('render'),
+      browserGpu, ffmpegBin, noAudio, engine, safeZone, settle, onProgress: v2Progress('render'),
     });
     console.log(`${c.green}✓${c.reset} Done → ${res.outPath}  (${res.totalFrames} frames, ${res.meta.width}×${res.meta.height}@${res.meta.fps}${res.hasAudio ? ', audio' : ', silent'}${res.engine ? `, ${res.engine}` : ''})`);
     if (res.srtPath) console.log(`  Subtitles:  ${res.srtPath} (${fmtBytes(fileSize(res.srtPath))})`);
@@ -1087,22 +1139,23 @@ async function cmdRenderV2(resolved, flags) {
       console.log(`${c.bold}${c.magenta}CodePop v2 Sheet${c.reset}  ${resolved} -> ${sheetOut}`);
       const sRes = await renderV2Sheet({
         filmPath: resolved, sheet, outPath: sheetOut, cols, tileWidth,
-        ...overrides, browserGpu, ffmpegBin, noAudio, onProgress: v2Progress('sheet'),
+        ...overrides, safeZone, settle, browserGpu, ffmpegBin, noAudio, onProgress: v2Progress('sheet'),
       });
       console.log(`${c.green}✓${c.reset} Contact sheet (${sRes.count} cells, timestamps burned) → ${sRes.outPath}`);
     }
 
     if (flags.audit) {
       const auditReport = await auditVideo(res.outPath, {
-        profile: 'technical',
+        profile: flags['audit-profile'] || 'technical',
         filmPath: resolved,
+        allowRanges: typeof flags['allow-ranges'] === 'string' ? flags['allow-ranges'] : undefined,
         expectAudio: !noAudio,
       });
       const statusBadge = auditReport.ok ? `${c.green}PASS${c.reset}` : `${c.red}FAIL${c.reset}`;
       const errCnt = auditReport.summary?.errors ?? 0;
       const warnCnt = auditReport.summary?.warnings ?? 0;
       const scorePart = auditReport.score !== null && auditReport.score !== undefined ? ` score=${auditReport.score}/100` : '';
-      console.log(`${c.bold}${c.magenta}CodePop Audit${c.reset}  ${statusBadge}${scorePart} (profile=technical, ${errCnt} error(s), ${warnCnt} warning(s))`);
+      console.log(`${c.bold}${c.magenta}CodePop Audit${c.reset}  ${statusBadge}${scorePart} (profile=${auditReport.profile}, ${errCnt} error(s), ${warnCnt} warning(s))`);
       for (const issue of auditReport.issues) {
         const badge = issue.severity === 'error' ? `${c.red}[${issue.code}]${c.reset}` : `${c.yellow}[${issue.code}]${c.reset}`;
         console.log(`  ${badge} ${issue.message}`);
@@ -1118,18 +1171,24 @@ async function cmdRenderV2(resolved, flags) {
 
 async function cmdCheck(positionals, flags) {
   const resolved = requireTargetFile(positionals,
-    'codepop check <film.mjs> [--json] [--samples 12] [--det] [--safe-zone [platform]] [--width N --height N --fps N --duration N]');
+    'codepop check <film.mjs> [--json] [--samples 12] [--times 0,2.5,5] [--det] [--safe-zone [platform|none]] [--width N --height N --fps N --duration N]');
   if (!resolved) return 1;
   if (!isV2Film(resolved)) return fail('check expects a v2 Code-First film module (.mjs).');
   const browserGpu = flags['browser-gpu'] === undefined ? 'software' : String(flags['browser-gpu']);
   if (!BROWSER_GPU_MODES.includes(browserGpu)) return fail(`Invalid --browser-gpu "${browserGpu}". Expected: ${BROWSER_GPU_MODES.join(', ')}`);
   const samples = flags.samples !== undefined ? parsePositiveInt(flags.samples, 'samples') : 12;
+  let times = null;
+  if (flags.times !== undefined) {
+    if (typeof flags.times !== 'string') return fail('Invalid --times: provide comma-separated seconds (e.g. 0,2.5,5).');
+    times = flags.times.split(',').map((v) => Number(v.trim())).filter((n) => Number.isFinite(n) && n >= 0);
+    if (!times.length) return fail('Invalid --times: provide comma-separated seconds (e.g. 0,2.5,5).');
+  }
   const safeZone = flags['safe-zone'] === undefined
     ? undefined
     : (flags['safe-zone'] === true ? true : String(flags['safe-zone']));
   try {
     const report = await checkFilm({
-      filmPath: resolved, samples, det: Boolean(flags.det), ...v2Overrides(flags),
+      filmPath: resolved, samples, times, det: Boolean(flags.det), settle: !flags['no-settle'], ...v2Overrides(flags),
       ...(safeZone !== undefined ? { safeZone } : {}),
       browserGpu, noAudio: Boolean(flags['no-audio']),
       onProgress: flags.json ? undefined : ({ phase, frame, totalFrames, percent }) => {

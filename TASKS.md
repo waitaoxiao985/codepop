@@ -1,4 +1,6 @@
 ﻿## doing
+- [x] **Skill 自举版（同分支，未 push）**：`skills/codepop/scripts/{bootstrap,codepop,pipeline}.mjs` 定位/克隆引擎+一键流水线，`install-skill` 版本戳自动更新+Muse 目标，SKILL 双语触发/四档 profiles/QA 手册；已装入 `~/workspace/custom-skills/codepop` 并实测独立克隆 v2.1.0
+- [x] **P0 闪帧根治 + 安全区默认开（分支 `feat/p0-flash-safezone`，未 push）**：抓帧 settle/预热/probe 不复用、audit 结构 MAD 闪帧（含首尾帧、`meta.cuts`）、`render --audit-profile/--allow-ranges`；安全区默认开（`resolveSafeZone`）、Canvas 文字探针、`check --times`+cue 边界、`init` 3:4/4:3；`npm test` 159/0/11skip（无 Chrome），待确认合并打版
 - [x] **熄灯以后·另一版 第1集（16:9 / 232s 抖音成片交付）**：`productions/after-lights-out-ep1/output/after-lights-out-ep1.mp4`（1920×1080@30fps / H.264 BT.709 / 48kHz AAC 立体声 / 232.0s / 244.53MB）+ 封面 `cover/cover-16x9.png` + 接触表 `output/sheet.png` + `publish.md`；9 张实景素材 + 16 轨无风扇定制恐怖拟音 + 两轮 24 帧精修 + `check --det` 0 error；待老板审片发布
 - [ ] **great-circle-route 抖音短片**：已迁至 `productions/great-circle-route/`；待关口① brief 确认 → 静帧 → 成片 → 质检 → 运营
 - [ ] **measured-from-the-core 抖音短片（16:9 / 24s）**：已迁至 `productions/measured-from-the-core/`，两轮质检 PASS，待老板审片签收
