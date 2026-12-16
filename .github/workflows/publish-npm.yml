@@ -1,6 +1,11 @@
 name: Publish to npm
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
+permissions:
+  id-token: write
+  contents: write
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -10,6 +15,27 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
-      - run: npm publish --access public
+      - name: Publish to npm (OIDC trusted publishing, token fallback)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="v$(node -p "require('./package.json').version")"
+          fi
+          VERSION="${TAG#v}"
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { grab=1; next }
+            grab && /^## \[/ { exit }
+            grab { print }
+          ' CHANGELOG.md > /tmp/release-notes.md
+          if [ -s /tmp/release-notes.md ]; then
+            gh release create "$TAG" --title "CodePop $TAG" --notes-file /tmp/release-notes.md || gh release view "$TAG"
+          else
+            gh release create "$TAG" --title "CodePop $TAG" --generate-notes || gh release view "$TAG"
+          fi
