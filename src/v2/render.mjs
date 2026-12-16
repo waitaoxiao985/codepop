@@ -34,6 +34,7 @@ import { resolveSafeZone } from './sdk/layout.mjs';
 import { buildAudioTimeline } from './audio-timeline.mjs';
 import { writeWav } from '../audio/synth.mjs';
 import { checkAudioTools } from '../audio/voiceover.mjs';
+import { resumeGuard } from './provenance.mjs';
 
 export { MAX_BROWSER_INSTANCES };
 export const MAX_WC_CHUNK_BYTES = 8 * 1024 * 1024;
@@ -1333,6 +1334,7 @@ export async function renderV2Video({
     }
 
     let engineDecision;
+    let engineFallback = null;
     if (engine === 'cdp') {
       engineDecision = resolveV2RenderEngine('cdp');
     } else if (ss > 1 && engine !== 'webcodecs') {
@@ -1406,16 +1408,23 @@ export async function renderV2Video({
         await probe.evaluate('window.__CODEPOP_V2_WC_ABORT__ = true', { timeoutMs: 2000 }).catch(() => {});
         await probe.close().catch(() => {});
         probe = null;
+        if (engine === 'webcodecs') {
+          const disq = new Error(`WEBCODECS_DISQUALIFIED: explicit --engine webcodecs failed (${firstLine(err)}); not falling back. Use --engine auto to allow CDP fallback.`);
+          disq.code = 'WEBCODECS_DISQUALIFIED';
+          throw disq;
+        }
+        engineFallback = { from: 'webcodecs', to: 'cdp', reason: firstLine(err) };
         onProgress?.({
           phase: 'browser',
           message: `WebCodecs unavailable (${firstLine(err)}); falling back to CDP — no frames dropped.`,
         });
       }
     } else if (engine === 'webcodecs') {
-      onProgress?.({
-        phase: 'browser',
-        message: `WebCodecs ineligible (${engineDecision.reason}); falling back to CDP — no frames dropped.`,
-      });
+      const disq = new Error(`WEBCODECS_DISQUALIFIED: explicit --engine webcodecs but film is ineligible (${engineDecision.reason}). Use --engine auto to allow CDP fallback.`);
+      disq.code = 'WEBCODECS_DISQUALIFIED';
+      throw disq;
+    } else if (engineDecision.requested === 'auto' && /fallback/.test(engineDecision.reason || '')) {
+      engineFallback = { from: 'webcodecs', to: 'cdp', reason: engineDecision.reason };
     }
 
     // CDP path: multi-browser pool + ordered image2pipe + crash respawn + optional segmented resume.
@@ -1481,6 +1490,17 @@ export async function renderV2Video({
     if (useSegmentedResume) {
       const absResumeDir = path.resolve(resumeDir);
       await fsPromises.mkdir(absResumeDir, { recursive: true });
+      const reusable = resumeGuard(absResumeDir, {
+        filmPath: loaded.filmPath,
+        engineVersion: meta.engineVersion || 'unknown',
+        render: {
+          width: meta.width, height: meta.height, fps: meta.fps, duration: meta.duration,
+          totalFrames, qualityPreset, supersample: ss, format: imgFormat, segmentSec: segmentSec || 60,
+        },
+      });
+      if (!reusable) {
+        onProgress?.({ phase: 'render', message: 'RESUME_INVALIDATED: film/params changed; stale segments cleared, rendering from frame 0.' });
+      }
       const ranges = computeSegmentRanges(totalFrames, meta.fps, segmentSec || 60);
       const segPaths = [];
       for (const seg of ranges) {
@@ -1587,6 +1607,7 @@ export async function renderV2Video({
       hasAudio,
       cues: audio.cues,
       engine: 'cdp',
+      engineFallback,
       encoder: videoEncoder,
       srtPath: finalSrtPath,
       determinism: detResult,

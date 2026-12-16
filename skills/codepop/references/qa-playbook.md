@@ -22,7 +22,9 @@
 - 全屏铺满裁左右（抖音等）：重要文字留在安全区内，背景可以出血。装饰性文字可加 `data-safe-ignore` 豁免检查。
 - 封面与成片分别排版：`styleframe --width/--height` 改的是布局不是裁切，竖 3:4、横 4:3 各出一张。
 
-## 交错文件 / 旧成片
+## 交错文件（v2.3 起有机器校验）
+
+- `audit <mp4> --film <film.mjs>` 自动校来源清单：`STALE_ARTIFACT`=源码改了没重渲；`ARTIFACT_MODIFIED`=MP4 被换过；`SIDECAR_MISSING`=旧引擎产物，`--strict-provenance` 时算错误。 / 旧成片
 
 - 每次改 `film.mjs`/`scenes/` 后重新 render，核对输出文件修改时间晚于源码。
 - 交付前 `audit` 的正是要交付的那个文件路径，不要凭记忆。

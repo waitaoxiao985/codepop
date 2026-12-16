@@ -24,6 +24,12 @@ node scripts/pipeline.mjs film.mjs --out output/film.mp4   # check→render→au
 ```
 下文 `codepop ...` 均可替换为 `node scripts/codepop.mjs ...`。
 
+## 0.6 机器可读输出与防交错（v2.3+）
+
+- 所有命令支持 `--json`：stdout 只有一个信封 `{ok, command, data, warnings, errors}`，日志走 stderr。Agent 解析信封，不要刮日志。
+- render 自动写 `<out>.mp4.codepop.json` 来源清单；交付前跑 `audit <mp4> --film <film.mjs>`，报 `STALE_ARTIFACT` 说明源码改过没重渲，**禁止交付旧片**。
+- 外部配音字幕：`audio = { cuesSrc: './vo.srt', tracks: [...] }` 或轨道级 `cuesSrc`（SRT/VTT/JSON/Whisper），不用把 cues 写死进 film.mjs。
+
 ## 1. 工作流闭环（先选档，见 references/profiles.md）
 - **quick 快产**（热点/数据播报）：跳过访谈，一句话定题 → 一张 styleframe → pipeline 一键出片。
 - **director 精品**：走下面全流程。**douyin / desktop** 两档见 profiles。

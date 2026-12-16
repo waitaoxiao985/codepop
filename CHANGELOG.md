@@ -5,6 +5,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-16
+
+### Added
+- **CLI `--json` envelope (all commands)**: stdout carries exactly one `{schemaVersion, command, ok, version, durationMs, data, warnings, errors}` document; human logs go to stderr. Unknown command exits 2 with a JSON error. `pipeline.mjs` now parses envelopes instead of scraping logs.
+- **Provenance sidecars (anti-stale delivery)**: render stamps `<out>.mp4.codepop.json` (film input-graph hash covering submodules/audio/cuesSrc, render params, artifact SHA-256). `audit --film` verifies it (`STALE_ARTIFACT` / `ARTIFACT_MODIFIED` errors, `SIDECAR_MISSING` warning, `--strict-provenance` / `--no-provenance`). Segmented resume validates a fingerprint stamp and clears stale segments instead of splicing old frames.
+- **External subtitles `cuesSrc`**: `audio.cuesSrc` or per-track `cuesSrc` loads SRT/VTT/JSON (incl. Whisper segments) in Node, offsets by track start, wins over TTS cues; dirty-format tolerant, `CUE_BEYOND_DURATION` warning.
+
+### Changed
+- **WebCodecs fallback contract**: only `--engine auto` falls back to CDP (reported as `engineFallback`); explicit `--engine webcodecs` now hard-fails with `WEBCODECS_DISQUALIFIED` instead of silently switching engines.
+
 ## [2.2.0] - 2026-12-16
 
 ### Fixed

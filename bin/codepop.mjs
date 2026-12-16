@@ -20,6 +20,8 @@ import { generateStoryboardFromRepo } from '../src/from-repo.mjs';
 import { renderV2Styleframes, renderV2Sheet, renderV2Video, startV2Preview } from '../src/v2/render.mjs';
 import { loadFilmModule } from '../src/v2/film-loader.mjs';
 import { checkFilm, formatCheckReport } from '../src/v2/check.mjs';
+import { beginJson, setResult, envelope } from '../src/v2/cli/output.mjs';
+import { writeSidecar, invalidateSidecar, verifyProvenance, sidecarPath } from '../src/v2/provenance.mjs';
 
 const isV2Film = (p) => /\.mjs$/i.test(String(p || ''));
 
@@ -31,7 +33,7 @@ const V2_VALID_ASPECTS = Object.freeze(['9:16', '16:9', '1:1', '3:4', '4:3']);
 const VALID_LANGS = Object.freeze(['en', 'zh', 'auto']);
 const BOOL_FLAGS = new Set([
   'help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full',
-  'dry-run', 'gpu', 'json', 'det', 'motion-blur', 'no-audio', 'legacy', 'audit', 'no-settle',
+  'dry-run', 'gpu', 'json', 'det', 'motion-blur', 'no-audio', 'legacy', 'audit', 'no-settle', 'no-provenance', 'strict-provenance',
 ]);
 const AGENT_SKILL_ROOTS = [['.agents'], ['.claude'], ['.codex'], ['.cursor'], ['.gemini', 'antigravity']];
 
@@ -75,11 +77,11 @@ ${c.bold}COMMANDS (v2 Code-First)${c.reset}
     --audit-profile <technical|douyin-knowledge>  --allow-ranges <s1-e1,s2-e2>
     --safe-zone [platform|none]  --no-settle (skip capture paint-settle; faster, flash-prone)
     --resume-dir <dir>  --segment-sec <sec>
-  ${c.cyan}audit${c.reset} <mp4> [--script <storyboard>] [--profile technical|douyin-knowledge] [--json] [--strict]
+  ${c.cyan}audit${c.reset} <mp4> [--film <film.mjs>] [--script <storyboard>] [--profile technical|douyin-knowledge] [--json] [--strict] [--strict-provenance|--no-provenance]
     technical (default): dark/freeze/pops; douyin-knowledge adds >3s static, FLOOD, HOOK, Seam
   ${c.cyan}install-skill${c.reset} [--target <dir,...>] [--dry-run] [--force]
     Install the bundled CodePop Director Skill into detected AI coding agent directories
-  ${c.cyan}doctor${c.reset} [--strict]
+  ${c.cyan}doctor${c.reset} [--strict] [--json]   (every command accepts --json: one JSON envelope on stdout, logs on stderr)
     Check Node (>=22), Chrome/Edge, ffmpeg & optional edge-tts
 
 ${c.bold}LEGACY v1 COMMANDS (.json storyboards)${c.reset}
@@ -308,6 +310,7 @@ async function cmdValidate(positionals, flags = {}) {
     console.log(`\n  ${c.green}[lint]${c.reset} Subtitles OK (${lint.stats.count} cues | avg=${lint.stats.avgCharsPerSec} chars/s | max=${lint.stats.maxCharsPerSec} chars/s | em-dash=${lint.stats.emDashCount})`);
   }
 
+  setResult({ valid: true, title: m.title || null, scenes: plan.scenes.length, duration: plan.totalDuration });
   const seam = checkSeamGate(plan);
   if (!printedLint) console.log('');
   const seamColor = seam.issues.length === 0 ? c.green : seam.passed ? c.yellow : c.red;
@@ -464,6 +467,7 @@ async function cmdInit(positionals, flags) {
     wroteBrief = true;
   }
 
+  setResult({ filmPath, briefPath, aspect: aspectChoices.aspect, width: dims.width, height: dims.height });
   const relFilm = path.relative(process.cwd(), filmPath) || 'film.mjs';
   const slug = deriveFilmSlug(filmPath, { meta: { title } });
   console.log(`${c.green}✔ Created v2 starter film:${c.reset} ${filmPath}`);
@@ -587,6 +591,7 @@ async function cmdInstallSkill(_pos, flags) {
     }
   }
   console.log(`${dryRun ? 'Dry-run complete' : 'Done'}: ${installed} ${dryRun ? 'planned' : 'installed'}, ${updated} ${dryRun ? 'updates planned' : 'updated'}, ${skipped} skipped.`);
+  setResult({ dryRun, installed, updated, skipped, targets });
   return 0;
 }
 
@@ -616,6 +621,7 @@ async function cmdDoctor(_pos, flags) {
   console.log(`${c.bold}${c.magenta}CodePop Doctor${c.reset} ${c.dim}(v${VERSION})${c.reset}`);
   for (const [tag, label, info] of rows) console.log(`  ${tag} ${label}  ${info}`);
   console.log(coreReady ? `${c.green}✔ Ready to preview and render!${c.reset}` : `${c.yellow}! Some required tools are missing.${c.reset}`);
+  setResult({ coreReady, node: process.version, browser: browserPath, ffmpeg: audioTools.ffmpeg || null, edgeTts: audioTools.edgeTts || null });
   return flags.strict && !coreReady ? 1 : 0;
 }
 
@@ -908,11 +914,19 @@ async function cmdAudit(positionals, flags) {
     blackPixTh,
     allowRanges,
   });
-  const exitCode = (!report.ok || (flags.strict && (report.summary?.warnings || 0) > 0)) ? 1 : 0;
-  if (flags.json) {
-    console.log(JSON.stringify(report, null, 2));
-    return exitCode;
+  if (filmPath && !flags['no-provenance']) {
+    const provIssues = verifyProvenance(resolved, filmPath, { strict: Boolean(flags['strict-provenance']) });
+    if (provIssues.length) {
+      report.issues.push(...provIssues);
+      report.summary = report.summary || { errors: 0, warnings: 0 };
+      report.summary.errors += provIssues.filter((i) => i.severity === 'error').length;
+      report.summary.warnings += provIssues.filter((i) => i.severity !== 'error').length;
+      if (provIssues.some((i) => i.severity === 'error')) report.ok = false;
+    }
   }
+  const exitCode = (!report.ok || (flags.strict && (report.summary?.warnings || 0) > 0)) ? 1 : 0;
+  setResult(report);
+  if (flags.json) return exitCode;
 
   const m = report.metadata;
   const s = report.stats;
@@ -999,6 +1013,7 @@ async function cmdStyleframe(positionals, flags) {
       browserGpu, noAudio: Boolean(flags['no-audio']), onProgress: v2Progress('styleframe'),
     });
     console.log(`${c.green}✓${c.reset} ${res.files.length} styleframe(s) → ${res.outDir}  (${res.meta.width}×${res.meta.height})`);
+    setResult({ files: res.files, outDir: res.outDir, meta: res.meta });
     for (const f of res.files) console.log(`  ${f}`);
     return 0;
   } catch (err) {
@@ -1010,7 +1025,7 @@ const V2_RENDER_FLAGS = new Set([
   'out', 'width', 'height', 'fps', 'duration', 'concurrency', 'format', 'quality', 'jpeg-quality',
   'supersample', 'gpu', 'browser-gpu', 'engine', 'det', 'srt', 'sheet', 'cols', 'tile-width',
   'audit', 'audit-profile', 'allow-ranges', 'safe-zone', 'no-settle',
-  'resume-dir', 'segment-sec', 'no-audio',
+  'resume-dir', 'segment-sec', 'no-audio', 'json',
 ]);
 const V1_ONLY_RENDER_FLAGS = new Set([
   'theme', 'style', 'bgm', 'no-bgm', 'no-vo', 'aspect', 'stills', 'motion',
@@ -1122,6 +1137,7 @@ async function cmdRenderV2(resolved, flags) {
       ? path.join(path.dirname(mp4Out), `${path.basename(mp4Out, path.extname(mp4Out))}.srt`)
       : srtPath;
     console.log(`${c.bold}${c.magenta}CodePop v2 Render${c.reset}  ${resolved} -> ${mp4Out}`);
+    invalidateSidecar(mp4Out);
     const res = await renderV2Video({
       filmPath: resolved, outPath: mp4Out, ...overrides,
       concurrency, format, quality: jpegQuality, jpegQuality, qualityPreset,
@@ -1129,6 +1145,27 @@ async function cmdRenderV2(resolved, flags) {
       browserGpu, ffmpegBin, noAudio, engine, safeZone, settle, onProgress: v2Progress('render'),
     });
     console.log(`${c.green}✓${c.reset} Done → ${res.outPath}  (${res.totalFrames} frames, ${res.meta.width}×${res.meta.height}@${res.meta.fps}${res.hasAudio ? ', audio' : ', silent'}${res.engine ? `, ${res.engine}` : ''})`);
+    let sidecar = null;
+    try {
+      sidecar = writeSidecar(res.outPath, {
+        filmPath: resolved, engineVersion: VERSION,
+        render: {
+          width: res.meta.width, height: res.meta.height, fps: res.meta.fps,
+          duration: res.meta.duration, totalFrames: res.totalFrames,
+          quality: qualityPreset, supersample, engine: res.engine || engine,
+          safeZone: safeZone ?? null, gpu: gpuEncoder,
+        },
+      });
+    } catch (err) {
+      console.warn(`${c.yellow}Note:${c.reset} provenance sidecar not written: ${err.message}`);
+    }
+    setResult({
+      outPath: res.outPath, totalFrames: res.totalFrames, meta: res.meta,
+      hasAudio: res.hasAudio, engine: res.engine || null,
+      engineFallback: res.engineFallback || null,
+      srtPath: res.srtPath || null,
+      sidecar: sidecar ? sidecarPath(res.outPath) : null,
+    });
     if (res.srtPath) console.log(`  Subtitles:  ${res.srtPath} (${fmtBytes(fileSize(res.srtPath))})`);
     if (res.determinism) {
       console.log(`  Det check:  PASS (${res.determinism.matched}/${res.determinism.total} frames verified)`);
@@ -1195,8 +1232,9 @@ async function cmdCheck(positionals, flags) {
         process.stdout.write(`\r  [${phase}] ${frame}/${totalFrames} (${percent}%)   `);
       },
     });
+    setResult(report);
     if (flags.json) {
-      console.log(JSON.stringify(report, null, 2));
+      // envelope printed by main()
     } else {
       if (process.stdout.isTTY) process.stdout.write('\r' + ' '.repeat(64) + '\r');
       console.log(formatCheckReport(report));
@@ -1219,7 +1257,11 @@ async function main() {
   const { positionals, flags } = parseArgs(process.argv.slice(2));
   const command = positionals[0];
   if ((flags.version && !command) || command === 'version') {
-    console.log(VERSION);
+    if (flags.json) {
+      beginJson('version', VERSION);
+      setResult({ version: VERSION });
+      console.log(JSON.stringify(envelope(true), null, 2));
+    } else console.log(VERSION);
     return 0;
   }
   if (flags.help || !command || command === 'help') {
@@ -1227,7 +1269,33 @@ async function main() {
     return 0;
   }
   const handler = COMMANDS[command];
-  return handler ? handler(positionals.slice(1), flags) : fail(`Unknown command "${command}".\nRun "codepop --help" for usage.`);
+  if (!handler) {
+    if (flags.json) {
+      beginJson(command, VERSION);
+      setResult(null, { errors: [{ code: 'UNKNOWN_COMMAND', message: `Unknown command "${command}".`, fix: 'Run "codepop --help" for usage.' }] });
+      console.log(JSON.stringify(envelope(false), null, 2));
+      return 2;
+    }
+    return fail(`Unknown command "${command}".\nRun "codepop --help" for usage.`);
+  }
+  if (!flags.json) return handler(positionals.slice(1), flags);
+  beginJson(command, VERSION);
+  const origLog = console.log;
+  const origInfo = console.info;
+  console.log = (...args) => console.error(...args);
+  console.info = (...args) => console.error(...args);
+  let code;
+  try {
+    code = await handler(positionals.slice(1), flags);
+  } catch (err) {
+    setResult(null, { errors: [{ code: err?.code || 'UNCAUGHT', message: err?.message || String(err) }] });
+    code = err?.exitCode || 2;
+  } finally {
+    console.log = origLog;
+    console.info = origInfo;
+  }
+  console.log(JSON.stringify(envelope(code === 0), null, 2));
+  return code;
 }
 
 try {

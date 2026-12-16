@@ -12,7 +12,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { locateEngine, captureEngine, runEngine } from './bootstrap.mjs';
+import { locateEngine, captureEngine } from './bootstrap.mjs';
 
 function parseArgs(argv) {
   const opts = { quality: 'standard', auditProfile: 'technical' };
@@ -42,7 +42,7 @@ export function planPipeline(opts) {
   }
   steps.push({
     name: 'render',
-    args: ['render', film, '--out', out, '--quality', opts.quality,
+    args: ['render', film, '--out', out, '--quality', opts.quality, '--json',
       '--audit', '--audit-profile', opts.auditProfile,
       ...(opts.allowRanges ? ['--allow-ranges', opts.allowRanges] : [])],
   });
@@ -80,15 +80,21 @@ async function main(argv) {
 
   for (const step of steps) {
     console.error(`[pipeline] ${step.name}: codepop ${step.args.join(' ')}`);
+    const res = await captureEngine(engine, step.args);
+    if (res.stderr) process.stderr.write(res.stderr);
+    let envelope = null;
+    try { envelope = JSON.parse(res.stdout); } catch { /* keep null */ }
+    const report = envelope?.data ?? envelope;
     if (step.name === 'render') {
-      const code = await runEngine(engine, step.args);
-      summary.render = { ok: code === 0, exitCode: code, out, sizeBytes: fs.existsSync(out) ? fs.statSync(out).size : 0 };
-      if (code !== 0) { console.log(JSON.stringify(summary, null, 2)); return 1; }
+      summary.render = {
+        ok: res.code === 0 && envelope?.ok !== false, exitCode: res.code, out,
+        sizeBytes: fs.existsSync(out) ? fs.statSync(out).size : 0,
+        engine: report?.engine ?? null, engineFallback: report?.engineFallback ?? null,
+        sidecar: report?.sidecar ?? null,
+      };
+      if (!summary.render.ok) { console.log(JSON.stringify(summary, null, 2)); return 1; }
       continue;
     }
-    const res = await captureEngine(engine, step.args);
-    let report = null;
-    try { report = JSON.parse(res.stdout); } catch { /* keep null */ }
     summary[step.name] = report
       ? { ok: Boolean(report.ok), errors: report.summary?.errors ?? null, warnings: report.summary?.warnings ?? null, issues: report.issues || [] }
       : { ok: false, exitCode: res.code, stderr: res.stderr.trim().split('\n').slice(-3).join('\n') };

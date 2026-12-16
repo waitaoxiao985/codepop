@@ -18,6 +18,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readWav, writeWav, computeBeatEnergy, renderSfxEventsInto, SFX_TYPES } from '../audio/synth.mjs';
 import { checkAudioTools, synthesizeVoiceoverTrack } from '../audio/voiceover.mjs';
+import { loadCuesFile } from './audio/cues-parser.mjs';
 
 const execFileAsync = promisify(execFile);
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -489,6 +490,19 @@ export async function buildAudioTimeline({
       await Promise.all(Array.from({ length: workerCount }, runVoWorker));
     }
 
+    const loadExternalCues = (cuesSrc, offset, trackIndex) => {
+      try {
+        const { cues: ext, warnings: w } = loadCuesFile(resolve(cuesSrc));
+        warnings.push(...w.map((x) => ({ ...x, trackIndex })));
+        pushCues(ext, offset);
+        return true;
+      } catch (err) {
+        warnings.push({ code: 'CUES_SRC_UNREADABLE', trackIndex, message: `Cannot read cuesSrc "${cuesSrc}": ${err.message}` });
+        return false;
+      }
+    };
+    if (audio?.cuesSrc) loadExternalCues(audio.cuesSrc, 0, -1);
+
     // 2) Assemble all tracks in exact declaration order.
     for (let i = 0; i < tracks.length; i++) {
       const tr = tracks[i] || {};
@@ -501,14 +515,18 @@ export async function buildAudioTimeline({
           const end = start + clip.duration;
           voWindows.push({ start, end });
           autoEnd = Math.max(autoEnd, end);
-          pushCues(sub ? parseSubtitles(sub) : estimateCues(tr.text || '', clip.duration), start);
+          if (!(tr.cuesSrc && loadExternalCues(tr.cuesSrc, start, i))) {
+            pushCues(sub ? parseSubtitles(sub) : estimateCues(tr.text || '', clip.duration), start);
+          }
           resolved.push({ samples: clip.samples, channels: clip.channels, srcRate: clip.sampleRate, start, gain, end });
         } else {
           const dur = estimateSpeechDuration(tr.text || '');
           const end = start + dur;
           voWindows.push({ start, end });
           autoEnd = Math.max(autoEnd, end);
-          pushCues(estimateCues(tr.text || '', dur), start);
+          if (!(tr.cuesSrc && loadExternalCues(tr.cuesSrc, start, i))) {
+            pushCues(estimateCues(tr.text || '', dur), start);
+          }
           warnings.push({
             code: 'AUDIO_SILENT_DEGRADED',
             trackIndex: i,
@@ -518,6 +536,7 @@ export async function buildAudioTimeline({
           resolved.push({ samples: new Float32Array(0), channels: 1, srcRate: sampleRate, start, gain, end, silent: true });
         }
       } else if (tr.type === 'file') {
+        if (tr.cuesSrc) loadExternalCues(tr.cuesSrc, start, i);
         const clip = await decodeAudioFile(resolve(tr.src), { ffmpeg: t0.ffmpeg, sampleRate, tmpDir: scratchDir });
         const offsetSec = Math.max(0, Number(tr.offset) || 0);
         const loop = Boolean(tr.loop);
@@ -643,7 +662,12 @@ export async function buildAudioTimeline({
     }
   }
 
+  const metaDuration = Number(meta?.duration);
+  if (Number.isFinite(metaDuration) && metaDuration > 0 && cues.some((c) => c.end > metaDuration + 0.001)) {
+    warnings.push({ code: 'CUE_BEYOND_DURATION', message: `Some cues end after meta.duration (${metaDuration}s).` });
+  }
   cues.sort((a, b) => a.start - b.start);
+  cues.forEach((c, i) => { c.id = i; });
   const audioLevel = computeBeatEnergy(mix, duration, sampleRate, 2, 30);
   // Zero level-meter bins inside silence windows so release smoothing never bleeds in.
   for (const w of silenceWindows) {
