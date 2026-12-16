@@ -626,7 +626,7 @@ test('formatSrt generates valid SRT subtitle cues aligned with scene timeline', 
 
 test('analyzeRepo and generateStoryboardFromRepo produce valid, leak-free storyboards across all 5 templates (en/zh/auto)', () => {
   const info = analyzeRepo(ROOT_DIR);
-  assert.equal(info.name, 'codepop');
+  assert.equal(info.name, '@waitaoxiao985/codepop');
   assert.equal(info.zeroDeps, true);
   assert.equal(info.license, 'MIT');
   assert.ok(info.binCommands.includes('codepop'));

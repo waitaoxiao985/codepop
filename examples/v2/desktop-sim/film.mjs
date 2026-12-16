@@ -1,5 +1,5 @@
 // 桌面模拟示例：DOM 窗口 + 终端打字 + 光标。窗口即镜头，鼠标即演员。
-import { clamp } from 'codepop';
+import { clamp } from '@waitaoxiao985/codepop';
 
 export const meta = { width: 1920, height: 1080, fps: 30, duration: 8, title: 'desktop-sim' };
 

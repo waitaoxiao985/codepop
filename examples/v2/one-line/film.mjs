@@ -6,7 +6,7 @@
 import {
   clamp, lerp, easeInOutCubic, createLogCamera,
   drawPaperTexture, drawChalkStroke, applyHalation, applyFilmGrainAndVignette,
-} from 'codepop';
+} from '@waitaoxiao985/codepop';
 
 export const meta = { width: 1920, height: 1080, fps: 30, duration: 8, title: 'one-line' };
 

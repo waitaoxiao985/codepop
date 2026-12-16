@@ -5,7 +5,7 @@
 import {
   clamp, lerp, easeOutCubic, easeInOutCubic,
   drawPaperTexture, applyFilmGrainAndVignette,
-} from 'codepop';
+} from '@waitaoxiao985/codepop';
 
 export const meta = { width: 1080, height: 2060, fps: 30, duration: 12, title: 'swiss-editorial' };
 

@@ -1,6 +1,6 @@
 // 抖音竖版数据面板示例：Canvas 2D 柱状图 + 安全区布局 + cuesSrc 外部字幕。
 // render(t) 纯函数，零随机。字幕在同目录 vo.srt，改字幕不用动代码。
-import { clamp, easeOutCubic } from 'codepop';
+import { clamp, easeOutCubic } from '@waitaoxiao985/codepop';
 
 export const meta = { width: 1080, height: 1440, fps: 30, duration: 6, title: 'douyin-data-panel', platform: 'douyin' };
 export const audio = { cuesSrc: './vo.srt', tracks: [] };

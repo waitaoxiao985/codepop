@@ -29,7 +29,7 @@ function readSkillVersion() {
   } catch { /* fall through */ }
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(SKILL_DIR, '..', '..', 'package.json'), 'utf8'));
-    if (pkg.name === 'codepop' && pkg.version) return pkg.version;
+    if ((pkg.name === 'codepop' || pkg.name === '@waitaoxiao985/codepop') && pkg.version) return pkg.version;
   } catch { /* fall through */ }
   return null;
 }
@@ -76,7 +76,7 @@ export function extractTarGz(buf, destDir) {
 async function fetchFromNpm(pinned, cacheDir, env, log) {
   if (!pinned || env.CODEPOP_BOOTSTRAP_SOURCE === 'git') return null;
   const registry = (env.CODEPOP_NPM_REGISTRY || 'https://registry.npmjs.org').replace(/\/$/, '');
-  const url = `${registry}/codepop/-/codepop-${pinned}.tgz`;
+  const url = `${registry}/@waitaoxiao985%2fcodepop/-/codepop-${pinned}.tgz`;
   log(`Fetching CodePop engine v${pinned} from npm (${url}) ...`);
   const res = await fetch(url);
   if (!res.ok) throw new Error(`npm tarball ${res.status}`);

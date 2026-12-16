@@ -38,7 +38,7 @@ function attachNonceIfJs(resolvedUrl, nonce) {
 }
 
 function resolveSync(specifier, context, nextResolve) {
-  if (specifier === 'codepop' || specifier === 'codepop/sdk') {
+  if (specifier === 'codepop' || specifier === 'codepop/sdk' || specifier === '@waitaoxiao985/codepop' || specifier === '@waitaoxiao985/codepop/sdk') {
     return { url: SDK_INDEX_URL, shortCircuit: true };
   }
   const res = nextResolve(specifier, context);
@@ -52,7 +52,7 @@ function resolveSync(specifier, context, nextResolve) {
 
 /** Async resolve hook used by `module.register()` fallback on Node 22.0–22.14. */
 export async function resolve(specifier, context, nextResolve) {
-  if (specifier === 'codepop' || specifier === 'codepop/sdk') {
+  if (specifier === 'codepop' || specifier === 'codepop/sdk' || specifier === '@waitaoxiao985/codepop' || specifier === '@waitaoxiao985/codepop/sdk') {
     return { url: SDK_INDEX_URL, shortCircuit: true };
   }
   const res = await nextResolve(specifier, context);

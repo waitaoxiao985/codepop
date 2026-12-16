@@ -2,7 +2,7 @@
 // Native HTML/CSS/SVG UI, a physically sprung cursor, a log-zoom local camera push,
 // and an equalizer driven by ctx.audioLevel. Every value is a pure function of time.
 
-import { clamp, lerp, spring, createLogCamera } from 'codepop';
+import { clamp, lerp, spring, createLogCamera } from '@waitaoxiao985/codepop';
 
 export const meta = { width: 1920, height: 1080, fps: 30, duration: 12, title: 'product-craft' };
 
