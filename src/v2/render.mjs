@@ -1152,7 +1152,7 @@ async function renderCdpRangeToMp4({
 export async function renderV2Styleframes({
   filmPath, times = null, count = 3, outDir = null,
   width, height, fps, duration, safeZone = undefined, settle = true,
-  browserGpu = 'software', noAudio = false, onProgress,
+  browserGpu = 'software', noAudio = false, onProgress, safeZoneOverlay = undefined,
 } = {}) {
   const loaded = await loadFilmModule(filmPath, { width, height, fps, duration });
   const audio = await resolveFilmAudio(loaded, { noAudio });
@@ -1179,7 +1179,7 @@ export async function renderV2Styleframes({
     });
     browser = await CdpBrowser.launch({ executablePath: findBrowserExecutable(), width: meta.width, height: meta.height, browserGpu });
     const page = await browser.createPage({ width: meta.width, height: meta.height, deviceScaleFactor: 1 });
-    await initV2Page(page, server.baseUrl, loaded.filmPath, meta, zone, { ...audio, safeZoneOverlay: Boolean(zone), settleCapture: settle !== false });
+    await initV2Page(page, server.baseUrl, loaded.filmPath, meta, zone, { ...audio, safeZoneOverlay: safeZoneOverlay !== undefined ? Boolean(safeZoneOverlay) : Boolean(zone), settleCapture: settle !== false });
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
       const buf = await captureV2Frame(page, t);

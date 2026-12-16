@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const posix = (p) => p.split(path.sep).join('/');
@@ -25,6 +26,12 @@ function collectInputs(entryPath) {
     for (const ref of refs) {
       const resolved = path.resolve(path.dirname(file), ref);
       if (!seen.has(resolved)) queue.push(resolved);
+    }
+    // Dual import names ('codepop' / '@waitaoxiao985/codepop', incl. /sdk)
+    // resolve to the bundled SDK; fingerprint it so SDK changes stale artifacts.
+    if (/(?:from\s+|import\s*\(?\s*)['"](?:codepop|@waitaoxiao985\/codepop)(?:\/sdk)?['"]/.test(src)) {
+      const sdk = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'sdk', 'index.mjs');
+      if (!seen.has(sdk)) queue.push(sdk);
     }
   }
   const inputs = [...seen.entries()]

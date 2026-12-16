@@ -5,6 +5,7 @@
 **Code-First 视频引擎。你写电影，不是套模板。**
 零 npm 依赖 · 完全离线 · 逐帧确定 · 9:16 1080×2060 与 16:9 1920×1080
 
+[![npm](https://img.shields.io/npm/v/@waitaoxiao985/codepop?label=npm&color=cb3837)](https://www.npmjs.com/package/@waitaoxiao985/codepop)
 [![CI](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml/badge.svg)](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/github/v/release/waitaoxiao985/codepop?label=version&color=60a5fa&style=flat)
 ![License: MIT](https://img.shields.io/badge/License-MIT-ff3b9a.svg)
@@ -14,6 +15,16 @@
 [简体中文](./README.md) · [English](./README.en.md)
 
 </div>
+
+## 安装
+
+```bash
+npm i -g @waitaoxiao985/codepop
+codepop doctor
+# 或免安装：npx @waitaoxiao985/codepop doctor
+```
+
+film 里推荐 `import { spring } from 'codepop'`（简短虚拟模块名，Node 与浏览器舞台都解析到内置 SDK），也完全兼容真实包名 `import { spring } from '@waitaoxiao985/codepop'`（含 `/sdk` 后缀）。
 
 ---
 

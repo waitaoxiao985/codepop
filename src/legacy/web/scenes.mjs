@@ -1065,7 +1065,7 @@ function renderCtaFinale(ctx) {
   const badge = props.badge || 'OPEN SOURCE';
   const title = props.title || props.headline || 'CodePop';
   const sub = props.sub || props.subtitle || 'Zero-Dependency Motion Graphics Video Engine';
-  const command = String(props.command || props.cmd || props.install || 'npx codepop render demo.json');
+  const command = String(props.command || props.cmd || props.install || 'npx @waitaoxiao985/codepop render demo.json');
   const badges = [props.badges, props.pills, props.tags].find(Array.isArray) || ['Zero Deps', '60fps CDP', 'MIT License'];
   const repo = props.repo || props.url || props.github || '';
   const cta = props.cta || props.button || props.action || 'Star on GitHub ★';

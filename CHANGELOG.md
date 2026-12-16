@@ -5,6 +5,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-16
+
+### Fixed
+- **Dual import names**: `'codepop'` and `'@waitaoxiao985/codepop'` (incl. `/sdk`) resolve to the bundled SDK in Node, the browser stage importmap, and provenance fingerprinting; external films need no `node_modules`.
+- **First-frame golden check**: reference styleframe no longer draws the safe-zone guide overlay (layout zone unchanged), avoiding false mismatches on portrait films.
+- **Doc commands**: install/npx instructions use the scoped npm name everywhere, guarded by `scripts/check-doc-commands.mjs` in CI.
+
+### Added
+- **Bootstrap hardening**: packument `dist.tarball` + SHA-512 integrity verification, 15s fetch timeouts, registry resolution (`CODEPOP_NPM_REGISTRY` → `npm_config_registry` → `~/.npmrc`), tar path-traversal/symlink rejection, executable bin chmod.
+- **Read-only install safety**: runtime writes stay in tmpdir/home/cwd/`--out`; regression test runs doctor/init/install-skill from a read-only package copy.
+- **Real-machine bench** (`scripts/bench-real-machine.mjs`) and OIDC trusted-publishing workflow (tag-triggered, provenance, auto GitHub Release).
+
 ## [2.4.0] - 2026-12-16
 
 ### Added

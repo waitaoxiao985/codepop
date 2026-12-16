@@ -1,4 +1,5 @@
 ﻿## doing
+- [x] **v2.4.1 P0+P1（AI Studio 审查）**：双导入名全环境、自举 packument+SHA512+防穿越、只读安装测试、文档作用域名+check-doc-commands、首帧关安全区框、bench-real-machine、三端 CI、publish OIDC/tag/自动 Release（本地文件）；npm test 183/0/11skip，待 push+tag 发版（Trusted Publisher 待 2FA 绑定）
 - [x] **P1（AI Studio 设计）**：CLI --json 信封、provenance sidecar+续渲守卫、cuesSrc、WebCodecs 显式硬失败；168/0/11skip，待合并发 v2.3.0
 - [x] **Skill 自举版（同分支，未 push）**：`skills/codepop/scripts/{bootstrap,codepop,pipeline}.mjs` 定位/克隆引擎+一键流水线，`install-skill` 版本戳自动更新+Muse 目标，SKILL 双语触发/四档 profiles/QA 手册；已装入 `~/workspace/custom-skills/codepop` 并实测独立克隆 v2.1.0
 - [x] **P0 闪帧根治 + 安全区默认开（分支 `feat/p0-flash-safezone`，未 push）**：抓帧 settle/预热/probe 不复用、audit 结构 MAD 闪帧（含首尾帧、`meta.cuts`）、`render --audit-profile/--allow-ranges`；安全区默认开（`resolveSafeZone`）、Canvas 文字探针、`check --times`+cue 边界、`init` 3:4/4:3；`npm test` 159/0/11skip（无 Chrome），待确认合并打版

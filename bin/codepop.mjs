@@ -936,7 +936,7 @@ async function cmdAudit(positionals, flags) {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codepop-ff-ref-'));
       try {
         const sf = await renderV2Styleframes({
-          filmPath, times: [0], outDir: tmpDir, noAudio: true,
+          filmPath, times: [0], outDir: tmpDir, noAudio: true, safeZoneOverlay: false,
           width: report.metadata?.width, height: report.metadata?.height,
         });
         const ref = decodePng(fs.readFileSync(sf.files[0]));

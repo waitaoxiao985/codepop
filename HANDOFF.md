@@ -1,5 +1,5 @@
-1. v2.3.0 已发布；P2 分支 feat/p2-npm-firstframe-examples 待合并发 v2.4.0。
-2. P2：首帧黄金比对、3 个新示例+manifest 防漂移、npm 发布准备+自举走 npm tarball；beginFrame 已评估砍掉。
-3. npm 实际发布需涛涛 npm 账号（包名 codepop 未占用，prepublishOnly 门禁已备）。
-4. 阻塞：本机无 Chrome，浏览器 E2E 跳过。
-5. 验证：见提交说明。
+1. v2.4.1 本地完成 P0+P1 七项，未 push/发版，待确认后推 main+tag。
+2. P0：双导入名、自举完整性/防穿越、只读安装、文档作用域名。
+3. P1：首帧关安全区框、真机 bench、三端 CI、OIDC 发布 workflow。
+4. 阻塞：Trusted Publisher 待涛涛完成 npm 2FA 后绑定；真机未验。
+5. 验证：npm test 183/0/11skip；validate:examples OK。

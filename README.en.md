@@ -5,6 +5,7 @@
 **Code-First video engine. You write the film — not a template.**
 Zero npm dependencies · fully offline · deterministic to the frame · 9:16 1080×2060 & 16:9 1920×1080
 
+[![npm](https://img.shields.io/npm/v/@waitaoxiao985/codepop?label=npm&color=cb3837)](https://www.npmjs.com/package/@waitaoxiao985/codepop)
 [![CI](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml/badge.svg)](https://github.com/waitaoxiao985/codepop/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/github/v/release/waitaoxiao985/codepop?label=version&color=60a5fa&style=flat)
 ![License: MIT](https://img.shields.io/badge/License-MIT-ff3b9a.svg)
@@ -14,6 +15,16 @@ Zero npm dependencies · fully offline · deterministic to the frame · 9:16 108
 [简体中文](./README.md) · [English](./README.en.md)
 
 </div>
+
+## Install
+
+```bash
+npm i -g @waitaoxiao985/codepop
+codepop doctor
+# or without installing: npx @waitaoxiao985/codepop doctor
+```
+
+In films, prefer `import { spring } from 'codepop'` (short virtual module name, resolved to the bundled SDK in Node and the browser stage); the real package name `import { spring } from '@waitaoxiao985/codepop'` (including `/sdk`) works identically.
 
 ---
 

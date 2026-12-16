@@ -12,6 +12,7 @@
 // Usage: node scripts/bootstrap.mjs [--json] [--update] [--version X.Y.Z] [--doctor]
 // As a library: import { locateEngine, runEngine } from './bootstrap.mjs'
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -50,37 +51,206 @@ function git(args, cwd) {
   return { ok: res.status === 0, stdout: res.stdout || '', stderr: res.stderr || '' };
 }
 
+const FETCH_TIMEOUT_MS = 15_000;
+const DEFAULT_REGISTRY = 'https://registry.npmjs.org';
+
+function normalizeRegistry(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(/\/+$/, '');
+}
+
+/**
+ * Resolve the npm registry, in order: $CODEPOP_NPM_REGISTRY,
+ * $npm_config_registry, `registry=` in ~/.npmrc, then the public registry.
+ * `homeDir` is injectable for tests; pass null to skip the .npmrc lookup.
+ */
+export function resolveRegistry(env = process.env, homeDir = os.homedir()) {
+  const fromEnv = normalizeRegistry(env?.CODEPOP_NPM_REGISTRY)
+    || normalizeRegistry(env?.npm_config_registry);
+  if (fromEnv) return fromEnv;
+  if (homeDir) {
+    try {
+      const npmrc = fs.readFileSync(path.join(homeDir, '.npmrc'), 'utf8');
+      let found = '';
+      for (const line of npmrc.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith(';')) continue;
+        const eq = trimmed.indexOf('=');
+        if (eq < 0) continue;
+        // Only the plain `registry=` key; scoped `@scope:registry=` and
+        // auth lines like `//host/:_authToken=` do not count here.
+        if (trimmed.slice(0, eq).trim().toLowerCase() !== 'registry') continue;
+        found = normalizeRegistry(trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, '')) || found;
+      }
+      if (found) return found;
+    } catch { /* no readable .npmrc: fall through to the default */ }
+  }
+  return DEFAULT_REGISTRY;
+}
+
+/**
+ * Verify a buffer against an npm `dist.integrity` value (`sha512-<base64>`).
+ * Returns true on match; throws on mismatch or an unsupported/missing value.
+ */
+export function verifyIntegrity(buf, integrity) {
+  if (!integrity || typeof integrity !== 'string') {
+    throw new Error('npm tarball integrity missing');
+  }
+  const token = integrity.trim().split(/\s+/).find((t) => t.startsWith('sha512-'));
+  if (!token) throw new Error(`unsupported npm tarball integrity: ${integrity}`);
+  const expected = Buffer.from(token.slice('sha512-'.length).split('?')[0]);
+  const actual = Buffer.from(crypto.createHash('sha512').update(buf).digest('base64'));
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) {
+    throw new Error('npm tarball integrity mismatch (sha512)');
+  }
+  return true;
+}
+
+async function fetchWithTimeout(url) {
+  return fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+}
+
+function unsafeTarEntry(full, reason) {
+  return new Error(`unsafe tar entry ${JSON.stringify(full)}: ${reason}`);
+}
+
+// Validate one tar entry path and resolve it inside destRoot. Returns
+// { rel, dest }, or null for the archive root itself (e.g. `package/`).
+// Throws on `..` segments, absolute/drive paths, or anything that would
+// normalize to a location outside destRoot.
+function resolveTarEntryDest(full, destRoot) {
+  if (full.startsWith('/') || full.startsWith('\\') || /^[a-zA-Z]:/.test(full)) {
+    throw unsafeTarEntry(full, 'absolute paths are not allowed');
+  }
+  // Treat backslashes as separators too, so `..\..\evil` cannot slip
+  // through on Windows where `\` separates path components.
+  const segments = full.replace(/\\/g, '/').split('/');
+  if (segments.some((s) => s === '..')) {
+    throw unsafeTarEntry(full, '".." path segments are not allowed');
+  }
+  let relSegments = segments.filter((s) => s && s !== '.');
+  if (relSegments[0] === 'package') relSegments = relSegments.slice(1);
+  if (!relSegments.length) return null;
+  if (/^[a-zA-Z]:/.test(relSegments[0])) {
+    throw unsafeTarEntry(full, 'absolute paths are not allowed');
+  }
+  const dest = path.resolve(destRoot, ...relSegments);
+  if (dest !== destRoot && !dest.startsWith(destRoot + path.sep)) {
+    throw unsafeTarEntry(full, 'path escapes the destination directory');
+  }
+  return { rel: relSegments.join('/'), dest };
+}
+
+// Refuse to write through a pre-existing symlink below destRoot (a tarball
+// cannot create one — link entries are rejected — but the destination may
+// already contain one).
+function assertNoSymlinkBelow(destRoot, dest) {
+  const rel = path.relative(destRoot, dest);
+  if (!rel) return;
+  let cur = destRoot;
+  for (const seg of rel.split(path.sep)) {
+    cur = path.join(cur, seg);
+    let stat;
+    try { stat = fs.lstatSync(cur); } catch { return; }
+    if (stat.isSymbolicLink()) {
+      throw new Error(`unsafe tar entry: refusing to write through symbolic link ${cur}`);
+    }
+  }
+}
+
 // Minimal POSIX ustar extractor (npm tarballs): no system tar/git needed.
+// Every entry is validated before anything is written, so a malicious
+// archive leaves the destination untouched instead of half-extracted.
 export function extractTarGz(buf, destDir) {
   const tar = zlib.gunzipSync(buf);
+  const destRoot = path.resolve(destDir);
+  const dirs = [];
+  const files = [];
   let off = 0;
   while (off + 512 <= tar.length) {
     const header = tar.subarray(off, off + 512);
     if (header.every((b) => b === 0)) break;
     const name = header.subarray(0, 100).toString('utf8').replace(/\0.*$/, '');
     const prefix = header.subarray(345, 500).toString('utf8').replace(/\0.*$/, '');
-    const size = parseInt(header.subarray(124, 136).toString('utf8').trim() || '0', 8) || 0;
-    const type = String.fromCharCode(header[156] || 48);
-    const full = prefix ? `${prefix}/${name}` : name;
-    const rel = full.replace(/^package\//, '');
-    off += 512;
-    if (rel && !rel.includes('..') && (type === '0' || type === '\0')) {
-      const dest = path.join(destDir, rel);
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, tar.subarray(off, off + size));
+    const sizeText = header.subarray(124, 136).toString('utf8').replace(/\0.*$/, '').trim();
+    if (sizeText && !/^[0-7]+$/.test(sizeText)) {
+      throw unsafeTarEntry(name, `invalid size field ${JSON.stringify(sizeText)}`);
     }
+    const size = sizeText ? parseInt(sizeText, 8) : 0;
+    const type = String.fromCharCode(header[156] || 48);
+    const linkname = header.subarray(157, 257).toString('utf8').replace(/\0.*$/, '');
+    const full = prefix ? `${prefix}/${name}` : name;
+    off += 512;
+    if (off + size > tar.length) throw unsafeTarEntry(full, 'truncated archive');
+    const data = tar.subarray(off, off + size);
     off += Math.ceil(size / 512) * 512;
+
+    if (type === '1' || type === '2') {
+      const kind = type === '1' ? 'hard link' : 'symbolic link';
+      throw unsafeTarEntry(full, `${kind} entries are not allowed (link target ${JSON.stringify(linkname)})`);
+    }
+    // PAX extended/global headers carry metadata only and are never
+    // written; the following file entry's own header path is what gets
+    // validated and used.
+    if (type === 'x' || type === 'g') continue;
+    const resolved = resolveTarEntryDest(full, destRoot);
+    if (!resolved) continue;
+    if (type === '5') dirs.push(resolved);
+    else if (type === '0' || type === '\0' || type === '7') files.push({ ...resolved, data });
+    else throw unsafeTarEntry(full, `unsupported entry type ${JSON.stringify(type)}`);
+  }
+
+  fs.mkdirSync(destRoot, { recursive: true });
+  for (const dir of dirs) {
+    assertNoSymlinkBelow(destRoot, dir.dest);
+    fs.mkdirSync(dir.dest, { recursive: true });
+    assertNoSymlinkBelow(destRoot, dir.dest);
+  }
+  for (const file of files) {
+    assertNoSymlinkBelow(destRoot, file.dest);
+    fs.mkdirSync(path.dirname(file.dest), { recursive: true });
+    assertNoSymlinkBelow(destRoot, file.dest);
+    fs.writeFileSync(file.dest, file.data);
+  }
+  if (process.platform !== 'win32') {
+    const bin = [...files].reverse().find((f) => f.rel === 'bin/codepop.mjs');
+    if (bin) fs.chmodSync(bin.dest, 0o755);
   }
 }
 
 async function fetchFromNpm(pinned, cacheDir, env, log) {
   if (!pinned || env.CODEPOP_BOOTSTRAP_SOURCE === 'git') return null;
-  const registry = (env.CODEPOP_NPM_REGISTRY || 'https://registry.npmjs.org').replace(/\/$/, '');
-  const url = `${registry}/@waitaoxiao985%2fcodepop/-/codepop-${pinned}.tgz`;
-  log(`Fetching CodePop engine v${pinned} from npm (${url}) ...`);
-  const res = await fetch(url);
+  const registry = resolveRegistry(env);
+  let tarballUrl = null;
+  let integrity = null;
+  try {
+    // Prefer the packument: it names the exact tarball URL and carries the
+    // sha512 integrity we verify the download against.
+    const packumentUrl = `${registry}/@waitaoxiao985%2Fcodepop/${encodeURIComponent(pinned)}`;
+    const res = await fetchWithTimeout(packumentUrl);
+    if (!res.ok) throw new Error(`npm packument ${res.status}`);
+    const packument = await res.json();
+    tarballUrl = packument?.dist?.tarball || null;
+    integrity = packument?.dist?.integrity || null;
+    if (!tarballUrl) throw new Error('npm packument missing dist.tarball');
+    const parsed = new URL(tarballUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error(`npm packument tarball URL has unsupported protocol ${parsed.protocol}`);
+    }
+  } catch (err) {
+    // Packument unavailable (mirror quirks, offline metadata, ...): fall
+    // back to the conventional tarball URL. A failed tarball download or
+    // integrity mismatch below still throws, and the caller then falls
+    // back to a git clone.
+    log(`npm packument lookup failed (${err.message}); falling back to direct tarball URL.`);
+    tarballUrl = `${registry}/@waitaoxiao985%2fcodepop/-/codepop-${pinned}.tgz`;
+    integrity = null;
+  }
+  log(`Fetching CodePop engine v${pinned} from npm (${tarballUrl}) ...`);
+  const res = await fetchWithTimeout(tarballUrl);
   if (!res.ok) throw new Error(`npm tarball ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
+  if (integrity) verifyIntegrity(buf, integrity);
   const tmpDir = `${cacheDir}.tmp-${process.pid}`;
   fs.rmSync(tmpDir, { recursive: true, force: true });
   fs.mkdirSync(tmpDir, { recursive: true });
