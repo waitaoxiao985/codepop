@@ -138,7 +138,7 @@ export function render(t, ctx) {
     assert.equal(chkGood.code, 0, `check --json good failed:\n${chkGood.stdout}\n${chkGood.stderr}`);
     const goodReport = JSON.parse(chkGood.stdout);
     assert.equal(goodReport.ok, true);
-    assert.equal(goodReport.summary.errors, 0);
+    assert.equal(goodReport.data.summary.errors, 0);
 
     // 4. check --json exits 1 on broken film and still outputs valid JSON
     const badFilm = path.join(tmpDir, 'bad-film.mjs');
@@ -158,7 +158,7 @@ export function render() {
     assert.equal(chkBad.code, 1, 'check --json must exit 1 on a broken film');
     const badReport = JSON.parse(chkBad.stdout);
     assert.equal(badReport.ok, false);
-    assert.ok(badReport.issues.some((i) => i.code === 'JS_ERROR'), `expected JS_ERROR in ${JSON.stringify(badReport.issues)}`);
+    assert.ok(badReport.data.issues.some((i) => i.code === 'JS_ERROR'), `expected JS_ERROR in ${JSON.stringify(badReport.data.issues)}`);
   } finally {
     await fsp.rm(tmpDir, { recursive: true, force: true });
   }
