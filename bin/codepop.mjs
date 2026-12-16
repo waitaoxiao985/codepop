@@ -22,6 +22,8 @@ import { loadFilmModule } from '../src/v2/film-loader.mjs';
 import { checkFilm, formatCheckReport } from '../src/v2/check.mjs';
 import { beginJson, setResult, envelope } from '../src/v2/cli/output.mjs';
 import { writeSidecar, invalidateSidecar, verifyProvenance, sidecarPath } from '../src/v2/provenance.mjs';
+import { compareFrames, extractFirstFrame } from '../src/v2/first-frame.mjs';
+import { decodePng } from '../src/v2/check.mjs';
 
 const isV2Film = (p) => /\.mjs$/i.test(String(p || ''));
 
@@ -33,7 +35,7 @@ const V2_VALID_ASPECTS = Object.freeze(['9:16', '16:9', '1:1', '3:4', '4:3']);
 const VALID_LANGS = Object.freeze(['en', 'zh', 'auto']);
 const BOOL_FLAGS = new Set([
   'help', 'version', 'audio', 'no-vo', 'force', 'strict', 'gif-full',
-  'dry-run', 'gpu', 'json', 'det', 'motion-blur', 'no-audio', 'legacy', 'audit', 'no-settle', 'no-provenance', 'strict-provenance',
+  'dry-run', 'gpu', 'json', 'det', 'motion-blur', 'no-audio', 'legacy', 'audit', 'no-settle', 'no-provenance', 'strict-provenance', 'no-first-frame-check',
 ]);
 const AGENT_SKILL_ROOTS = [['.agents'], ['.claude'], ['.codex'], ['.cursor'], ['.gemini', 'antigravity']];
 
@@ -922,6 +924,41 @@ async function cmdAudit(positionals, flags) {
       report.summary.errors += provIssues.filter((i) => i.severity === 'error').length;
       report.summary.warnings += provIssues.filter((i) => i.severity !== 'error').length;
       if (provIssues.some((i) => i.severity === 'error')) report.ok = false;
+    }
+  }
+  if (filmPath && !flags['no-first-frame-check']) {
+    try {
+      let quality = 'standard';
+      try {
+        const sc = JSON.parse(fs.readFileSync(sidecarPath(resolved), 'utf8'));
+        if (sc.render?.quality) quality = sc.render.quality;
+      } catch { /* default standard */ }
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codepop-ff-ref-'));
+      try {
+        const sf = await renderV2Styleframes({
+          filmPath, times: [0], outDir: tmpDir, noAudio: true,
+          width: report.metadata?.width, height: report.metadata?.height,
+        });
+        const ref = decodePng(fs.readFileSync(sf.files[0]));
+        const actual = extractFirstFrame(resolved, { ffmpeg: checkAudioTools()?.ffmpeg || 'ffmpeg' });
+        const ff = compareFrames(ref, actual, quality);
+        report.firstFrameCheck = ff;
+        if (!ff.passed) {
+          report.issues.push({ code: ff.code, severity: 'error', message: ff.message, fix: ff.fix });
+          report.summary.errors += 1;
+          report.ok = false;
+        }
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    } catch (err) {
+      report.firstFrameCheck = { passed: null, skipped: true, reason: err.message };
+      report.issues.push({
+        code: 'FIRST_FRAME_SKIPPED', severity: 'warn',
+        message: `First-frame golden check skipped: ${err.message}`,
+        fix: 'Install Chrome/Edge + ffmpeg, or pass --no-first-frame-check.',
+      });
+      report.summary.warnings += 1;
     }
   }
   const exitCode = (!report.ok || (flags.strict && (report.summary?.warnings || 0) > 0)) ? 1 : 0;

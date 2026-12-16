@@ -1,6 +1,6 @@
 {
   "name": "codepop",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Zero-dependency Code-First video engine: write a deterministic film.mjs with native DOM/SVG/Canvas/WebGL, gate it with codepop check, preview in Studio v2, and render H.264+AAC offline.",
   "type": "module",
   "license": "MIT",
@@ -47,9 +47,11 @@
     "doctor": "node bin/codepop.mjs doctor",
     "demo:doctor": "node bin/codepop.mjs doctor",
     "preview:demo": "node bin/codepop.mjs preview examples/v2/product-craft/film.mjs",
-    "validate:examples": "node bin/codepop.mjs validate examples/agent-continue-douyin.json && node bin/codepop.mjs validate examples/codepop-showcase.json && node bin/codepop.mjs validate examples/code-explainer-3b1b.json && node bin/codepop.mjs validate examples/transition-lab.json && node bin/codepop.mjs validate examples/rhythm-lab.json && node bin/codepop.mjs validate examples/custom-lab.json && node bin/codepop.mjs validate examples/webcodecs-speed-lab.json && node bin/codepop.mjs validate examples/vibe-paper-fold.json --strict",
+    "validate:examples": "node bin/codepop.mjs validate examples/agent-continue-douyin.json && node bin/codepop.mjs validate examples/codepop-showcase.json && node bin/codepop.mjs validate examples/code-explainer-3b1b.json && node bin/codepop.mjs validate examples/transition-lab.json && node bin/codepop.mjs validate examples/rhythm-lab.json && node bin/codepop.mjs validate examples/custom-lab.json && node bin/codepop.mjs validate examples/webcodecs-speed-lab.json && node bin/codepop.mjs validate examples/vibe-paper-fold.json --strict && node scripts/validate-examples.mjs",
     "check:examples": "node bin/codepop.mjs check examples/v2/one-line/film.mjs && node bin/codepop.mjs check examples/v2/swiss-editorial/film.mjs && node bin/codepop.mjs check examples/v2/product-craft/film.mjs",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "verify:pack": "node scripts/verify-pack.mjs",
+    "prepublishOnly": "npm test && npm run validate:examples && npm run verify:pack"
   },
   "keywords": [
     "video-generator",
@@ -81,5 +83,8 @@
   "engines": {
     "node": ">=22.0.0"
   },
-  "dependencies": {}
+  "dependencies": {},
+  "publishConfig": {
+    "access": "public"
+  }
 }

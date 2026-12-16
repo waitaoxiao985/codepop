@@ -1,5 +1,5 @@
-1. v2.2.0 已发布（main 55ec159，Release/tag 已建）；P1 分支 feat/p1-json-provenance-cues 待合并发 v2.3.0。
-2. P1 内容：CLI --json 信封、provenance sidecar 防交错+续渲守卫、cuesSrc 外部字幕、WebCodecs 显式硬失败。
-3. 设计来自 AI Studio（Gemini 4 Neon）审查；涛涛定 codepop 活先给 AI Studio、助手落地。
-4. 阻塞：本机无 Chrome，浏览器 E2E 跳过，settle 真机待验。
-5. 验证：npm test 168 pass / 0 fail / 11 skip。
+1. v2.3.0 已发布；P2 分支 feat/p2-npm-firstframe-examples 待合并发 v2.4.0。
+2. P2：首帧黄金比对、3 个新示例+manifest 防漂移、npm 发布准备+自举走 npm tarball；beginFrame 已评估砍掉。
+3. npm 实际发布需涛涛 npm 账号（包名 codepop 未占用，prepublishOnly 门禁已备）。
+4. 阻塞：本机无 Chrome，浏览器 E2E 跳过。
+5. 验证：见提交说明。

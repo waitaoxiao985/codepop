@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_REPO = 'https://github.com/waitaoxiao985/codepop.git';
@@ -47,6 +48,53 @@ function engineAt(dir, source) {
 function git(args, cwd) {
   const res = spawnSync('git', args, { cwd, encoding: 'utf8' });
   return { ok: res.status === 0, stdout: res.stdout || '', stderr: res.stderr || '' };
+}
+
+// Minimal POSIX ustar extractor (npm tarballs): no system tar/git needed.
+export function extractTarGz(buf, destDir) {
+  const tar = zlib.gunzipSync(buf);
+  let off = 0;
+  while (off + 512 <= tar.length) {
+    const header = tar.subarray(off, off + 512);
+    if (header.every((b) => b === 0)) break;
+    const name = header.subarray(0, 100).toString('utf8').replace(/\0.*$/, '');
+    const prefix = header.subarray(345, 500).toString('utf8').replace(/\0.*$/, '');
+    const size = parseInt(header.subarray(124, 136).toString('utf8').trim() || '0', 8) || 0;
+    const type = String.fromCharCode(header[156] || 48);
+    const full = prefix ? `${prefix}/${name}` : name;
+    const rel = full.replace(/^package\//, '');
+    off += 512;
+    if (rel && !rel.includes('..') && (type === '0' || type === '\0')) {
+      const dest = path.join(destDir, rel);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, tar.subarray(off, off + size));
+    }
+    off += Math.ceil(size / 512) * 512;
+  }
+}
+
+async function fetchFromNpm(pinned, cacheDir, env, log) {
+  if (!pinned || env.CODEPOP_BOOTSTRAP_SOURCE === 'git') return null;
+  const registry = (env.CODEPOP_NPM_REGISTRY || 'https://registry.npmjs.org').replace(/\/$/, '');
+  const url = `${registry}/codepop/-/codepop-${pinned}.tgz`;
+  log(`Fetching CodePop engine v${pinned} from npm (${url}) ...`);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`npm tarball ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  const tmpDir = `${cacheDir}.tmp-${process.pid}`;
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  fs.mkdirSync(tmpDir, { recursive: true });
+  try {
+    extractTarGz(buf, tmpDir);
+    if (!engineAt(tmpDir, 'npm')) throw new Error('tarball missing bin/codepop.mjs');
+  } catch (err) {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    throw err;
+  }
+  fs.mkdirSync(path.dirname(cacheDir), { recursive: true });
+  fs.rmSync(cacheDir, { recursive: true, force: true });
+  fs.renameSync(tmpDir, cacheDir);
+  return engineAt(cacheDir, 'npm');
 }
 
 export function cacheEngineDir(env = process.env) {
@@ -112,6 +160,13 @@ export async function locateEngine({ update = false, version = null, repo = DEFA
     const co = git(['checkout', '-q', target], cacheDir);
     if (!co.ok) git(['checkout', '-q', 'origin/main'], cacheDir);
     return guard(engineAt(cacheDir, 'cache') || cached);
+  }
+
+  try {
+    const fromNpm = await fetchFromNpm(pinned, cacheDir, env, log);
+    if (fromNpm) return guard(fromNpm);
+  } catch (err) {
+    log(`npm fetch failed (${err.message}); falling back to git clone.`);
   }
 
   log(`Cloning CodePop engine${pinned ? ` v${pinned}` : ''} into ${cacheDir} ...`);

@@ -5,6 +5,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-16
+
+### Added
+- **First-frame golden check**: `audit --film` captures an independent styleframe(t=0) and pixel-compares it with MP4 frame 0 (MAE/PSNR/4x4-block MAE, tolerances by render quality from the sidecar; `--no-first-frame-check` to skip). Wrong-first-frame now fails the gate instead of shipping.
+- **Three new examples** (`examples/v2/manifest.json`): douyin-data-panel (safe zone + cuesSrc), desktop-sim (DOM window/typing/cursor), cover-card (single-frame cover). `validate:examples` now checks example contracts, determinism, and docs/manifest drift.
+- **npm publish readiness**: `publishConfig`, `prepublishOnly` gate (tests + examples + `verify:pack`), pack whitelist verified (zero deps, no media, skill version sync). Skill bootstrap now fetches the npm tarball first (pure-JS ustar extract, no git/tar needed; `CODEPOP_NPM_REGISTRY` mirror, `CODEPOP_BOOTSTRAP_SOURCE=git` to force clone) with git clone fallback.
+
+### Notes
+- HeadlessExperimental.beginFrame evaluated and rejected: unsupported in system Chrome `--headless=new`, conflicts with the multi-worker CDP pool; settle + first-frame gate covers the risk.
+
 ## [2.3.0] - 2026-12-16
 
 ### Added

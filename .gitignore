@@ -16,3 +16,5 @@ examples/v2/**/output/
 examples/v2/**/cover/
 productions/
 .codepop-cache/
+
+!examples/v2/douyin-data-panel/vo.srt

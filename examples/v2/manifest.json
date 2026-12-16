@@ -1,0 +1,8 @@
+[
+  { "id": "one-line", "path": "examples/v2/one-line/film.mjs", "aspect": "16:9", "kind": "film", "description": "一条线三次升级，Canvas 交叉淡化" },
+  { "id": "swiss-editorial", "path": "examples/v2/swiss-editorial/film.mjs", "aspect": "9:16", "kind": "film", "description": "瑞士编辑风竖屏 Canvas" },
+  { "id": "product-craft", "path": "examples/v2/product-craft/film.mjs", "aspect": "16:9", "kind": "film", "description": "产品工艺横屏 DOM/SVG" },
+  { "id": "douyin-data-panel", "path": "examples/v2/douyin-data-panel/film.mjs", "aspect": "3:4", "kind": "film", "description": "抖音竖版数据面板 + cuesSrc 外部字幕" },
+  { "id": "desktop-sim", "path": "examples/v2/desktop-sim/film.mjs", "aspect": "16:9", "kind": "film", "description": "桌面模拟：DOM 窗口 + 终端打字 + 光标" },
+  { "id": "cover-card", "path": "examples/v2/cover-card/film.mjs", "aspect": "3:4", "kind": "cover", "description": "单帧封面模板，styleframe 出图" }
+]
