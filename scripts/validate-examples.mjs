@@ -2,7 +2,7 @@
 // Validate v2 examples contract + docs/manifest drift (no browser needed).
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/v2/manifest.json'), 'utf8'));
@@ -16,7 +16,7 @@ for (const ex of manifest) {
     .replace(/^\s*\/\/.*$/gm, '');
   if (/https?:\/\/(?!www\.w3\.org)/.test(src)) errors.push(`${ex.id}: external URL not allowed in examples`);
   if (/Math\.random\s*\(|Date\.now\s*\(/.test(src)) errors.push(`${ex.id}: Math.random/Date.now breaks determinism`);
-  const mod = await import(abs);
+  const mod = await import(pathToFileURL(abs).href);
   if (!mod.meta || typeof mod.mount !== 'function' || typeof mod.render !== 'function') {
     errors.push(`${ex.id}: must export meta + mount + render`);
   }
