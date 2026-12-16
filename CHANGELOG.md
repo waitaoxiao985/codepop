@@ -5,6 +5,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.3] - 2026-12-16
+
+- Fix Windows CI tests: npm.cmd spawn for pack test, platform-resolved cache path assertion.
+
 ## [2.4.2] - 2026-12-16
 
 - Fix Windows CI: validate-examples imports examples via file:// URL (ERR_UNSUPPORTED_ESM_URL_SCHEME on D:\ paths).

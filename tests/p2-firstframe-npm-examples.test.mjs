@@ -35,7 +35,7 @@ test('first-frame compare: identical and codec noise pass, dark/block mismatch f
 
 test('npm tarball extract: pack then extract without tar/git', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codepop-pack-'));
-  const res = spawnSync('npm', ['pack', '--pack-destination', dir], { cwd: ROOT, encoding: 'utf8' });
+  const res = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['pack', '--pack-destination', dir], { cwd: ROOT, encoding: 'utf8', shell: process.platform === 'win32' });
   assert.equal(res.status, 0, res.stderr);
   const tgz = fs.readdirSync(dir).find((f) => f.endsWith('.tgz'));
   const dest = path.join(dir, 'engine');

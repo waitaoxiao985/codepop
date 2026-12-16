@@ -29,7 +29,7 @@ test('bootstrap honors CODEPOP_HOME and rejects a bad one', async () => {
     () => locateEngine({ env: { ...process.env, CODEPOP_HOME: '/nonexistent-codepop' } }),
     /CODEPOP_HOME/,
   );
-  assert.ok(cacheEngineDir({ CODEPOP_CACHE: '/tmp/x' }) === '/tmp/x');
+  assert.equal(cacheEngineDir({ CODEPOP_CACHE: '/tmp/x' }), path.resolve('/tmp/x'));
 });
 
 test('wrapper forwards CLI args without PATH install', () => {
